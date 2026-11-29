@@ -91,8 +91,8 @@ class RuleMatcherTest {
             MatchResult r = matcher.match(txn(Direction.INCOME, "123.00", "Zaliczka fm-42 remont", "X", null, null),
                     inputs(null, null, List.of(published), null, null));
 
-            assertThat(r.decision()).isEqualTo(Decision.AUTO_APPLY);
-            MatchCandidate c = r.auto().orElseThrow();
+            assertThat(r.decision()).isEqualTo(Decision.SUGGEST);
+            MatchCandidate c = r.selected().get(0);
             assertThat(c.kind()).isEqualTo(LinkKind.CLIENT_PAYMENT);
             assertThat(c.targetRef().id()).isEqualTo(11L);
             assertThat(c.targetRef().projectId()).isEqualTo(42L);

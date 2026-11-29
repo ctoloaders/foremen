@@ -42,6 +42,8 @@ import com.foremen.service.bank.ledger.LedgerFilter;
 import com.foremen.service.bank.ledger.LedgerFilter.DetectionFilter;
 import com.foremen.service.bank.ledger.LedgerFilter.LedgerDirection;
 import com.foremen.service.bank.ledger.LedgerFilter.LedgerStatusFilter;
+import com.foremen.service.bank.fx.NbpExchangeRateService;
+import com.foremen.service.bank.fx.NbpExchangeRateService.FxTable;
 import com.foremen.service.bank.link.BankLinkService;
 import com.foremen.service.bank.link.LinkOutcome;
 import com.foremen.service.bank.link.LinkRequest;
@@ -58,6 +60,7 @@ import com.foremen.service.permission.ForemenPermissionEvaluator;
  *   <li>{@code GET /transactions/{id}} → {@link LedgerDetail}, provider payload ADMIN only (READ)</li>
  *   <li>{@code GET /transactions/{id}/link-targets?kind&q&projectId&paymentStatus} (READ)</li>
  *   <li>{@code GET /transactions/link-candidates?procurementDocumentId} (READ)</li>
+ *   <li>{@code GET /fx?date} NBP table A mid rates for that date (READ)</li>
  *   <li>{@code POST /transactions/cash} manual cash entry (+ optional link) (CREATE)</li>
  *   <li>{@code PUT /transactions/{id}} / {@code DELETE /transactions/{id}} MANUAL cash entry (UPDATE / DELETE)</li>
  *   <li>{@code POST /transactions/{id}/links} (CREATE), {@code PUT /links/{linkId}} (UPDATE),
@@ -92,15 +95,18 @@ public class BankTransactionController {
     private final BankLedgerBulkService bulkService;
     private final BankLinkService linkService;
     private final CashLedgerService cashLedgerService;
+    private final NbpExchangeRateService fxRates;
     private final ForemenPermissionEvaluator permissionEvaluator;
 
     public BankTransactionController(BankLedgerQueryService queryService, BankLedgerBulkService bulkService,
                                      BankLinkService linkService, CashLedgerService cashLedgerService,
+                                     NbpExchangeRateService fxRates,
                                      ForemenPermissionEvaluator permissionEvaluator) {
         this.queryService = queryService;
         this.bulkService = bulkService;
         this.linkService = linkService;
         this.cashLedgerService = cashLedgerService;
+        this.fxRates = fxRates;
         this.permissionEvaluator = permissionEvaluator;
     }
 
@@ -125,6 +131,10 @@ public class BankTransactionController {
             return new LinkRequest(kind, amount, workerPayoutId, procurementDocumentId, paymentScheduleId, projectId,
                     unplannedCategoryId, counterAccountId, clientProformaId, externalOrderId, clientPaymentId, note);
         }
+    }
+
+    /** Several manual links. {@code replaceUnlocked} drops the line's unlocked links first. */
+    public record LinkBatchBody(Boolean replaceUnlocked, List<LinkBody> links) {
     }
 
     /** {@code {remember}} (defaults to {@code true}). */
@@ -208,6 +218,17 @@ public class BankTransactionController {
         return ResponseEntity.ok(queryService.linkCandidates(procurementDocumentId));
     }
 
+    /**
+     * NBP table A mid rates (PLN per one unit) for the booking date, walking back to the previous
+     * published table. Used to compare documents in another currency with the bank line.
+     */
+    @GetMapping("/fx")
+    @RequiresPermission(resource = RESOURCE, operation = READ)
+    public ResponseEntity<FxTable> exchangeRates(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        return ResponseEntity.ok(fxRates.rates(date));
+    }
+
     // ============================================================================================
     // Cash entries (R27.3, R27.6)
     // ============================================================================================
@@ -245,6 +266,31 @@ public class BankTransactionController {
         LinkBody b = body == null ? emptyLink() : body;
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(linkService.createLink(id, b.toRequest(), remember(b.remember())));
+    }
+
+    /** Several documents on one line. Replacing the current links also needs DELETE. */
+    @PostMapping("/transactions/{id}/links/batch")
+    @RequiresPermission(resource = RESOURCE, operation = CREATE)
+    public ResponseEntity<LinkOutcome> allocate(@PathVariable Long id, @RequestBody LinkBatchBody body) {
+        LinkBatchBody b = body == null ? new LinkBatchBody(false, List.of()) : body;
+        boolean replace = Boolean.TRUE.equals(b.replaceUnlocked());
+        if (replace) {
+            requirePermission(RESOURCE, DELETE);
+        }
+        List<LinkBody> links = b.links() == null ? List.of() : b.links();
+        List<LinkRequest> requests = new java.util.ArrayList<>();
+        Boolean remember = null;
+        for (LinkBody link : links) {
+            if (link == null) {
+                continue;
+            }
+            requests.add(link.toRequest());
+            if (remember == null) {
+                remember = link.remember();
+            }
+        }
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(linkService.allocate(id, requests, replace, remember(remember)));
     }
 
     /** Override an unlocked link (R17.1); locked → 409 {@code error.bank.link.locked}. */

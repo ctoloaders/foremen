@@ -191,10 +191,33 @@ public final class RuleMatcher {
         return decide(ranked, thresholds);
     }
 
+    /**
+     * A document candidate may be auto-applied only when its own open amount equals the line.
+     * A payment that is the sum of several documents stays a suggestion for the manual multi-select.
+     * Internal transfers and category links are not documents.
+     */
+    public static boolean coversSinglePayment(MatchCandidate candidate) {
+        if (candidate.kind() == LinkKind.INTERNAL_TRANSFER
+                || candidate.kind() == LinkKind.OTHER_EXPENSE
+                || candidate.kind() == LinkKind.OTHER_INCOME) {
+            return true;
+        }
+        return candidate.reasons().contains(R_AMOUNT)
+                || candidate.reasons().contains(R_TRANCHE_AMOUNT)
+                || candidate.reasons().contains(R_PROFORMA_AMOUNT)
+                || candidate.reasons().contains(R_ORDER_AMOUNT);
+    }
+
     /** Applies the decision rule to an already {@link MatchCandidate#RANKING ranked} list. */
     public static MatchResult decide(List<MatchCandidate> ranked, MatchThresholds t) {
         List<BigDecimal> scores = ranked.stream().map(MatchCandidate::score).toList();
         Decision decision = decision(scores, t);
+        if (decision == Decision.AUTO_APPLY && !coversSinglePayment(ranked.get(0))) {
+            decision = !ranked.isEmpty()
+                    && ranked.get(0).score().compareTo(t.suggestThreshold()) >= 0
+                    && t.maxSuggestions() > 0
+                    ? Decision.SUGGEST : Decision.NONE;
+        }
         List<MatchCandidate> selected = switch (decision) {
             case AUTO_APPLY -> List.of(ranked.get(0));
             case SUGGEST -> ranked.stream()

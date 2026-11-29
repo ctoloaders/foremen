@@ -51,3 +51,74 @@ Screen URL: https://dev.foremen.eu/bank/connections
 - **Wave 2:** 2 — free the Salt Edge slots, helper script, message keys, inline dialog error. Serialized
   after 1 because both edit `AddBankDialog.tsx`.
 - **Wave 3:** V1 — validation, depends on all fixes.
+
+## Round 2 (2026-11-29)
+
+Screen URL: http://localhost:3000/company/bank-transactions?transactionId=997
+
+The link table already allows several links on one line (Requirement 13.4, added one at a time by
+Requirement 17.1). This round is the manual multi-select and an explicit limit on auto-detection.
+No new entity. Kinds added by FOR-11-03 (`PROFORMA_PAYMENT`, `EXTERNAL_ORDER_PAYMENT`) are in scope
+because the drawer lives here.
+
+- [x] 1. Manual linking must accept several documents on one transaction, and the save row must show their sum against the transaction amount
+  - Triage: observed — `LinkEditor` keeps a single `primary` target and one amount. A split is a second save. Expected — one save can attach several documents. Income example: two proformas and one planned project payment. Expense example: two worker payouts, or several invoices of one seller. The save row shows the sum of the selected documents and whether it matches the incoming or outgoing amount. Layer: frontend, and the backend create path if one request must persist the set. Suspect: `LinkEditor.tsx`, `lib/link-editor.ts`, `BankLinkService`.
+  - _Requirements: 13.4, 16, 17.1, 17.2_
+  - _Depends on: none_
+- [x] 3. A transaction that is already linked can be linked again by hand, from scratch
+  - Triage: observed — the manual action is hidden once the remainder is zero (`drawerActions.link` requires `remaining > 0`); only a single link can be replaced. Expected — "Link again" removes the unlocked links and saves a new set. A locked client-payment link stays. Layer: frontend and backend. Suspect: `drawerActions` in `lib/link-editor.ts`, `TransactionDrawer.tsx`, `BankLinkService`.
+  - _Requirements: 17.1_
+  - _Depends on: 1_
+- [x] 2. Auto-linking must not try to resolve a payment that covers several documents
+  - Triage: observed — the rule matcher scores one candidate (one tranche, one payout, one document) and auto-applies only a clear single winner (Requirement 14.7). Expected — that stays the rule. A transfer whose amount is the sum of several open documents is left for the manual multi-select. Do not add a combination search to the matcher or the AI classifier. Layer: backend. Suspect: the rule matcher under `service/bank`.
+  - _Requirements: 14.7, 15.5_
+  - _Depends on: none_
+- [x] V2. Validate Round 2 in the browser
+  - On `/company/bank-transactions?transactionId=997`, select several income documents and several expense documents, confirm the sum next to save, and confirm auto-detection still proposes only a single document.
+  - _Depends on: 1, 2, 3_
+
+## Parallel execution plan (waves) — Round 2
+
+- **Wave 1:** 2 — keep auto-detection single-document. The matcher, not the editor.
+- **Wave 2:** 1 — multi-select editor and the sum next to save.
+- **Wave 3:** 3 — link an already linked line again. Same editor and the link create path as 1.
+- **Wave 4:** V2 — browser validation, depends on 1, 2, and 3.
+
+## Round 2 — validation results
+
+Checked on `http://localhost:3000/company/bank-transactions?transactionId=997` (income 1 200 USD, unlinked) and `?transactionId=1013` (expense 6.33 USD).
+
+- 1. "Powiąż ręcznie" opens "Dokumenty". Income lists proformas and planned payments together; expense lists payouts, invoices and external orders. Two income documents summed to 871.55 against 1 200.00 ("Mniej o 328.45"), and save stayed enabled. Adding a third made 1 973.15 ("Więcej o 773.15") and disabled save.
+- 2. Re-running detection on 997 auto-linked nothing (`autoLinked: 0`, status stayed UNLINKED). A project reference without an equal document amount is now a suggestion, covered by `RuleMatcherTest`.
+- 3. After a full link, the split action was gone and "Powiąż od nowa" opened the same document list in relink mode against the whole 1 200.00. The temporary other-income link used for that check was removed; 997 is unlinked again.
+
+## Round 3 (2026-11-29)
+
+Screen URL: http://localhost:3000/company/bank-transactions?transactionId=997
+
+The sum row labels every selected remainder with the bank-line currency. Targets already carry their own `currency`. There is no exchange-rate table in the product. This round uses a public mid rate for the booking date (NBP table A, PLN as the cross) and converts only the comparison and the amounts written onto the links. It does not add a stored rate entity. A missing rate is shown as unknown and does not pretend the currencies match.
+
+- [x] 1. The document sum must be converted into the bank-line currency on the booking date
+  - Triage: observed — documents in PLN selected against a USD line produce `Suma dokumentów: 1328,39 USD · Kwota operacji: 1200,00 USD · Więcej o 128,39 USD`. The editor adds `target.remaining` and formats the total with the line currency. Expected — each document amount is converted approximately into the line currency using the rate on the transaction booking date, and the comment compares those converted amounts with the line. The saved link amounts are the converted figures in the line currency, so the line is not over-allocated by a foreign-currency face value. Same currency stays as-is. Layer: frontend and a small backend rate lookup. Suspect: `lib/link-editor.ts` `amountMatch` / `targetAmount`, `LinkEditor.tsx` sum row, a new rate endpoint next to the bank ledger.
+  - _Requirements: 13.4, 17.2_
+  - _Depends on: none_
+- [x] 2. Several documents can be selected inside the other link kinds, not only under "Dokumenty"
+  - Triage: observed — multi-select runs only when the kind is `DOCUMENTS`. Choosing "Proforma", "Wypłata", "Faktura", "Płatność klienta" or "Zamówienie zewnętrzne" keeps a single target and an amount field. Expected — those kinds accept several rows of that kind, with the same converted sum against the line. Category, project and account stay single. Layer: frontend. Suspect: `LinkEditor.tsx` (`multi` is `kind === 'DOCUMENTS'`), `lib/link-editor.ts`.
+  - _Requirements: 17.1_
+  - _Depends on: 1_
+- [x] V3. Validate Round 3 in the browser
+  - On transaction 997, select several PLN documents, confirm the sum is an approximate USD figure for the booking date, then open a single kind (proforma or payout) and select more than one row.
+  - _Depends on: 1, 2_
+
+## Parallel execution plan (waves) — Round 3
+
+- **Wave 1:** 1 — rate lookup and the converted sum. The editor and a new rate call.
+- **Wave 2:** 2 — multi-select inside a single document kind. Same editor as 1.
+- **Wave 3:** V3 — browser validation, depends on 1 and 2.
+
+## Round 3 — validation results
+
+Checked on `http://localhost:3000/company/bank-transactions?transactionId=997` (income 1 200 USD, booking date 2026-11-19). NBP table A for that day: 1 USD = 4.0176 PLN.
+
+- 1. Two PLN proformas (226.79 and 1 101.60) sum to **330.64 USD**, not 1 328.39 USD. The row reads "Mniej o 869,36 USD" and "kurs NBP z 19.11.2026". Save stays enabled because the converted sum is under the line. Nothing was saved.
+- 2. "Płatność za proformę" lists only those two proformas and accepts both at once, with the same converted sum and no single amount field. Category, project and account stay single.

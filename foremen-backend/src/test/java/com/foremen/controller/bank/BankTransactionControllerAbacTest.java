@@ -21,6 +21,7 @@ import com.foremen.config.security.PermissionAnnotationValidator;
 import com.foremen.config.security.PermissionResolver;
 import com.foremen.config.security.PermissionResource;
 import com.foremen.service.bank.cash.CashLedgerService;
+import com.foremen.service.bank.fx.NbpExchangeRateService;
 import com.foremen.service.bank.ledger.BankLedgerBulkService;
 import com.foremen.service.bank.ledger.BankLedgerQueryService;
 import com.foremen.service.bank.link.BankLinkService;
@@ -40,10 +41,12 @@ class BankTransactionControllerAbacTest {
             Map.entry("detail", "READ"),
             Map.entry("linkTargets", "READ"),
             Map.entry("linkCandidates", "READ"),
+            Map.entry("exchangeRates", "READ"),
             Map.entry("createCashEntry", "CREATE"),
             Map.entry("updateCashEntry", "UPDATE"),
             Map.entry("deleteCashEntry", "DELETE"),
             Map.entry("createLink", "CREATE"),
+            Map.entry("allocate", "CREATE"),
             Map.entry("replaceLink", "UPDATE"),
             Map.entry("removeLink", "DELETE"),
             Map.entry("confirmSuggestion", "UPDATE"),
@@ -68,7 +71,7 @@ class BankTransactionControllerAbacTest {
     @Test
     @DisplayName("handler → (BANK_LEDGER, op) per the design REST table")
     void operationsPerDesign() {
-        BankTransactionController controller = new BankTransactionController(null, null, null, null, null);
+        BankTransactionController controller = new BankTransactionController(null, null, null, null, null, null);
         List<Method> handlers = Arrays.stream(BankTransactionController.class.getDeclaredMethods())
                 .filter(m -> !m.isSynthetic() && Modifier.isPublic(m.getModifiers()))
                 .filter(m -> AnnotatedElementUtils.hasAnnotation(m, RequestMapping.class))
@@ -90,6 +93,7 @@ class BankTransactionControllerAbacTest {
             ctx.registerBean(BankTransactionController.class, () -> new BankTransactionController(
                     mock(BankLedgerQueryService.class), mock(BankLedgerBulkService.class),
                     mock(BankLinkService.class), mock(CashLedgerService.class),
+                    mock(NbpExchangeRateService.class),
                     mock(ForemenPermissionEvaluator.class)));
             ctx.refresh();
             RequestMappingHandlerMapping mapping = new RequestMappingHandlerMapping();

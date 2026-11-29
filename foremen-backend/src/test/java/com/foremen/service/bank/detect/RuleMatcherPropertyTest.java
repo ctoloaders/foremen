@@ -188,11 +188,13 @@ class RuleMatcherPropertyTest {
         });
 
         MatchThresholds t = s.thresholds();
-        boolean autoHolds = !ranked.isEmpty()
-                && ranked.get(0).score().compareTo(t.autoThreshold()) >= 0
-                && ranked.get(0).score().subtract(ranked.size() > 1 ? ranked.get(1).score() : BigDecimal.ZERO)
-                        .compareTo(t.margin()) >= 0;
-        assertThat(first.decision() == Decision.AUTO_APPLY).isEqualTo(autoHolds);
+        List<BigDecimal> scores = ranked.stream().map(MatchCandidate::score).toList();
+        Decision expected = RuleMatcher.decision(scores, t);
+        if (expected == Decision.AUTO_APPLY && !RuleMatcher.coversSinglePayment(ranked.get(0))) {
+            expected = ranked.get(0).score().compareTo(t.suggestThreshold()) >= 0 && t.maxSuggestions() > 0
+                    ? Decision.SUGGEST : Decision.NONE;
+        }
+        assertThat(first.decision()).isEqualTo(expected);
 
         switch (first.decision()) {
             case AUTO_APPLY -> assertThat(first.selected()).containsExactly(ranked.get(0));

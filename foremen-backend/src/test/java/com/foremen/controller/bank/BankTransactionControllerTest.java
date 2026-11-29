@@ -43,6 +43,7 @@ import com.foremen.service.bank.cash.CashDirection;
 import com.foremen.service.bank.cash.CashEntryOutcome;
 import com.foremen.service.bank.cash.CashEntryRequest;
 import com.foremen.service.bank.cash.CashLedgerService;
+import com.foremen.service.bank.fx.NbpExchangeRateService;
 import com.foremen.service.bank.ledger.BankLedgerBulkService;
 import com.foremen.service.bank.ledger.BankLedgerQueryService;
 import com.foremen.service.bank.ledger.LedgerFilter;
@@ -77,7 +78,8 @@ class BankTransactionControllerTest {
         BankLedgerBulkService bulkService = mock(BankLedgerBulkService.class);
         ForemenControllerAdvice advice = new ForemenControllerAdvice(new MessageResolver(new StaticMessageSource()));
         mockMvc = MockMvcBuilders.standaloneSetup(new BankTransactionController(
-                        queryService, bulkService, linkService, cashLedgerService, permissionEvaluator))
+                        queryService, bulkService, linkService, cashLedgerService,
+                        mock(NbpExchangeRateService.class), permissionEvaluator))
                 .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver())
                 .setControllerAdvice(advice).build();
     }

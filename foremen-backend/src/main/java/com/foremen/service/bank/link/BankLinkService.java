@@ -319,6 +319,44 @@ public class BankLinkService {
     }
 
     /**
+     * Saves several manual links in one transaction. When {@code replaceUnlocked} is set, every unlocked
+     * link of the line is removed first (a locked client-payment link stays) and the new set is what the
+     * line is linked to. The sum still cannot exceed the line ({@link #OVER_ALLOCATED}).
+     */
+    @Transactional
+    public LinkOutcome allocate(Long transactionId, List<LinkRequest> requests, boolean replaceUnlocked,
+                                boolean remember) {
+        if (requests == null || requests.isEmpty()) {
+            throw new ForemenApiException(HttpStatus.BAD_REQUEST, "error.invalid.field.name", "links");
+        }
+        BankTransactionEntity txn = findTxn(transactionId);
+        assertLinkable(txn);
+        boolean warn = false;
+        if (replaceUnlocked) {
+            List<BankTransactionLinkEntity> existing = linkDao.findByTransactionIdOrderByIdAsc(txn.getId());
+            List<BankTransactionLinkEntity> removed = new ArrayList<>();
+            for (BankTransactionLinkEntity link : existing) {
+                if (LinkEffects.isLocked(link)) {
+                    continue;
+                }
+                warn |= staysPaid(link);
+                Map<String, Object> before = BankLedgerAudit.linkSnapshot(link);
+                linkDao.delete(link);
+                audit.write(BankTransactionLinkEntity.class, link.getId(), "DELETE", before, null);
+                removed.add(link);
+            }
+            entityManager.flush();
+            removed.forEach(effects::onRemoved);
+        }
+        LinkOutcome last = null;
+        for (LinkRequest request : requests) {
+            last = createLink(transactionId, request, remember);
+            warn |= last.payoutStaysPaid();
+        }
+        return new LinkOutcome(txn.getId(), last == null ? null : last.linkId(), last == null ? refresh(txn) : last.linkStatus(), warn);
+    }
+
+    /**
      * Override (R17.1): rejects a locked link; otherwise removes it (no inverse effect — a paid payout
      * stays {@code PAID}) and creates the new {@code MANUAL} link in the same transaction. A failing new
      * link rolls the removal back.
