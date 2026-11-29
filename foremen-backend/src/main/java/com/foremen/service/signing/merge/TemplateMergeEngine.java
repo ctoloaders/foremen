@@ -49,4 +49,10 @@ public interface TemplateMergeEngine {
      *         (Requirement 3.4)
      */
     MergeResult render(String templateBody, MergeContext context, MergeMode mode);
+
+    /**
+     * Resolves every {@code {Token}} in {@code templateBody} without substituting the body.
+     * A token is unresolved when no resolver supports it or the resolver returns {@code null}.
+     */
+    TokenResolution resolveTokens(String templateBody, MergeContext context);
 }

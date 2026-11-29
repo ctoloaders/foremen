@@ -1,8 +1,5 @@
 package com.foremen.service.signing.merge;
 
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-
 import org.springframework.stereotype.Component;
 
 import com.foremen.dao.model.ProjectEntity;
@@ -28,8 +25,6 @@ public class ScheduleResolver implements MergeFieldResolver {
     static final String TOKEN_BEGIN_DATE = "schedule.beginDate";
     static final String TOKEN_CLOSE_DATE = "schedule.closeDate";
 
-    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
-
     @Override
     public boolean supports(String token) {
         return TOKEN_BEGIN_DATE.equals(token) || TOKEN_CLOSE_DATE.equals(token);
@@ -41,14 +36,11 @@ public class ScheduleResolver implements MergeFieldResolver {
         if (project == null) {
             return null;
         }
+        String locale = ctx.document() == null ? null : ctx.document().getTemplateLocale();
         return switch (token) {
-            case TOKEN_BEGIN_DATE -> formatDate(project.getStartDate());
-            case TOKEN_CLOSE_DATE -> formatDate(project.getEndDate());
+            case TOKEN_BEGIN_DATE -> MergeFormats.date(project.getStartDate(), locale);
+            case TOKEN_CLOSE_DATE -> MergeFormats.date(project.getEndDate(), locale);
             default -> null;
         };
-    }
-
-    private static String formatDate(LocalDate date) {
-        return date == null ? null : date.format(DATE_FORMAT);
     }
 }

@@ -78,6 +78,7 @@ public class ProjectController implements AdminController<
     private final ProjectControllerMapper controllerMapper;
     private final AuditServiceMapper auditServiceMapper;
     private final com.foremen.service.document.ProjectTemplateViewService projectTemplateViewService;
+    private final com.foremen.service.document.ProjectTemplateFieldsService projectTemplateFieldsService;
 
     @Override
     public ControllerToServiceMapper<ProjectServiceModel, ProjectServiceExtendedModel,
@@ -243,6 +244,19 @@ public class ProjectController implements AdminController<
     public ResponseEntity<com.foremen.service.document.ProjectTemplateViewDTO> templateView(
             @PathVariable Long projectId) {
         return ResponseEntity.ok(projectTemplateViewService.getView(projectId));
+    }
+
+    /**
+     * Fills project-owned template values that a merge left unresolved. One audit row is written
+     * for {@code ProjectEntity} with operation {@code UPDATE_PROJECT_FIELDS}. {@code PROJECTS} UPDATE.
+     */
+    @PutMapping("/{projectId}/template-fields")
+    @RequiresPermission(resource = "PROJECTS", operation = "UPDATE")
+    public ResponseEntity<com.foremen.service.document.ProjectTemplateViewDTO> updateTemplateFields(
+            @PathVariable Long projectId,
+            @RequestBody com.foremen.service.document.UpdateProjectTemplateFieldsRequest request) {
+        java.util.Map<String, Object> fields = request == null ? null : request.fields();
+        return ResponseEntity.ok(projectTemplateFieldsService.update(projectId, fields));
     }
 
     /** Adapts a projected list DTO into the identically-shaped read DTO for the extended endpoint. */

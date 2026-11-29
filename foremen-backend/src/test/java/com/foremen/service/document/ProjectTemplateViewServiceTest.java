@@ -22,6 +22,7 @@ import com.foremen.dao.model.UserEntity;
 import com.foremen.exception.ForemenApiException;
 import com.foremen.service.signing.merge.ClientResolver;
 import com.foremen.service.signing.merge.MergeContext;
+import com.foremen.service.signing.merge.MergeFormats;
 import com.foremen.service.signing.merge.MergeFieldResolver;
 import com.foremen.service.signing.merge.PropertyResolver;
 import com.foremen.service.signing.merge.ScheduleResolver;
@@ -89,13 +90,13 @@ class ProjectTemplateViewServiceTest {
         assertThat(view.property().worksAddress()).isEqualTo("Jana Kazimierza 64a, Warszawa");
         assertThat(view.property().usableArea()).isEqualTo("83.40");
         // schedule group
-        assertThat(view.schedule().beginDate()).isEqualTo("2026-09-13");
+        assertThat(view.schedule().beginDate()).isEqualTo(MergeFormats.date(LocalDate.of(2026, 9, 13), null));
         assertThat(view.schedule().closeDate()).isNull();
         // flat tokens map: resolved only, so {Closedate} is absent and no empty values leak
         assertThat(view.tokens())
                 .containsEntry("client.name", "Oleg Goncharenko")
                 .containsEntry("property.worksAddress", "Jana Kazimierza 64a, Warszawa")
-                .containsEntry("schedule.beginDate", "2026-09-13")
+                .containsEntry("schedule.beginDate", MergeFormats.date(LocalDate.of(2026, 9, 13), null))
                 .doesNotContainKey("schedule.closeDate")
                 .doesNotContainKey("offer.totalNet");
         assertThat(view.tokens().values()).noneMatch(v -> v == null || v.isBlank());

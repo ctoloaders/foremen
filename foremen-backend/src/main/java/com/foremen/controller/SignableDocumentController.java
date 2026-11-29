@@ -147,6 +147,17 @@ public class SignableDocumentController {
         return ResponseEntity.ok(new DocumentBodyRef(documentService.bodyText(id)));
     }
 
+    /**
+     * Merges the active template with the project for a DRAFT preview. Does not persist the body.
+     * {@code SIGNABLE_DOCUMENTS} READ.
+     */
+    @GetMapping("/{id}/merge-preview")
+    @RequiresPermission(resource = RESOURCE, operation = READ)
+    public ResponseEntity<com.foremen.service.document.DocumentMergePreviewDto> mergePreview(
+            @PathVariable Long id) {
+        return ResponseEntity.ok(documentService.mergePreview(id));
+    }
+
     @GetMapping("/{id}/document")
     @RequiresPermission(resource = RESOURCE, operation = READ)
     public ResponseEntity<DocumentArtifactRef> document(@PathVariable Long id) {

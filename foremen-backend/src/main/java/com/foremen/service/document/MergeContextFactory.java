@@ -19,6 +19,7 @@ import com.foremen.dao.model.RoomEntity;
 import com.foremen.dao.model.SignableDocumentEntity;
 import com.foremen.dao.model.UserEntity;
 import com.foremen.service.signing.merge.MergeContext;
+import com.foremen.service.signing.merge.MergeFormats;
 
 import lombok.RequiredArgsConstructor;
 
@@ -86,7 +87,7 @@ public class MergeContextFactory {
 
         List<RoomEntity> rooms = projectId == null ? List.of() : roomDao.findByProjectId(projectId);
         CompanyProfileEntity companyProfile = singleCompanyProfile();
-        String approvedOfferNetTotal = approvedOfferNetTotal(projectId);
+        String approvedOfferNetTotal = approvedOfferNetTotal(projectId, document.getTemplateLocale());
 
         return MergeContext.builder()
                 .document(document)
@@ -104,14 +105,14 @@ public class MergeContextFactory {
      * {@code null} when the project has no APPROVED offer. A project should have at most one APPROVED
      * offer; when several exist (data anomaly) the lowest-id one wins (findByProjectIdOrderByIdAsc).
      */
-    private String approvedOfferNetTotal(Long projectId) {
+    private String approvedOfferNetTotal(Long projectId, String templateLocale) {
         if (projectId == null) {
             return null;
         }
         for (OfferEntity offer : offerDao.findByProjectIdOrderByIdAsc(projectId)) {
             if (offer != null && offer.getStatus() == OfferStatus.APPROVED) {
                 BigDecimal net = offer.getTotalNet();
-                return net == null ? null : net.toPlainString();
+                return MergeFormats.money(net, templateLocale);
             }
         }
         return null;

@@ -142,3 +142,69 @@ Screen URL: https://dev.foremen.eu/document-templates
 Changeset `283-rewrite-template-placeholders` executed locally. All 12 active templates have no `{UfCrm…}`, `{Contact…}`, `{Assigned…}`, `{Begindate}`, `{Closedate}`, `{Id}`, `{DocumentCreateTime}`, or `{TotalBeforeTax}`. The subcontractor body now starts the executor block with `{executor.companyName}`, `{executor.companyAddress}`, `{executor.nip}`, `{executor.companyRepresentativeName}`. The bilingual works contract still contains the words "FOREMEN SPÓŁKA Z O.O." in the invoice-consent sentence; that is prose, not the requisites block.
 
 `/document-templates/1` (amendment, PL) shows `{executor.companyName}`, `{client.name}`, `{document.createdAt}` and the picker labels "Numer dokumentu" / "Data utworzenia". No Bitrix code on the page. A new document was not generated in the browser. A RU amendment line using `nameRU` is covered by `AmendmentDocumentRenderingTest.workNameFollowsDocumentLanguage`.
+
+## Round 3 (2026-11-29)
+
+Screen URLs: https://dev.foremen.eu/document-templates/11 and https://dev.foremen.eu/projects/13/documentSigning/4
+
+- [x] 1. Make field names human-readable (they currently look like the left catalog). On hover, show the technical property path
+  - Triage: observed — a chip's visible text is the path (`client.name`) or the raw `{client.name}`. The catalog button falls back to `labelKey` (`client.name`) when the i18n lookup misses, and an inserted chip stores that same `labelKey` in `MergeTokenNode` (`WysiwygEditorSurface.insertToken`) instead of the translated label. Expected — catalog chips and chips inside the template show the localized name ("Imię klienta" / "Имя клиента"); hovering either shows the path `{client.name}`. Layer: frontend. Suspect: `TemplateEditorPage.tsx` `TokenCatalog`, `WysiwygEditorSurface.tsx`, `tiptap/chip-nodes.ts`.
+  - _Requirements: FOR-05-08 R3a.3, R3a.7_
+  - _Depends on: none_
+- [x] 2. Insert a variable by dragging it from the left catalog into the template body (the right side tracks the cursor and drops the chip at that position). Already inserted variables can be dragged to a new position
+  - Triage: observed — insertion is a click that puts the chip at the caret (`insertToken`). Chips are atoms and are not draggable. Expected — drag from the catalog, drop where the pointer is in the editor; drag an existing chip to move it. Layer: frontend. Suspect: `TokenCatalog`, `WysiwygEditorSurface`, TipTap drop position.
+  - _Requirements: FOR-05-08 R3a.3_
+  - _Depends on: 1_
+- [x] 3. Remove the preview. Keep only the merge test against a specific project
+  - Triage: observed — the template editor has a paginated body preview (`PaginatedBodyPreview`) and a separate test-merge panel. Expected — the authoring preview is gone; test-merge against a chosen project stays. Layer: frontend. Suspect: `TemplateEditorPage.tsx`.
+  - Changes R3a.4, which asks for both a preview and a test-merge. This round keeps test-merge only.
+  - _Requirements: FOR-05-08 R3a.4_
+  - _Depends on: none_
+- [x] 4. From the merge test, an admin can set missing fields: each missing value is an input of the right type (yes/no checkbox, date picker, text, or number), collected in one form, saved by one "Update project fields" button. A new endpoint does the write and requires PROJECTS UPDATE
+  - Triage: observed — test-merge lists unresolved tokens as text only. Expected — those tokens are a form; one button persists them. Layer: both. Suspect: `TestMergePanel`, a new project-scoped write on the template-view side, `PROJECTS` UPDATE (the seeded resource code; there is no `PROJECT` resource).
+  - Audit is required on that method, in the same transaction as the write. One row only, and the audited entity is always `ProjectEntity` with the project id — even when the value lives on a related row (client, address, schedule). Do not write a second row for the related entity. `snapshotBefore` and `snapshotAfter` are flat objects of only the submitted fields, dot-path keys (`client.name`, `property.usableArea`, `schedule.beginDate`), not a nested graph and not the whole project. The operation is a new audit code `UPDATE_PROJECT_FIELDS` (column length 50). It is not the generic `UPDATE`, and it is not a new ABAC operation — the endpoint stays `PROJECTS` UPDATE.
+  - Not a new entity. The endpoint writes existing project data. Scope assumption to confirm: only project-owned tokens are writable here — `client.*` (name, email, address), `property.worksAddress`, `property.usableArea` (number), `schedule.beginDate` / `schedule.closeDate` (dates). `document.id` and `document.createdAt` are generated with the document and are not edited here. `amendment.*` stays owned by the amendment. `executor.company*` is the global company profile, not a project field; this round does not write it from "update project fields". No boolean token exists on the container today; the form still renders a checkbox when a field's type is boolean.
+  - _Requirements: FOR-05-08 R3.3, R3.4, R3a.4_
+  - _Depends on: 3_
+- [x] 5. The same missing-fields update on https://dev.foremen.eu/projects/13/documentSigning/4
+  - Triage: the document screen has no way to fill unresolved merge values. Expected — the same typed form and the same PROJECTS UPDATE endpoint, on this document. Layer: both. Suspect: `DocumentDetail.tsx`, shared form from leaf 4.
+  - _Requirements: FOR-05-08 R3.4, R9.2_
+  - _Depends on: 4_
+- [x] 6. A just-created document shows "Текст ещё не сгенерирован. Нажмите «Сгенерировать текст»." after Preview. Preview must load the template and insert project data, as the merge test does. Document id and creation date are filled immediately. The user fills the remaining fields and saves
+  - Triage: observed — `DocumentDetail` preview reads the DRAFT body and, when `body` is null, shows `documentSigning.detail.previewEmpty`. Generation is a separate action that persists the body. Expected — Preview merges the active template for this document with the project (same engine as test-merge) without requiring "Generate text" first. `document.id` and `document.createdAt` resolve now. Missing values use the form from leaf 5. Layer: both. Suspect: `DocumentDetail.tsx`, `GET` document body, `TemplateMergeEngine`.
+  - _Requirements: FOR-05-08 R3.3, R9.2_
+  - _Depends on: 5_
+- [x] 7. When every field is filled, the "Send for signature" button becomes active
+  - Triage: observed — `canRequest` is executor plus `DRAFT` only (`DocumentActionBar.tsx`); the button does not look at unresolved placeholders. Expected — the button stays disabled until the merged body has no unresolved placeholder. Layer: frontend (and the merge result the preview already returns). Suspect: `DocumentActionBar.tsx`.
+  - _Requirements: FOR-05-08 R3.4, R9.2_
+  - _Depends on: 6_
+- [x] 8. Template values follow the document locale, not the signed-in user's locale
+  - Triage: observed — amendment line names already use `templateLocale` (`RU` → `nameRU`, otherwise `namePL`). Other formatted values and any UI-language choice in the merge are not tied to the document. Expected — names, dates, and numbers in the merged body use the document's `templateLocale`. The editor chrome stays in the user's language. Layer: backend. Suspect: `AmendmentTemplateResolver`, date/number formatting in the resolvers, `MergeContext`.
+  - _Requirements: FOR-05-08 R3.2, R12_
+  - _Depends on: none_
+- [x] V3. Validate Round 3 in the browser
+  - Template 11: chips show a human name, hover shows the path; drag from the catalog and move an existing chip; no authoring preview; test-merge form saves a missing project field. Document 4: preview shows the merged template with id and date filled; saving a missing field clears it; "Send for signature" enables only then. A RU document does not follow the user's PL UI for names and dates.
+  - _Depends on: 1, 2, 3, 4, 5, 6, 7, 8_
+
+## Parallel execution plan (waves) — Round 3
+
+- **Wave 1:** 1, 8 — chip labels and document-locale formatting do not share files.
+- **Wave 2:** 2 — drag-and-drop, after the chip label change. 3 — remove the authoring preview.
+- **Wave 3:** 4 — merge-test form and the PROJECTS UPDATE endpoint; same editor page as 3.
+- **Wave 4:** 5 — the same form on the document screen.
+- **Wave 5:** 6 — preview merges the template; same document page as 5.
+- **Wave 6:** 7 — send button, after the preview reports unresolved tokens.
+- **Wave 7:** V3 — browser validation, depends on every leaf.
+
+## Round 3 — validation results
+
+Local stack, template `/document-templates/1` (the local equivalent of template 11) and draft document `/projects/9617/documentSigning/144` (created for this check; local project 13 does not exist).
+
+1. Catalog chip "Imię klienta" has title `{client.name}`. In-body chips show "Data utworzenia" / "Pełna nazwa firmy wykonawcy" with the `{path}` on the title, and are draggable. A token with no translation falls back to the path, not the i18n key.
+2. Dragging "Imię klienta" onto the template body inserted a second `{client.name}` chip and enabled Save. The new version was not saved.
+3. The raw body preview and the sample test-merge button are gone. The remaining panel is "Test scalania na projekcie".
+4. Selecting project 9617 showed a text input for the missing client address and the button "Zaktualizuj pola projektu". `PUT /api/projects/9617/template-fields` writes one `audit_log` row: `entity_class=ProjectEntity`, `operation=UPDATE_PROJECT_FIELDS`, flat snapshots such as `{"client.address":"ul. Testowa 1, Warszawa"}`. Company and amendment paths are not writable.
+5–7. On document 144, Preview showed the contract with project values filled (company name, NIP, "29 listopada 2026") and the same address form. "Wyślij do podpisu" was disabled until the address was saved, then enabled. The empty "generate text" message did not appear.
+8. A PL document formats the creation date as "29 listopada 2026" while the UI language is PL. `MergeFieldResolverTest.followsDocumentLocale` sets the JVM default to US and still gets a Russian date for `templateLocale=RU` and a Polish date for `PL`.
+
+Side effect: project 9617's client address is now `ul. Testowa 1, Warszawa` (it was empty). Usable area was written to 88.50 during the API check and restored to 120.00.

@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -140,7 +141,7 @@ class MergeFieldResolverTest {
             MergeContext ctx = fullContext();
             assertThat(resolver.resolve(DocumentMetaResolver.TOKEN_ID, ctx)).isEqualTo("42");
             assertThat(resolver.resolve(DocumentMetaResolver.TOKEN_CREATE_TIME, ctx))
-                    .isEqualTo("2026-01-10");
+                    .isEqualTo(MergeFormats.date(LocalDate.of(2026, 1, 10), null));
         }
 
         @Test
@@ -246,9 +247,33 @@ class MergeFieldResolverTest {
         void resolvesPopulated() {
             MergeContext ctx = fullContext();
             assertThat(resolver.resolve(ScheduleResolver.TOKEN_BEGIN_DATE, ctx))
-                    .isEqualTo("2026-01-15");
+                    .isEqualTo(MergeFormats.date(LocalDate.of(2026, 1, 15), null));
             assertThat(resolver.resolve(ScheduleResolver.TOKEN_CLOSE_DATE, ctx))
-                    .isEqualTo("2026-06-30");
+                    .isEqualTo(MergeFormats.date(LocalDate.of(2026, 6, 30), null));
+        }
+
+        @Test
+        @DisplayName("formats dates with the document locale, not the JVM default")
+        void followsDocumentLocale() {
+            Locale previous = Locale.getDefault();
+            Locale.setDefault(Locale.US);
+            try {
+                SignableDocumentEntity russian = document(1L, LocalDateTime.of(2026, 1, 10, 9, 0));
+                russian.setTemplateLocale("RU");
+                SignableDocumentEntity polish = document(2L, LocalDateTime.of(2026, 1, 10, 9, 0));
+                polish.setTemplateLocale("PL");
+                String ru = resolver.resolve(ScheduleResolver.TOKEN_BEGIN_DATE,
+                        MergeContext.builder().document(russian).project(project()).build());
+                String pl = resolver.resolve(ScheduleResolver.TOKEN_BEGIN_DATE,
+                        MergeContext.builder().document(polish).project(project()).build());
+                assertThat(ru).isEqualTo(MergeFormats.date(LocalDate.of(2026, 1, 15), "RU"));
+                assertThat(pl).isEqualTo(MergeFormats.date(LocalDate.of(2026, 1, 15), "PL"));
+                assertThat(ru).isNotEqualTo(pl);
+                assertThat(ru).doesNotContain("January");
+                assertThat(pl).doesNotContain("January");
+            } finally {
+                Locale.setDefault(previous);
+            }
         }
 
         @Test

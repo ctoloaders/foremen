@@ -51,6 +51,7 @@ import com.foremen.service.signing.SigningProgress;
 import com.foremen.service.signing.SigningProgressCalculator;
 import com.foremen.service.signing.merge.MergeContext;
 import com.foremen.service.signing.merge.MergeMode;
+import com.foremen.service.signing.merge.TokenResolution;
 import com.foremen.service.signing.merge.MergeResult;
 import com.foremen.service.signing.merge.TemplateMergeEngine;
 
@@ -221,6 +222,21 @@ public class SignableDocumentService
      * @param id the document id
      * @return the DRAFT body token-text, or {@code null} when not DRAFT / empty
      */
+    /**
+     * Merges the active template for this draft with the project, without storing the body.
+     * Document id and creation date resolve immediately. Other missing values stay unresolved
+     * so the caller can fill them.
+     */
+    @Transactional(readOnly = true)
+    public DocumentMergePreviewDto mergePreview(Long id) {
+        SignableDocumentEntity doc = requireDocument(id);
+        assertDraft(doc);
+        DocumentTemplateEntity template = requireActiveTemplate(doc);
+        TokenResolution resolution = mergeEngine.resolveTokens(templateBody(template), buildMergeContext(doc));
+        return new DocumentMergePreviewDto(
+                templateBody(template), resolution.tokens(), resolution.unresolved());
+    }
+
     @Transactional(readOnly = true)
     public String bodyText(Long id) {
         SignableDocumentEntity doc = requireDocument(id);

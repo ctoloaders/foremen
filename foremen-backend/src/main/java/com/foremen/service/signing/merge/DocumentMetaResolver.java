@@ -1,8 +1,5 @@
 package com.foremen.service.signing.merge;
 
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-
 import org.springframework.stereotype.Component;
 
 import com.foremen.dao.model.SignableDocumentEntity;
@@ -28,10 +25,6 @@ public class DocumentMetaResolver implements MergeFieldResolver {
     static final String TOKEN_ID = "document.id";
     static final String TOKEN_CREATE_TIME = "document.createdAt";
 
-    /** ISO-like, locale-independent date rendering for the creation date. */
-    private static final DateTimeFormatter CREATE_TIME_FORMAT =
-            DateTimeFormatter.ofPattern("yyyy-MM-dd");
-
     @Override
     public boolean supports(String token) {
         return TOKEN_ID.equals(token) || TOKEN_CREATE_TIME.equals(token);
@@ -42,12 +35,8 @@ public class DocumentMetaResolver implements MergeFieldResolver {
         SignableDocumentEntity document = ctx.document();
         return switch (token) {
             case TOKEN_ID -> document.getId() == null ? null : String.valueOf(document.getId());
-            case TOKEN_CREATE_TIME -> formatCreateTime(document.getCreatedDate());
+            case TOKEN_CREATE_TIME -> MergeFormats.date(document.getCreatedDate(), document.getTemplateLocale());
             default -> null;
         };
-    }
-
-    private static String formatCreateTime(LocalDateTime createdDate) {
-        return createdDate == null ? null : createdDate.format(CREATE_TIME_FORMAT);
     }
 }

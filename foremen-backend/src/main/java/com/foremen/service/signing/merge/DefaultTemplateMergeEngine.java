@@ -2,8 +2,10 @@ package com.foremen.service.signing.merge;
 
 import com.foremen.exception.ForemenApiException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -112,6 +114,33 @@ public class DefaultTemplateMergeEngine implements TemplateMergeEngine {
         }
 
         return new MergeResult(rendered.toString(), unresolved);
+    }
+
+    @Override
+    public TokenResolution resolveTokens(String templateBody, MergeContext context) {
+        if (templateBody == null) {
+            throw new IllegalArgumentException("templateBody must not be null");
+        }
+        if (context == null) {
+            throw new IllegalArgumentException("context must not be null");
+        }
+        Map<String, String> tokens = new LinkedHashMap<>();
+        List<String> unresolved = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
+        Matcher matcher = PLACEHOLDER.matcher(templateBody);
+        while (matcher.find()) {
+            String token = matcher.group(1).trim();
+            if (!seen.add(token)) {
+                continue;
+            }
+            String value = resolve(token, context);
+            if (value != null) {
+                tokens.put(token, value);
+            } else {
+                unresolved.add(token);
+            }
+        }
+        return new TokenResolution(tokens, List.copyOf(unresolved));
     }
 
     /**

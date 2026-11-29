@@ -2,14 +2,10 @@ package com.foremen.service.signing.merge;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.text.DecimalFormat;
-import java.text.DecimalFormatSymbols;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 
 import org.springframework.stereotype.Component;
@@ -45,7 +41,6 @@ public class AmendmentTemplateResolver implements MergeFieldResolver {
     static final String LINES_ROWS = "amendment.linesRows";
     static final String TOTAL_NET = "amendment.totalNet";
     private static final String AMENDMENT_TYPE_CODE = "AMENDMENT";
-    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
     private final EstimateAmendmentDao amendmentDao;
     private final ScheduleDeltaCalculator scheduleDeltaCalculator;
@@ -69,10 +64,10 @@ public class AmendmentTemplateResolver implements MergeFieldResolver {
         }
         return switch (token) {
             case NUMBER -> amendment.getSeqNo() == null ? null : String.valueOf(amendment.getSeqNo());
-            case PREVIOUS_END_DATE -> format(endDate(amendment));
-            case NEW_END_DATE -> format(newEndDate(amendment));
+            case PREVIOUS_END_DATE -> MergeFormats.date(endDate(amendment), ctx.document().getTemplateLocale());
+            case NEW_END_DATE -> MergeFormats.date(newEndDate(amendment), ctx.document().getTemplateLocale());
             case LINES_ROWS -> rows(costLines(amendment), ctx.document().getTemplateLocale());
-            case TOTAL_NET -> money(total(costLines(amendment)));
+            case TOTAL_NET -> MergeFormats.money(total(costLines(amendment)), ctx.document().getTemplateLocale());
             default -> null;
         };
     }
@@ -154,10 +149,10 @@ public class AmendmentTemplateResolver implements MergeFieldResolver {
             html.append("<tr>")
                     .append(td(String.valueOf(no++)))
                     .append(td(scope))
-                    .append(td(quantity(line.getDeltaQuantity())))
+                    .append(td(MergeFormats.quantity(line.getDeltaQuantity(), locale)))
                     .append(td(unit))
-                    .append(td(money(line.getExtraUnitPrice())))
-                    .append(td(money(value(line))))
+                    .append(td(MergeFormats.money(line.getExtraUnitPrice(), locale)))
+                    .append(td(MergeFormats.money(value(line), locale)))
                     .append("</tr>");
         }
         return html.toString();
@@ -187,23 +182,7 @@ public class AmendmentTemplateResolver implements MergeFieldResolver {
     }
 
     static String money(BigDecimal value) {
-        if (value == null) {
-            return null;
-        }
-        DecimalFormat format = new DecimalFormat("#,##0.00", DecimalFormatSymbols.getInstance(new Locale("pl", "PL")));
-        return format.format(value.setScale(2, RoundingMode.HALF_UP));
-    }
-
-    private static String quantity(BigDecimal value) {
-        if (value == null) {
-            return "";
-        }
-        DecimalFormat format = new DecimalFormat("#,##0.##", DecimalFormatSymbols.getInstance(new Locale("pl", "PL")));
-        return format.format(value);
-    }
-
-    private static String format(LocalDate date) {
-        return date == null ? null : date.format(DATE_FORMAT);
+        return MergeFormats.money(value, null);
     }
 
     private static String firstNonBlank(String... values) {
