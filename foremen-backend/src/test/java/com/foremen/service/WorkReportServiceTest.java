@@ -616,6 +616,22 @@ class WorkReportServiceTest {
         }
 
         @Test
+        @DisplayName("an ACTIVE project MANAGER may approve a SUBMITTED report")
+        void managerCanApprove() {
+            authenticate(700L, "ROLE_MANAGER");
+            when(projectAccessCache.get(700L)).thenReturn(java.util.Set.of(PROJECT_ID));
+            WorkReportEntity report = persistedReport(WorkReportStatus.SUBMITTED);
+            stubProjectIdResolution(report.getId(), PROJECT_ID);
+            when(workReportDao.findById(report.getId())).thenReturn(Optional.of(report));
+            stubMember(700L, "MANAGER", AssignmentStatus.ACTIVE);
+
+            service.approve(report.getId());
+
+            assertThat(report.getStatus()).isEqualTo(WorkReportStatus.APPROVED);
+            assertThat(report.getApprovedBy()).isNotNull();
+        }
+
+        @Test
         @DisplayName("editing an APPROVED report is refused — revenue + rows frozen (P6/R6.4/R4.6)")
         void editApprovedIsRefused() {
             authenticate(1L, "ROLE_ADMIN"); // ADMIN bypasses project-access; the terminal guard still trips

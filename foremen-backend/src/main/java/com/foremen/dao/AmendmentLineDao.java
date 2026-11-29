@@ -2,6 +2,7 @@ package com.foremen.dao;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -49,4 +50,17 @@ public interface AmendmentLineDao extends AdminDao<AmendmentLineEntity, Long> {
             + "AND l.amendment.effectiveDate <= :reportDate")
     BigDecimal sumExtraUnitPriceForEffectiveWorkItem(@Param("workItemId") Long workItemId,
                                                      @Param("reportDate") LocalDate reportDate);
+
+    /**
+     * Additional-work lines that are still part of a live amendment (anything except
+     * {@link AmendmentStatus#DELETED}), as {@code [workCategoryId, workItemId]} pairs. Plan/actual
+     * uses these to highlight a category whose annex work has no assigned worker.
+     */
+    @Query("SELECT l.workItem.workCategory.id, l.workItem.id FROM AmendmentLineEntity l "
+            + "WHERE l.amendment.project.id = :projectId "
+            + "AND l.changeType = com.foremen.dao.model.ChangeType.ADDITIONAL_WORK "
+            + "AND l.amendment.status <> com.foremen.dao.model.AmendmentStatus.DELETED "
+            + "AND l.workItem IS NOT NULL "
+            + "AND l.workItem.workCategory IS NOT NULL")
+    List<Object[]> findAdditionalWorkItems(@Param("projectId") Long projectId);
 }

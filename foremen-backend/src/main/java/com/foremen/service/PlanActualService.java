@@ -28,6 +28,7 @@ import com.foremen.controller.model.schedule.PlanActualView;
 import com.foremen.controller.model.schedule.ScheduleBarView;
 import com.foremen.controller.model.schedule.ScheduleRowView;
 import com.foremen.controller.model.schedule.ScheduleView;
+import com.foremen.dao.AmendmentLineDao;
 import com.foremen.dao.EstimateLineDao;
 import com.foremen.dao.WorkReportDao;
 import com.foremen.dao.model.EstimateLineEntity;
@@ -84,15 +85,18 @@ public class PlanActualService {
     private final ProjectScheduleService projectScheduleService;
     private final EstimateLineDao estimateLineDao;
     private final WorkReportDao workReportDao;
+    private final AmendmentLineDao amendmentLineDao;
     private final PlanActualProperties planActualProperties;
 
     public PlanActualService(ProjectScheduleService projectScheduleService,
                              EstimateLineDao estimateLineDao,
                              WorkReportDao workReportDao,
+                             AmendmentLineDao amendmentLineDao,
                              PlanActualProperties planActualProperties) {
         this.projectScheduleService = projectScheduleService;
         this.estimateLineDao = estimateLineDao;
         this.workReportDao = workReportDao;
+        this.amendmentLineDao = amendmentLineDao;
         this.planActualProperties = planActualProperties;
     }
 
@@ -119,6 +123,7 @@ public class PlanActualService {
         List<EstimateLineEntity> lines =
                 estimateLineDao.findByProjectIdWithWorkItemCategoryAndUnit(projectId);
         PlanIndex plan = indexPlan(lines, russian);
+        Map<Long, java.util.Set<Long>> annexWorkItems = indexAnnexWorkItems(projectId);
 
         // 3 — reported quantity per (workItem, room) bucketed by status, across all workers (R2.2).
         Map<CellKey, Buckets> actual = indexActual(projectId);
@@ -258,7 +263,8 @@ public class PlanActualService {
                     projectedFinish,
                     note,
                     toPlanActualBars(row.bars()),
-                    cells));
+                    cells,
+                    hasUnassigned(row, catPlan, annexWorkItems.getOrDefault(categoryId, java.util.Set.of()))));
         }
 
         double projectCompletion = projPlanned.signum() > 0
@@ -536,6 +542,43 @@ public class PlanActualService {
 
     private static BigDecimal scale2(BigDecimal v) {
         return nz(v).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /**
+     * A category still has unassigned work when nobody is on a bar and the category has estimate or
+     * annex work, or when a live annex adds a work item that is not on the estimate yet.
+     */
+    private static boolean hasUnassigned(ScheduleRowView row, CategoryPlan plan,
+                                         java.util.Set<Long> annexWorkItemIds) {
+        boolean hasWorker = row.bars() != null
+                && row.bars().stream().anyMatch(bar -> bar.projectMemberId() != null);
+        java.util.Set<Long> planned = new java.util.HashSet<>();
+        for (CellPlan cell : plan.cells) {
+            if (cell.workItemId != null) {
+                planned.add(cell.workItemId);
+            }
+        }
+        boolean annexNotOnEstimate = false;
+        for (Long workItemId : annexWorkItemIds) {
+            if (!planned.contains(workItemId)) {
+                annexNotOnEstimate = true;
+                break;
+            }
+        }
+        boolean uncovered = !hasWorker && (!plan.cells.isEmpty() || !annexWorkItemIds.isEmpty());
+        return uncovered || annexNotOnEstimate;
+    }
+
+    private Map<Long, java.util.Set<Long>> indexAnnexWorkItems(Long projectId) {
+        Map<Long, java.util.Set<Long>> byCategory = new LinkedHashMap<>();
+        for (Object[] pair : amendmentLineDao.findAdditionalWorkItems(projectId)) {
+            if (pair == null || pair.length < 2 || !(pair[0] instanceof Long categoryId)
+                    || !(pair[1] instanceof Long workItemId)) {
+                continue;
+            }
+            byCategory.computeIfAbsent(categoryId, id -> new java.util.LinkedHashSet<>()).add(workItemId);
+        }
+        return byCategory;
     }
 
     private static Double round2(double v) {

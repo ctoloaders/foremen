@@ -907,8 +907,8 @@ public class WorkReportService
     // --- Review transitions (R4.2/R4.3/R4.4/R4.6/R4.7) ---
 
     /**
-     * Approves a {@code SUBMITTED} or {@code CHANGES_REQUESTED} report (R4.2). Only an ACTIVE FOREMAN
-     * approver of the project (or ADMIN) may do so (R4.7); the source status is guarded
+     * Approves a {@code SUBMITTED} or {@code CHANGES_REQUESTED} report (R4.2). An ACTIVE FOREMAN or
+     * MANAGER of the project (or ADMIN) may do so; the source status is guarded
      * ({@link #STATUS_ILLEGAL_TRANSITION}, R4.6). On approval the status becomes {@code APPROVED},
      * {@code approvedBy}/{@code approvedAt} are set, and the revenue valuation is frozen (already
      * frozen at create; left untouched here, R6.4).
@@ -1180,9 +1180,9 @@ public class WorkReportService
     }
 
     /**
-     * Asserts the caller may run a review transition (R4.7): only an ACTIVE FOREMAN member of the
-     * report's project, or an ADMIN, may approve / reject / request-changes. A WORKER (even on their
-     * own report) and a MANAGER are refused with {@link #REVIEW_FORBIDDEN}.
+     * Asserts the caller may run a review transition: an ADMIN, or an ACTIVE project member whose
+     * project role is FOREMAN or MANAGER. A WORKER (even on their own report) and any other role are
+     * refused with {@link #REVIEW_FORBIDDEN}.
      */
     private void assertApprover(WorkReportEntity report) {
         if (isCallerAdmin()) {
@@ -1192,11 +1192,12 @@ public class WorkReportService
         Long projectId = report.getProject() == null ? null : report.getProject().getId();
         ProjectMemberEntity member = (callerId == null || projectId == null) ? null
                 : projectMemberDao.findByUserIdAndProjectId(callerId, projectId).orElse(null);
-        boolean activeForeman = member != null
+        boolean activeReviewer = member != null
                 && member.getAssignmentStatus() == AssignmentStatus.ACTIVE
                 && member.getProjectRole() != null
-                && FOREMAN_ROLE_CODE.equals(member.getProjectRole().getCode());
-        if (!activeForeman) {
+                && (FOREMAN_ROLE_CODE.equals(member.getProjectRole().getCode())
+                        || MANAGER_ROLE_CODE.equals(member.getProjectRole().getCode()));
+        if (!activeReviewer) {
             throw new ForemenApiException(HttpStatus.FORBIDDEN, REVIEW_FORBIDDEN);
         }
     }

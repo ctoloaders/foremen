@@ -30,6 +30,7 @@ import com.foremen.controller.model.schedule.PlanActualView;
 import com.foremen.controller.model.schedule.ScheduleBarView;
 import com.foremen.controller.model.schedule.ScheduleRowView;
 import com.foremen.controller.model.schedule.ScheduleView;
+import com.foremen.dao.AmendmentLineDao;
 import com.foremen.dao.EstimateLineDao;
 import com.foremen.dao.WorkReportDao;
 import com.foremen.dao.model.EstimateEntity;
@@ -66,13 +67,17 @@ class PlanActualServiceTest {
     private EstimateLineDao estimateLineDao;
     @Mock
     private WorkReportDao workReportDao;
+    @Mock
+    private AmendmentLineDao amendmentLineDao;
 
     private PlanActualService service;
 
     @BeforeEach
     void setUp() {
         PlanActualProperties props = new PlanActualProperties(0.1, 3650);
-        service = new PlanActualService(projectScheduleService, estimateLineDao, workReportDao, props);
+        service = new PlanActualService(
+                projectScheduleService, estimateLineDao, workReportDao, amendmentLineDao, props);
+        lenient().when(amendmentLineDao.findAdditionalWorkItems(anyLong())).thenReturn(List.of());
         authenticate("1", "ROLE_ADMIN");
         // A project with a calendar anchor far in the past so the category window is fully elapsed.
         ProjectEntity project = project(ProjectStatus.ACTIVE);
@@ -108,6 +113,39 @@ class PlanActualServiceTest {
         // Confirmed completion is 40/100 = 0.4; rejected never inflates it.
         assertThat(cat.confirmedCompletion()).isEqualTo(0.4);
         assertThat(view.totals().confirmedQuantity()).isEqualByComparingTo("40");
+        assertThat(cat.hasUnassigned()).isFalse();
+    }
+
+    @Test
+    @DisplayName("a category with estimate work and no worker bar is unassigned")
+    void uncoveredCategoryIsUnassigned() {
+        ScheduleBarView virtual = new ScheduleBarView(null, null, null, 1.0, 5.0, 5.5, false);
+        ScheduleView schedule = new ScheduleView(
+                PROJECT_ID, LocalDate.now().minusDays(30), null, false, 5L, 1,
+                null, virtual.finishDay(), null, false, List.of(), List.of(row(List.of(virtual))));
+        when(projectScheduleService.getView(PROJECT_ID)).thenReturn(schedule);
+        stubEstimate(new BigDecimal("10"), new BigDecimal("10"));
+        when(workReportDao.sumReportedQuantityByWorkItemRoomAndStatus(PROJECT_ID)).thenReturn(List.of());
+        when(workReportDao.findReportRefsByProject(PROJECT_ID)).thenReturn(List.of());
+
+        PlanActualCategory cat = service.getPlanActual(PROJECT_ID).categories().get(0);
+
+        assertThat(cat.hasUnassigned()).isTrue();
+    }
+
+    @Test
+    @DisplayName("annex additional work that is not on the estimate marks the category unassigned")
+    void annexWorkNotOnEstimateIsUnassigned() {
+        stubScheduleWithOneCategoryBar(2, 10, false);
+        stubEstimate(new BigDecimal("10"), new BigDecimal("10"));
+        when(workReportDao.sumReportedQuantityByWorkItemRoomAndStatus(PROJECT_ID)).thenReturn(List.of());
+        when(workReportDao.findReportRefsByProject(PROJECT_ID)).thenReturn(List.of());
+        when(amendmentLineDao.findAdditionalWorkItems(PROJECT_ID))
+                .thenReturn(List.<Object[]>of(new Object[] { CATEGORY_ID, 9999L }));
+
+        PlanActualCategory cat = service.getPlanActual(PROJECT_ID).categories().get(0);
+
+        assertThat(cat.hasUnassigned()).isTrue();
     }
 
     @Test

@@ -39,6 +39,8 @@ import java.util.List;
  * @param note                a stable special-case key ({@code "noAnchor"}) or {@code null}
  * @param bars                the per-worker planned bars carried from the schedule (R1.3)
  * @param cells               the {@code (workItem, room)} drill-down cells
+ * @param hasUnassigned       whether the category still has work with no assigned worker, including
+ *                            additional work from a live annex that is not yet on the estimate
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record PlanActualCategory(
@@ -58,5 +60,6 @@ public record PlanActualCategory(
         Double projectedFinishDay,
         String note,
         List<PlanActualBar> bars,
-        List<PlanActualCell> cells
+        List<PlanActualCell> cells,
+        boolean hasUnassigned
 ) {}
