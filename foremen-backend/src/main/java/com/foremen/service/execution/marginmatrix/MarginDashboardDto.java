@@ -48,5 +48,8 @@ public record MarginDashboardDto(
         BigDecimal overallRevenue,
         BigDecimal overallCost,
         BigDecimal overallMarginAmount,
-        BigDecimal overallMarginPct) {
+        BigDecimal overallMarginPct,
+        BigDecimal workLinkedCostNet,
+        BigDecimal workLinkedSaleNet,
+        BigDecimal workLinkedMargin) {
 }

@@ -1,5 +1,6 @@
 package com.foremen.service.execution.marginmatrix;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -357,13 +358,43 @@ public class MarginMatrixService
             }
             boolean linked = line.getMatchedMaterialId() != null && isMatched(line.getMatchStatus());
             UnplannedExpenseCategoryEntity category = line.getUnplannedCategory();
+            boolean workLinked = line.getWorkCategory() != null;
+            BigDecimal projectVat = projectVatPercent(line);
+            BigDecimal costNet = netOfVat(line.getLineTotal(), line.getReceiptVatPercent());
+            BigDecimal saleNet = netOfVat(line.getClientSaleGross(), projectVat);
+            String label = line.getWorkCategory() == null ? null
+                    : (ru ? line.getWorkCategory().getNameRU() : line.getWorkCategory().getNamePL());
             rows.add(new MarginMatrixInputs.ProcurementLine(
                     linked,
                     line.getLineTotal(),
                     category == null ? null : category.getId(),
-                    category == null ? null : unplannedCategoryName(category, ru)));
+                    category == null ? null : unplannedCategoryName(category, ru),
+                    workLinked,
+                    workLinked ? costNet : null,
+                    workLinked ? saleNet : null,
+                    label));
         }
         return rows;
+    }
+
+    private static BigDecimal projectVatPercent(ProcurementLineEntity line) {
+        if (line.getDocument() == null || line.getDocument().getProject() == null
+                || line.getDocument().getProject().getVatRate() == null) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal rate = line.getDocument().getProject().getVatRate().getRate();
+        return rate == null ? BigDecimal.ZERO : rate;
+    }
+
+    /** Gross divided by {@code 1 + percent/100}. A null gross is zero. A null percent is treated as 0. */
+    private static BigDecimal netOfVat(BigDecimal gross, BigDecimal percent) {
+        BigDecimal amount = gross == null ? BigDecimal.ZERO : gross;
+        BigDecimal rate = percent == null ? BigDecimal.ZERO : percent;
+        BigDecimal divisor = BigDecimal.ONE.add(rate.movePointLeft(2));
+        if (divisor.signum() == 0) {
+            return amount;
+        }
+        return amount.divide(divisor, 2, java.math.RoundingMode.HALF_UP);
     }
 
     /** A matched (linked) line carries a material (R3.1): {@code AUTO} or {@code MANUAL_MATCHED}. */

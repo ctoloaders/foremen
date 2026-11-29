@@ -291,10 +291,17 @@ public class MarginMatrixAssembler {
 
         private MarginDashboardDto toDto(List<ProcurementLine> procurement, String uncategorizedLabel) {
             BigDecimal linkedMaterialCost = BigDecimal.ZERO;
+            BigDecimal workCost = BigDecimal.ZERO;
+            BigDecimal workSale = BigDecimal.ZERO;
             // Indirect by category, preserving encounter order; a null category id → uncategorized bucket.
             Map<Long, IndirectBucket> indirectBuckets = new LinkedHashMap<>();
             for (ProcurementLine line : procurement) {
                 if (line == null) {
+                    continue;
+                }
+                if (line.workLinked()) {
+                    workCost = workCost.add(nz(line.workLinkedCostNet()));
+                    workSale = workSale.add(nz(line.workLinkedSaleNet()));
                     continue;
                 }
                 BigDecimal amount = nz(line.lineTotal());
@@ -319,8 +326,8 @@ public class MarginMatrixAssembler {
 
             Margin planMargin = MarginCostService.labourMargin(planRevenue, planCost);
 
-            BigDecimal overallRevenue = factLabourRevenue;
-            BigDecimal overallCost = factLabourCost.add(linkedMaterialCost).add(indirectCost);
+            BigDecimal overallRevenue = factLabourRevenue.add(workSale);
+            BigDecimal overallCost = factLabourCost.add(linkedMaterialCost).add(indirectCost).add(workCost);
             Margin overallMargin = MarginCostService.labourMargin(overallRevenue, overallCost);
 
             return new MarginDashboardDto(
@@ -329,7 +336,8 @@ public class MarginMatrixAssembler {
                     linkedMaterialCost,
                     indirectCost, indirectByCategory,
                     overallRevenue, overallCost,
-                    overallMargin.amount(), overallMargin.pct());
+                    overallMargin.amount(), overallMargin.pct(),
+                    workCost, workSale, workSale.subtract(workCost));
         }
     }
 

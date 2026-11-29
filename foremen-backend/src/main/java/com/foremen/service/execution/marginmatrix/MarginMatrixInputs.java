@@ -97,7 +97,16 @@ public final class MarginMatrixInputs {
             boolean linked,
             BigDecimal lineTotal,
             Long unplannedCategoryId,
-            String unplannedCategoryName) {
+            String unplannedCategoryName,
+            boolean workLinked,
+            BigDecimal workLinkedCostNet,
+            BigDecimal workLinkedSaleNet,
+            String workLinkedLabel) {
+
+        public ProcurementLine(boolean linked, BigDecimal lineTotal, Long unplannedCategoryId,
+                               String unplannedCategoryName) {
+            this(linked, lineTotal, unplannedCategoryId, unplannedCategoryName, false, null, null, null);
+        }
     }
 
     /**
