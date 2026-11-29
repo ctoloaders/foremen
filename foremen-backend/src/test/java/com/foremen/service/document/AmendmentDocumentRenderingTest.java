@@ -39,12 +39,13 @@ class AmendmentDocumentRenderingTest {
     }
 
     @Test
-    @DisplayName("print-DTO tokens alias the resolver tokens; unknown tokens are kept")
+    @DisplayName("print-DTO paths are the resolver tokens; Bitrix codes are not rewritten")
     void aliases() {
-        assertThat(TemplateViewTokens.canonical("client.name")).isEqualTo("ContactName");
-        assertThat(TemplateViewTokens.canonical("executor.nip")).isEqualTo("UfCrm1663076108RequisiteNip");
-        assertThat(TemplateViewTokens.canonical("document.createdAt")).isEqualTo("DocumentCreateTime");
-        assertThat(TemplateViewTokens.canonical("amendment.number")).isEqualTo("amendment.number");
+        assertThat(TemplateViewTokens.canonical("client.name")).isEqualTo("client.name");
+        assertThat(TemplateViewTokens.canonical("executor.nip")).isEqualTo("executor.nip");
+        assertThat(TemplateViewTokens.canonical("document.createdAt")).isEqualTo("document.createdAt");
+        assertThat(TemplateViewTokens.canonical("UfCrm1663076108RequisiteName"))
+                .isEqualTo("UfCrm1663076108RequisiteName");
     }
 
     @Test
@@ -77,6 +78,21 @@ class AmendmentDocumentRenderingTest {
         assertThat(html).contains("<tr><td>3</td><td>Wylewka &lt;posadzki&gt; — Kuchnia</td><td>10</td>");
         assertThat(html.split("<tr>")).hasSize(4); // 3 rows (the schedule line has no row)
         assertThat(AmendmentTemplateResolverAccess.total(amendment)).isEqualTo("1\u00a0562,50");
+    }
+
+    @Test
+    @DisplayName("a RU document uses the work item nameRU; PL keeps namePL")
+    void workNameFollowsDocumentLanguage() {
+        WorkItemEntity work = new WorkItemEntity();
+        work.setCode("1.01");
+        work.setNamePL("Malowanie");
+        work.setNameRU("Покраска");
+        EstimateAmendmentEntity amendment = new EstimateAmendmentEntity();
+        amendment.setLines(new ArrayList<>(List.of(line(amendment, work, null, "1", "10"))));
+
+        assertThat(AmendmentTemplateResolverAccess.rows(amendment, "RU")).contains(">Покраска<");
+        assertThat(AmendmentTemplateResolverAccess.rows(amendment, "PL")).contains(">Malowanie<");
+        assertThat(AmendmentTemplateResolverAccess.rows(amendment, "BILINGUAL")).contains(">Malowanie<");
     }
 
     private static RoomEntity room(Long id, String label) {

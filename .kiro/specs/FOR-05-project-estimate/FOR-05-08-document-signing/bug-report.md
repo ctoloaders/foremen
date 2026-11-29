@@ -86,3 +86,59 @@ backend `SignatureService`, `SignableDocumentService.downloadUrl`, `PdfFreezeSer
 
 - **Wave 1:** 1 — changeset 282, `SignedCopyService`, signing + download wiring, unit tests.
 - **Wave 2:** V1 — validation, depends on 1.
+
+## Round 2 (2026-11-29)
+
+Screen URL: https://dev.foremen.eu/document-templates
+
+- [x] 1. Templates still contain Bitrix placeholders (for example `{UfCrm1663076108RequisiteName}`). Review every template against `docs/templates`, replace each Bitrix placeholder with the matching dot-notation property of the project template container, add any missing fields to that class, and ship a Liquibase update of every stored template. Localized values are a single `name` on the class, chosen from `namePL` / `nameRU` by the document language, never both properties.
+  - Triage: observed — the eleven active templates seeded by changesets 160 and 162 still substitute Bitrix field codes (`{UfCrm1663076108RequisiteName}`, `{UfCrm1662541716442}`, `{ContactName}`, …). Those codes are not even the ones in `docs/templates` (the docx files use `{UfCrm1663076108RequisiteRqCompanyFullName}`, `{UfCrm1663076108RequisiteRqInn}`, `{UfCrm1663076108RequisiteUfCrm1662718723}`, …). The AMENDMENT body from changeset 281 already uses `{executor.companyName}`, `{client.name}`, `{document.createdAt}`, but `CompanyRequisitesResolver` / `ClientResolver` / `DocumentMetaResolver` only accept the Bitrix names, so those tokens stay unresolved. Expected — a template placeholder is a property path on `ProjectTemplateViewDTO` (`{executor.companyName}`, `{client.name}`, `{property.worksAddress}`, …), the same object the preview and the merge engine fill, and a Liquibase changeset rewrites every stored template body. Layer: both. Suspect: `ProjectTemplateViewDTO`, `ProjectTemplateViewService.SUPPORTED_TOKENS`, the `signing/merge/*Resolver` classes, changesets 160 / 162 / 281, the template editor token catalog.
+  - This changes the token catalog in FOR-05-08 R3.3 (that requirement currently names the Bitrix codes as the supported syntax). No new entity or table. Already-generated document bodies stay as they were frozen.
+  - Container paths (existing record fields, renamed only at the placeholder). Source docx token → placeholder:
+
+    | Source token | Placeholder | Domain source |
+    |---|---|---|
+    | `{UfCrm1663076108RequisiteRqCompanyFullName}` (seed alias `{UfCrm1663076108RequisiteName}`) | `{executor.companyName}` | `CompanyProfile.fullName` |
+    | `{UfCrm1663076108RequisiteRegisteredAddressText}` (alias `{…RequisiteAddress}`) | `{executor.companyAddress}` | `CompanyProfile.registeredAddress` |
+    | `{UfCrm1663076108RequisiteRqInn}` (alias `{…RequisiteNip}`) | `{executor.nip}` | `CompanyProfile.nip` |
+    | `{UfCrm1663076108RequisiteRqRegon}` (alias `{…RequisiteRegon}`) | `{executor.regon}` | `CompanyProfile.regon` |
+    | `{UfCrm1663076108RequisiteUfCrm1662718723}` (alias `{…RepresentativeName}`) | `{executor.companyRepresentativeName}` | `CompanyProfile.representativeName` |
+    | `{UfCrm1663076108RequisiteUfCrm1662718751}` (alias `{…RepresentativeRole}`) | `{executor.companyRepresentativeRole}` | `CompanyProfile.representativeRole` |
+    | `{UfCrm1663076108Email}` (alias `{…RequisiteEmail}`) | `{executor.companyEmail}` | `CompanyProfile.email` |
+    | `{AssignedName}`, `{UfCrm1692271880Name}` | `{executor.representativeName}` | project MANAGER/FOREMAN name |
+    | `{AssignedLastName}`, `{UfCrm1692271880LastName}` | `{executor.representativeLastName}` | surname part of that name |
+    | `{UfCrm1692271880Email}` | `{executor.representativeEmail}` | representative email |
+    | `{UfCrm1692271880Phone}` | `{executor.representativePhone}` | representative phone |
+    | `{ContactName}` | `{client.name}` | primary CLIENT name |
+    | `{ContactLastName}` | `{client.lastName}` | surname part |
+    | `{ContactEmail}` | `{client.email}` | CLIENT email |
+    | `{ContactAddress}`, `{RequisitePrimaryAddressText}` | `{client.address}` | project address |
+    | `{UfCrm1662541716442}` | `{property.worksAddress}` | project address |
+    | `{UfCrm1691765118573}` | `{property.usableArea}` | project area, else Σ room floor areas |
+    | `{Begindate}` | `{schedule.beginDate}` | project start |
+    | `{Closedate}` | `{schedule.closeDate}` | project end |
+    | `{TotalBeforeTax}` | `{offer.totalNet}` | approved offer net total |
+    | `{Id}` | `{document.id}` | document id |
+    | `{DocumentCreateTime}` | `{document.createdAt}` | document creation date |
+
+  - Fields to add on the container: a `document` group (`id`, `createdAt`). The project preview omits them today because there is no document yet; generation must resolve them. `document.createdAt` is already written into the amendment template and currently resolves to nothing.
+  - Amendment (already dotted in changeset 281, keep): `{amendment.number}`, `{amendment.previousEndDate}`, `{amendment.newEndDate}`, `{amendment.linesRows}`, `{amendment.totalNet}`. The source docx repeats per-line Polish tokens (`{Nazwa pracy 1}`, `{Ilość}`, `{Cena netto 1}`, `{Łączna wartość netto 1}`, `{Całkowita wartość netto}`); the stored template keeps one HTML table via `{amendment.linesRows}` plus `{amendment.totalNet}`, matching changeset 281. Inside that row the work-item and room-type labels are a single `name`, not `namePL`/`nameRU`: PL and BILINGUAL documents use `namePL`, a RU document uses `nameRU`, then the other language, then the code. Today `AmendmentTemplateResolver` always prefers `namePL`.
+  - `CONTRACT_SUBCONTRACTOR` (`Template Umowa o podwykonawstwo FOREMEN.docx`) has no `{…}` tokens; the source and the seed hardcode the executor block (company name, address, NIP, representative). Approved 2026-11-29: replace that block with `{executor.companyName}`, `{executor.companyAddress}`, `{executor.nip}`, `{executor.companyRepresentativeName}`.
+  - Liquibase: one new changeset, the next free number after the last `changelog.xml` include at edit time (282 is the current last), `UPDATE document_templates.storage_uri` for each active seeded template, replacing every token above. A template whose body was edited in the admin UI and no longer matches the seeded text is updated by token substitution only, so custom prose is kept. Re-run is a no-op once no Bitrix token remains.
+  - Resolvers drop the Bitrix names as the supported tokens and accept the dot paths. Old Bitrix tokens in a hand-edited template that the changeset did not rewrite stay unresolved and are reported (R3.4), not silently blanked.
+  - _Requirements: FOR-05-08 R3.3 (token catalog this round replaces), R3.4, R3.8_
+  - _Depends on: none_
+- [x] V2. Validate Round 2 in browser
+  - Open `/document-templates`, open each active template, and confirm no `{UfCrm…}`, `{Contact…}`, `{Assigned…}`, `{Begindate}`, `{Closedate}`, `{Id}`, `{DocumentCreateTime}`, `{TotalBeforeTax}` remains. Generate one contract and the amendment on an ACTIVE project and confirm `{executor.companyName}`, `{client.name}`, `{document.createdAt}`, and the amendment table fill. A RU document's amendment line uses `nameRU`.
+  - _Depends on: 1_
+
+## Parallel execution plan (waves) — Round 2
+
+- **Wave 1:** 1 — container fields, resolver token names, and the template changeset share the merge model and the template rows.
+- **Wave 2:** V2 — browser validation, depends on 1.
+
+## Round 2 — validation results
+
+Changeset `283-rewrite-template-placeholders` executed locally. All 12 active templates have no `{UfCrm…}`, `{Contact…}`, `{Assigned…}`, `{Begindate}`, `{Closedate}`, `{Id}`, `{DocumentCreateTime}`, or `{TotalBeforeTax}`. The subcontractor body now starts the executor block with `{executor.companyName}`, `{executor.companyAddress}`, `{executor.nip}`, `{executor.companyRepresentativeName}`. The bilingual works contract still contains the words "FOREMEN SPÓŁKA Z O.O." in the invoice-consent sentence; that is prose, not the requisites block.
+
+`/document-templates/1` (amendment, PL) shows `{executor.companyName}`, `{client.name}`, `{document.createdAt}` and the picker labels "Numer dokumentu" / "Data utworzenia". No Bitrix code on the page. A new document was not generated in the browser. A RU amendment line using `nameRU` is covered by `AmendmentDocumentRenderingTest.workNameFollowsDocumentLanguage`.

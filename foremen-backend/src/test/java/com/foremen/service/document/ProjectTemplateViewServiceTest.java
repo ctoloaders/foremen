@@ -59,7 +59,7 @@ class ProjectTemplateViewServiceTest {
         ProjectEntity project = new ProjectEntity();
         project.setFormattedAddress("Jana Kazimierza 64a, Warszawa");
         project.setStartDate(LocalDate.of(2026, 9, 13));
-        // no end date -> {Closedate} unresolved
+        // no end date -> {schedule.closeDate} unresolved
         project.setArea(new java.math.BigDecimal("83.40"));
 
         UserEntity client = new UserEntity();
@@ -93,11 +93,11 @@ class ProjectTemplateViewServiceTest {
         assertThat(view.schedule().closeDate()).isNull();
         // flat tokens map: resolved only, so {Closedate} is absent and no empty values leak
         assertThat(view.tokens())
-                .containsEntry("ContactName", "Oleg Goncharenko")
-                .containsEntry("UfCrm1662541716442", "Jana Kazimierza 64a, Warszawa")
-                .containsEntry("Begindate", "2026-09-13")
-                .doesNotContainKey("Closedate")
-                .doesNotContainKey("TotalBeforeTax");
+                .containsEntry("client.name", "Oleg Goncharenko")
+                .containsEntry("property.worksAddress", "Jana Kazimierza 64a, Warszawa")
+                .containsEntry("schedule.beginDate", "2026-09-13")
+                .doesNotContainKey("schedule.closeDate")
+                .doesNotContainKey("offer.totalNet");
         assertThat(view.tokens().values()).noneMatch(v -> v == null || v.isBlank());
     }
 

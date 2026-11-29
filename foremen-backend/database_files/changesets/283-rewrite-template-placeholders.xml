@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+        FOR-05-08 bug-report Round 2: stored template bodies still carry Bitrix field codes
+        ({UfCrm…}, {ContactName}, {AssignedName}, {Begindate}, …) and the subcontractor contract
+        hardcodes the executor requisites. Replace both with the print-container paths
+        ({executor.companyName}, {client.name}, {document.createdAt}, …). A second run is a no-op:
+        none of the search strings remain.
+    -->
+    <changeSet id="283-rewrite-template-placeholders" author="foremen">
+        <sql><![CDATA[
+            UPDATE document_templates
+            SET storage_uri = replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(
+                    replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(
+                    replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(
+                    replace(replace(replace(storage_uri,
+                    '{UfCrm1663076108RequisiteRepresentativeName}', '{executor.companyRepresentativeName}'),
+                    '{UfCrm1663076108RequisiteRepresentativeRole}', '{executor.companyRepresentativeRole}'),
+                    '{UfCrm1663076108RequisiteRqCompanyFullName}', '{executor.companyName}'),
+                    '{UfCrm1663076108RequisiteRegisteredAddressText}', '{executor.companyAddress}'),
+                    '{UfCrm1663076108RequisiteRqInn}', '{executor.nip}'),
+                    '{UfCrm1663076108RequisiteRqRegon}', '{executor.regon}'),
+                    '{UfCrm1663076108RequisiteUfCrm1662718723}', '{executor.companyRepresentativeName}'),
+                    '{UfCrm1663076108RequisiteUfCrm1662718751}', '{executor.companyRepresentativeRole}'),
+                    '{UfCrm1663076108RequisiteName}', '{executor.companyName}'),
+                    '{UfCrm1663076108RequisiteAddress}', '{executor.companyAddress}'),
+                    '{UfCrm1663076108RequisiteNip}', '{executor.nip}'),
+                    '{UfCrm1663076108RequisiteRegon}', '{executor.regon}'),
+                    '{UfCrm1663076108RequisiteEmail}', '{executor.companyEmail}'),
+                    '{UfCrm1663076108Email}', '{executor.companyEmail}'),
+                    '{UfCrm1692271880LastName}', '{executor.representativeLastName}'),
+                    '{UfCrm1692271880Name}', '{executor.representativeName}'),
+                    '{UfCrm1692271880Email}', '{executor.representativeEmail}'),
+                    '{UfCrm1692271880Phone}', '{executor.representativePhone}'),
+                    '{AssignedLastName}', '{executor.representativeLastName}'),
+                    '{AssignedName}', '{executor.representativeName}'),
+                    '{RequisitePrimaryAddressText}', '{client.address}'),
+                    '{ContactLastName}', '{client.lastName}'),
+                    '{ContactName}', '{client.name}'),
+                    '{ContactEmail}', '{client.email}'),
+                    '{ContactAddress}', '{client.address}'),
+                    '{UfCrm1662541716442}', '{property.worksAddress}'),
+                    '{UfCrm1691765118573}', '{property.usableArea}'),
+                    '{DocumentCreateTime}', '{document.createdAt}'),
+                    '{TotalBeforeTax}', '{offer.totalNet}'),
+                    '{Begindate}', '{schedule.beginDate}'),
+                    '{Closedate}', '{schedule.closeDate}'),
+                    '{Id}', '{document.id}'),
+                    'FOREMEN SPÓŁKA Z O.O.
+ul. Trakt Lubelski 251P lok. 2, 04-667 Warszawa
+NIP: 9522224536
+reprezentowaną przez: Aleksiej Kozłowski',
+                    '{executor.companyName}
+{executor.companyAddress}
+NIP: {executor.nip}
+reprezentowaną przez: {executor.companyRepresentativeName}'),
+                updated_date = NOW(),
+                updated_by = 'liquibase'
+        ]]></sql>
+    </changeSet>
+</databaseChangeLog>

@@ -12,7 +12,11 @@ public final class AmendmentTemplateResolverAccess {
     }
 
     public static String rows(EstimateAmendmentEntity amendment) {
-        return AmendmentTemplateResolver.rows(AmendmentTemplateResolver.costLines(amendment));
+        return rows(amendment, null);
+    }
+
+    public static String rows(EstimateAmendmentEntity amendment, String locale) {
+        return AmendmentTemplateResolver.rows(AmendmentTemplateResolver.costLines(amendment), locale);
     }
 
     public static String total(EstimateAmendmentEntity amendment) {

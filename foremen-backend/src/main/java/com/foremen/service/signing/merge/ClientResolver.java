@@ -15,15 +15,14 @@ import com.foremen.dao.model.UserEntity;
  * <table>
  *   <caption>Supported tokens</caption>
  *   <tr><th>Token</th><th>Source</th></tr>
- *   <tr><td>{@code {ContactName}}</td><td>{@link UserEntity#getName()} of the primary CLIENT member</td></tr>
- *   <tr><td>{@code {ContactLastName}}</td><td>the surname part of the CLIENT member's name, if the name has one</td></tr>
- *   <tr><td>{@code {ContactEmail}}</td><td>{@link UserEntity#getEmail()}</td></tr>
- *   <tr><td>{@code {ContactAddress}}</td><td>the project address (the client's contact address of record)</td></tr>
- *   <tr><td>{@code {RequisitePrimaryAddressText}}</td><td>the project address (the client's primary requisite address)</td></tr>
+ *   <tr><td>{@code {client.name}}</td><td>{@link UserEntity#getName()} of the primary CLIENT member</td></tr>
+ *   <tr><td>{@code {client.lastName}}</td><td>the surname part of the CLIENT member's name, if the name has one</td></tr>
+ *   <tr><td>{@code {client.email}}</td><td>{@link UserEntity#getEmail()}</td></tr>
+ *   <tr><td>{@code {client.address}}</td><td>the project address (the client's contact address of record)</td></tr>
  * </table>
  *
  * <p>All tokens resolve against {@link MergeContext#primaryClient()}; when the project has no CLIENT
- * member every token is unresolved ({@code null}). {@code {ContactLastName}} is {@code null} unless
+ * member every token is unresolved ({@code null}). {@code {client.lastName}} is {@code null} unless
  * the stored name actually contains a surname token — the platform keeps a single {@code name}
  * field, so a one-word name has no resolvable last name (Requirement 3.4, null→unresolved rather
  * than fabricating an empty surname).
@@ -31,18 +30,16 @@ import com.foremen.dao.model.UserEntity;
 @Component
 public class ClientResolver implements MergeFieldResolver {
 
-    static final String TOKEN_CONTACT_NAME = "ContactName";
-    static final String TOKEN_CONTACT_LAST_NAME = "ContactLastName";
-    static final String TOKEN_CONTACT_EMAIL = "ContactEmail";
-    static final String TOKEN_CONTACT_ADDRESS = "ContactAddress";
-    static final String TOKEN_REQUISITE_PRIMARY_ADDRESS = "RequisitePrimaryAddressText";
+    static final String TOKEN_CONTACT_NAME = "client.name";
+    static final String TOKEN_CONTACT_LAST_NAME = "client.lastName";
+    static final String TOKEN_CONTACT_EMAIL = "client.email";
+    static final String TOKEN_CONTACT_ADDRESS = "client.address";
 
     private static final Set<String> TOKENS = Set.of(
             TOKEN_CONTACT_NAME,
             TOKEN_CONTACT_LAST_NAME,
             TOKEN_CONTACT_EMAIL,
-            TOKEN_CONTACT_ADDRESS,
-            TOKEN_REQUISITE_PRIMARY_ADDRESS);
+            TOKEN_CONTACT_ADDRESS);
 
     @Override
     public boolean supports(String token) {
@@ -56,7 +53,7 @@ public class ClientResolver implements MergeFieldResolver {
             case TOKEN_CONTACT_NAME -> client == null ? null : blankToNull(client.getName());
             case TOKEN_CONTACT_LAST_NAME -> client == null ? null : lastName(client.getName());
             case TOKEN_CONTACT_EMAIL -> client == null ? null : blankToNull(client.getEmail());
-            case TOKEN_CONTACT_ADDRESS, TOKEN_REQUISITE_PRIMARY_ADDRESS -> projectAddress(ctx);
+            case TOKEN_CONTACT_ADDRESS -> projectAddress(ctx);
             default -> null;
         };
     }

@@ -11,13 +11,11 @@ import com.foremen.dao.model.RoomEntity;
  * FOR-05-08 (Requirement 3.3): resolves the property/area placeholder group — the address of works
  * and the usable area (design §Components resolver table row {@code PropertyResolver}).
  *
- * <p>The business templates reference these as the documented Bitrix-CRM field codes:
- *
  * <table>
  *   <caption>Supported tokens</caption>
  *   <tr><th>Token</th><th>Source</th></tr>
- *   <tr><td>{@code {UfCrm1662541716442}}</td><td>address of works — the project address</td></tr>
- *   <tr><td>{@code {UfCrm1691765118573}}</td><td>usable area — the project area, falling back to the sum of the project rooms' floor areas</td></tr>
+ *   <tr><td>{@code {property.worksAddress}}</td><td>address of works — the project address</td></tr>
+ *   <tr><td>{@code {property.usableArea}}</td><td>usable area — the project area, falling back to the sum of the project rooms' floor areas</td></tr>
  * </table>
  *
  * <p>The works address resolves to the project's formatted address (then its plain address); the
@@ -29,8 +27,8 @@ import com.foremen.dao.model.RoomEntity;
 @Component
 public class PropertyResolver implements MergeFieldResolver {
 
-    static final String TOKEN_WORKS_ADDRESS = "UfCrm1662541716442";
-    static final String TOKEN_USABLE_AREA = "UfCrm1691765118573";
+    static final String TOKEN_WORKS_ADDRESS = "property.worksAddress";
+    static final String TOKEN_USABLE_AREA = "property.usableArea";
 
     @Override
     public boolean supports(String token) {

@@ -14,8 +14,8 @@ import com.foremen.dao.model.ProjectEntity;
  * <table>
  *   <caption>Supported tokens</caption>
  *   <tr><th>Token</th><th>Source</th></tr>
- *   <tr><td>{@code {Begindate}}</td><td>{@link ProjectEntity#getStartDate()}</td></tr>
- *   <tr><td>{@code {Closedate}}</td><td>{@link ProjectEntity#getEndDate()}</td></tr>
+ *   <tr><td>{@code {schedule.beginDate}}</td><td>{@link ProjectEntity#getStartDate()}</td></tr>
+ *   <tr><td>{@code {schedule.closeDate}}</td><td>{@link ProjectEntity#getEndDate()}</td></tr>
  * </table>
  *
  * <p>A date resolves to {@code null} (unresolved) when the project is absent or the respective date
@@ -25,8 +25,8 @@ import com.foremen.dao.model.ProjectEntity;
 @Component
 public class ScheduleResolver implements MergeFieldResolver {
 
-    static final String TOKEN_BEGIN_DATE = "Begindate";
-    static final String TOKEN_CLOSE_DATE = "Closedate";
+    static final String TOKEN_BEGIN_DATE = "schedule.beginDate";
+    static final String TOKEN_CLOSE_DATE = "schedule.closeDate";
 
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 

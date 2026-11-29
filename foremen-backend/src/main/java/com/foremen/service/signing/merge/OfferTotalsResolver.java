@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
  * <table>
  *   <caption>Supported tokens</caption>
  *   <tr><th>Token</th><th>Source</th></tr>
- *   <tr><td>{@code {TotalBeforeTax}}</td><td>{@link MergeContext#approvedOfferNetTotal()} — the approved offer net total (before VAT)</td></tr>
+ *   <tr><td>{@code {offer.totalNet}}</td><td>{@link MergeContext#approvedOfferNetTotal()} — the approved offer net total (before VAT)</td></tr>
  * </table>
  *
  * <p>The net total is pre-resolved onto the {@link MergeContext} by the service layer (reading the
@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class OfferTotalsResolver implements MergeFieldResolver {
 
-    static final String TOKEN_TOTAL_BEFORE_TAX = "TotalBeforeTax";
+    static final String TOKEN_TOTAL_BEFORE_TAX = "offer.totalNet";
 
     @Override
     public boolean supports(String token) {

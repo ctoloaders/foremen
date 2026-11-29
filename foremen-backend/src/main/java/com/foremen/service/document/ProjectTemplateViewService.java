@@ -27,7 +27,7 @@ import lombok.RequiredArgsConstructor;
  * does per placeholder). So a token resolves to the same value here as it would in a generated
  * document — the preview can never drift from generation.
  *
- * <p>The document-meta tokens {@code {Id}} / {@code {DocumentCreateTime}} are intentionally NOT
+ * <p>The document-meta tokens {@code {document.id}} / {@code {document.createdAt}} are intentionally NOT
  * surfaced: they are per-document (there is no persisted document in a pure project preview), so they
  * stay manual placeholders. Every other supported token is read from the project data.
  */
@@ -44,23 +44,16 @@ public class ProjectTemplateViewService {
      * class javadoc). Order is presentation-stable for the flat {@code tokens} map.
      */
     static final List<String> SUPPORTED_TOKENS = List.of(
-            // client
-            "ContactName", "ContactLastName", "ContactEmail", "ContactAddress",
-            "RequisitePrimaryAddressText",
-            // executor company requisites
-            "UfCrm1663076108RequisiteName", "UfCrm1663076108RequisiteAddress",
-            "UfCrm1663076108RequisiteNip", "UfCrm1663076108RequisiteRegon",
-            "UfCrm1663076108RequisiteRepresentativeName",
-            "UfCrm1663076108RequisiteRepresentativeRole", "UfCrm1663076108RequisiteEmail",
-            // executor representative
-            "AssignedName", "AssignedLastName",
-            "UfCrm1692271880Email", "UfCrm1692271880Phone",
-            // property / area
-            "UfCrm1662541716442", "UfCrm1691765118573",
-            // schedule
-            "Begindate", "Closedate",
-            // offer totals
-            "TotalBeforeTax");
+            "client.name", "client.lastName", "client.email", "client.address",
+            "executor.companyName", "executor.companyAddress",
+            "executor.nip", "executor.regon",
+            "executor.companyRepresentativeName",
+            "executor.companyRepresentativeRole", "executor.companyEmail",
+            "executor.representativeName", "executor.representativeLastName",
+            "executor.representativeEmail", "executor.representativePhone",
+            "property.worksAddress", "property.usableArea",
+            "schedule.beginDate", "schedule.closeDate",
+            "offer.totalNet");
 
     private final ProjectDao projectDao;
     private final MergeContextFactory mergeContextFactory;
@@ -81,8 +74,8 @@ public class ProjectTemplateViewService {
         ProjectEntity project = requireProject(projectId);
 
         // A transient placeholder document: the MergeContext requires a non-null document, but a
-        // pure project preview has none persisted. It carries no project-meta, so {Id} /
-        // {DocumentCreateTime} resolve to null (unresolved) — which is correct for a project preview.
+        // pure project preview has none persisted. It carries no id or creation date, so
+        // {document.id} / {document.createdAt} resolve to null — which is correct for a project preview.
         SignableDocumentEntity placeholder = new SignableDocumentEntity();
         MergeContext ctx = mergeContextFactory.build(project, placeholder);
 
@@ -97,29 +90,30 @@ public class ProjectTemplateViewService {
         return new ProjectTemplateViewDTO(
                 projectId,
                 new ProjectTemplateViewDTO.Client(
-                        tokens.get("ContactName"),
-                        tokens.get("ContactLastName"),
-                        tokens.get("ContactEmail"),
-                        tokens.get("ContactAddress")),
+                        tokens.get("client.name"),
+                        tokens.get("client.lastName"),
+                        tokens.get("client.email"),
+                        tokens.get("client.address")),
                 new ProjectTemplateViewDTO.Executor(
-                        tokens.get("UfCrm1663076108RequisiteName"),
-                        tokens.get("UfCrm1663076108RequisiteAddress"),
-                        tokens.get("UfCrm1663076108RequisiteNip"),
-                        tokens.get("UfCrm1663076108RequisiteRegon"),
-                        tokens.get("UfCrm1663076108RequisiteRepresentativeName"),
-                        tokens.get("UfCrm1663076108RequisiteRepresentativeRole"),
-                        tokens.get("UfCrm1663076108RequisiteEmail"),
-                        tokens.get("AssignedName"),
-                        tokens.get("AssignedLastName"),
-                        tokens.get("UfCrm1692271880Email"),
-                        tokens.get("UfCrm1692271880Phone")),
+                        tokens.get("executor.companyName"),
+                        tokens.get("executor.companyAddress"),
+                        tokens.get("executor.nip"),
+                        tokens.get("executor.regon"),
+                        tokens.get("executor.companyRepresentativeName"),
+                        tokens.get("executor.companyRepresentativeRole"),
+                        tokens.get("executor.companyEmail"),
+                        tokens.get("executor.representativeName"),
+                        tokens.get("executor.representativeLastName"),
+                        tokens.get("executor.representativeEmail"),
+                        tokens.get("executor.representativePhone")),
                 new ProjectTemplateViewDTO.Property(
-                        tokens.get("UfCrm1662541716442"),
-                        tokens.get("UfCrm1691765118573")),
+                        tokens.get("property.worksAddress"),
+                        tokens.get("property.usableArea")),
                 new ProjectTemplateViewDTO.Schedule(
-                        tokens.get("Begindate"),
-                        tokens.get("Closedate")),
-                new ProjectTemplateViewDTO.Offer(tokens.get("TotalBeforeTax")),
+                        tokens.get("schedule.beginDate"),
+                        tokens.get("schedule.closeDate")),
+                new ProjectTemplateViewDTO.Offer(tokens.get("offer.totalNet")),
+                null,
                 tokens);
     }
 

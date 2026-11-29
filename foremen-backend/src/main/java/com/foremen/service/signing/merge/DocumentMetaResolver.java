@@ -14,8 +14,8 @@ import com.foremen.dao.model.SignableDocumentEntity;
  * <table>
  *   <caption>Supported tokens</caption>
  *   <tr><th>Token</th><th>Source</th></tr>
- *   <tr><td>{@code {Id}}</td><td>{@link SignableDocumentEntity#getId()} — the document's human id/number</td></tr>
- *   <tr><td>{@code {DocumentCreateTime}}</td><td>{@link SignableDocumentEntity#getCreatedDate()}</td></tr>
+ *   <tr><td>{@code {document.id}}</td><td>{@link SignableDocumentEntity#getId()} — the document's human id/number</td></tr>
+ *   <tr><td>{@code {document.createdAt}}</td><td>{@link SignableDocumentEntity#getCreatedDate()}</td></tr>
  * </table>
  *
  * <p>Each token resolves to {@code null} (unresolved) when its datum is absent — a brand-new,
@@ -25,8 +25,8 @@ import com.foremen.dao.model.SignableDocumentEntity;
 @Component
 public class DocumentMetaResolver implements MergeFieldResolver {
 
-    static final String TOKEN_ID = "Id";
-    static final String TOKEN_CREATE_TIME = "DocumentCreateTime";
+    static final String TOKEN_ID = "document.id";
+    static final String TOKEN_CREATE_TIME = "document.createdAt";
 
     /** ISO-like, locale-independent date rendering for the creation date. */
     private static final DateTimeFormatter CREATE_TIME_FORMAT =

@@ -71,7 +71,7 @@ public class AmendmentTemplateResolver implements MergeFieldResolver {
             case NUMBER -> amendment.getSeqNo() == null ? null : String.valueOf(amendment.getSeqNo());
             case PREVIOUS_END_DATE -> format(endDate(amendment));
             case NEW_END_DATE -> format(newEndDate(amendment));
-            case LINES_ROWS -> rows(costLines(amendment));
+            case LINES_ROWS -> rows(costLines(amendment), ctx.document().getTemplateLocale());
             case TOTAL_NET -> money(total(costLines(amendment)));
             default -> null;
         };
@@ -134,12 +134,21 @@ public class AmendmentTemplateResolver implements MergeFieldResolver {
     }
 
     static String rows(List<AmendmentLineEntity> lines) {
+        return rows(lines, null);
+    }
+
+    /**
+     * One HTML row per cost line. A work item and a room type expose a single {@code name}: a
+     * {@code RU} document uses {@code nameRU}, every other locale (including {@code PL} and
+     * {@code BILINGUAL}) uses {@code namePL}, then the other language, then the code.
+     */
+    static String rows(List<AmendmentLineEntity> lines, String locale) {
         StringBuilder html = new StringBuilder();
         int no = 1;
         for (AmendmentLineEntity line : lines) {
             WorkItemEntity work = line.getWorkItem();
-            String name = firstNonBlank(work.getNamePL(), work.getNameRU(), work.getCode());
-            String room = line.getRoom() == null ? null : roomName(line);
+            String name = localizedName(locale, work.getNamePL(), work.getNameRU(), work.getCode());
+            String room = line.getRoom() == null ? null : roomName(line, locale);
             String scope = room == null ? name : name + " — " + room;
             String unit = work.getUnit() == null ? "" : firstNonBlank(work.getUnit().getCode(), "", "");
             html.append("<tr>")
@@ -154,17 +163,23 @@ public class AmendmentTemplateResolver implements MergeFieldResolver {
         return html.toString();
     }
 
-    private static String roomName(AmendmentLineEntity line) {
+    private static String roomName(AmendmentLineEntity line, String locale) {
         var room = line.getRoom();
         String label = room.getLabel();
         if (label != null && !label.isBlank()) {
             return label;
         }
         if (room.getRoomType() != null) {
-            return firstNonBlank(room.getRoomType().getNamePL(), room.getRoomType().getNameRU(),
+            return localizedName(locale, room.getRoomType().getNamePL(), room.getRoomType().getNameRU(),
                     room.getRoomType().getCode());
         }
         return null;
+    }
+
+    /** {@code RU} prefers {@code nameRU}; every other document language prefers {@code namePL}. */
+    static String localizedName(String locale, String namePl, String nameRu, String code) {
+        boolean russian = locale != null && locale.equalsIgnoreCase("RU");
+        return russian ? firstNonBlank(nameRu, namePl, code) : firstNonBlank(namePl, nameRu, code);
     }
 
     private static String td(String text) {
