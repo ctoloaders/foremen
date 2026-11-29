@@ -52,3 +52,58 @@ Tests: `PlannerGroupsIntegrationTest` (new case `emptyRequestStaysVisible`), `Pl
 The e2e test TC-B4-03 now injects the server refusal (a note-only edit is legal for any status).
 Validation: `npx e2e run tests/for11/01-purchase-planner` — 0 failed, all former BUG tests unskipped;
 full `tests/for10 tests/for11` run green (see FOR-11-00 report).
+
+## Round 2 (2026-11-29)
+
+Screen URL: https://dev.foremen.eu/deliveries
+
+- [x] 1. Pending requests can be managed the same way as on position approvals: see the approval history, send a proposal to the client, and receive the client's approval or counter-proposal
+  - Triage: observed — `/deliveries` plans and groups requests, and client agreement happens on the project `positionApprovals` tab. A pending request on the deliveries page has no approval history and no propose / client-decision actions. Expected — a pending request on this page shows the same rounds: history, a proposal to the client, and the client's accept or counter-proposal, without a second approval model. Layer: both. Suspect: `PurchasePlannerPage` request group, reusing `FOR-11-02` round actions and history.
+  - Not a new entity. The rounds, the client surface, and the notifications stay the ones FOR-11-02 already has. This leaf adds them to the deliveries request.
+  - _Requirements: FOR-11-01 R12, R15; FOR-11-02 approval rounds_
+  - _Depends on: none_
+- [~] V2. Validate Round 2 in the browser
+  - On `/deliveries`, open a pending request: the approval history is visible, a proposal can be sent, and a client accept or counter-proposal on that request shows up in the same history.
+  - _Depends on: 1_
+  - Partial. On `/deliveries`, expanding "Bez zlecenia" shows "Historia uzgodnień" and "Wyślij do klienta" on each row. The history drawer opened for a tile. A client accept or counter-proposal was not produced in this pass, so that half of the drawer was not seen.
+
+## Parallel execution plan (waves) — Round 2
+
+- **Wave 1:** 1 — approval history and actions on the deliveries request, reusing the position-approval rounds.
+- **Wave 2:** V2 — browser validation, depends on 1.
+
+## Round 3 (2026-11-29)
+
+Screen URL: http://localhost:3000/deliveries
+
+- [x] 1. "Send to client" on a material that is already past approval returns 409. Hide the button on those cards
+  - Triage: observed — every planner card renders "Wyślij do klienta", and sending a position whose status is no longer open for a decision answers 409. Expected — the button is absent on those cards, so the call is not made. Layer: frontend. Suspect: `PlannerDataRow.tsx` always renders `approval-send-${positionId}` and posts `sendForDecision` with no status check. The send endpoint stays the FOR-11-02 one; only the deliveries card changes.
+  - _Requirements: FOR-11-01 R12, R15; FOR-11-02 send-for-decision_
+  - _Depends on: none_
+- [x] 2. On a mobile layout the cards run past the screen width
+  - Triage: observed — a planner card is wider than the viewport and the page scrolls sideways. Expected — the card stays inside the screen width. Layer: frontend. Suspect: `PlannerRowCells.tsx` (`PlannerRowCard`) and the planner table/card container, a min-width or nowrap row without a wrapping constraint.
+  - _Requirements: FOR-11-01 R16_
+  - _Depends on: none_
+- [x] 3. Checkboxes can select materials from different projects. Forbid that, and on the inactive checkbox show a hover that the row belongs to another project
+  - Triage: observed — ticks accumulate across projects; the quick-purchase path only notices afterwards (`quickMixedProjects`). Expected — the first ticked row fixes the project; checkboxes of other projects are disabled, and hovering a disabled checkbox says the row is from another project. Layer: frontend. Suspect: `PlannerTab.tsx` `toggleSelect` (no project guard) and the checkbox in `PlannerDataRow.tsx`.
+  - _Requirements: FOR-11-01 planner selection; FOR-11-06 R11 (one project)_
+  - _Depends on: none_
+
+- [x] V3. Validate Round 3 in the browser
+  - On `/deliveries`, a card past approval has no "Wyślij do klienta". A phone-width layout does not scroll sideways. After one tick, a checkbox from another project is disabled and its hover names the other project.
+  - _Depends on: 1, 2, 3_
+
+## Parallel execution plan (waves) — Round 3
+
+- **Wave 1:** 2 — card width, `PlannerRowCells.tsx` only.
+- **Wave 2:** 1 — hide "Wyślij do klienta" in `PlannerDataRow.tsx`.
+- **Wave 3:** 3 — disable another project's checkbox; same row file as 1, plus `PlannerTab.tsx`.
+- **Wave 4:** V3 — browser validation, depends on 1, 2, 3.
+
+## Round 3 — validation results
+
+Checked on `http://localhost:3000/deliveries` after the frontend image rebuild, group "Bez zlecenia" expanded, viewport about 490px wide.
+
+- 1. "Wyślij do klienta" is only on the two PLANNED positions (`approval-send-5237`, `approval-send-900002`). The other nine cards have history and no send button.
+- 2. Page `scrollWidth` equals the viewport width. Each card is about 295px and ends inside the window.
+- 3. Ticking position 900002 disables the checkboxes of the other project. Their hover text is "Pozycja z innego projektu niż zaznaczone". The second position of the same project stays enabled.
