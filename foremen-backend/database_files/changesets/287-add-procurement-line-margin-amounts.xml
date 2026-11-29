@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        FOR-06-06: a work-linked purchase stores the VAT rate printed on the receipt and the
+        gross price charged to the client. Both are nullable; planned-material lines leave them null.
+    -->
+
+    <changeSet id="287-add-procurement-line-receipt-vat" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="procurement_lines" columnName="receipt_vat_percent"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="procurement_lines">
+            <column name="receipt_vat_percent" type="NUMERIC(6,2)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="287-add-procurement-line-client-sale-gross" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="procurement_lines" columnName="client_sale_gross"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="procurement_lines">
+            <column name="client_sale_gross" type="NUMERIC(19,2)"/>
+        </addColumn>
+    </changeSet>
+
+</databaseChangeLog>

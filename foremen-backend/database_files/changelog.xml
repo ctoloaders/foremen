@@ -1050,4 +1050,12 @@
     <include file="database_files/changesets/281-update-amendment-template-pl.xml"/>
     <include file="database_files/changesets/282-add-signable-document-signed-copy.xml"/>
     <include file="database_files/changesets/283-rewrite-template-placeholders.xml"/>
+    <!-- FOR-05-10c: room assignments and adoption of legacy category bars. -->
+    <include file="database_files/changesets/284-create-project-schedule-assignments.xml"/>
+    <include file="database_files/changesets/285-alter-project-schedules-assignment-settings.xml"/>
+    <!-- FOR-06-04: purchase line link to a work category and an optional work item. -->
+    <include file="database_files/changesets/286-add-procurement-line-work-link.xml"/>
+    <!-- FOR-06-06: receipt VAT and client gross on a work-linked purchase line. -->
+    <include file="database_files/changesets/287-add-procurement-line-margin-amounts.xml"/>
+    <include file="database_files/changesets/288-finishing-material-package-volume-default.xml"/>
 </databaseChangeLog>

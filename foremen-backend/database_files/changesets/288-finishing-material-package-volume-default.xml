@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        finishing_materials.package_volume is NOT NULL and had no default. An import that
+        does not send the column then fails. One is the package size of a single unit.
+    -->
+    <changeSet id="288-finishing-material-package-volume-default" author="foremen">
+        <addDefaultValue tableName="finishing_materials" columnName="package_volume" defaultValueNumeric="1"/>
+    </changeSet>
+
+</databaseChangeLog>

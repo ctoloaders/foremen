@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        FOR-06-04 Round 1: a purchase line can be linked to a work category, and
+        optionally to one work item of that category, when it is not a planned material.
+        Both FKs are nullable. Deleting the catalog row clears the link.
+    -->
+
+    <changeSet id="286-add-procurement-line-work-category" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="procurement_lines" columnName="work_category_id"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="procurement_lines">
+            <column name="work_category_id" type="BIGINT"/>
+        </addColumn>
+        <addForeignKeyConstraint
+            constraintName="fk_procurement_lines_work_category"
+            baseTableName="procurement_lines"
+            baseColumnNames="work_category_id"
+            referencedTableName="work_categories"
+            referencedColumnNames="id"
+            onDelete="SET NULL"/>
+    </changeSet>
+
+    <changeSet id="286-add-procurement-line-work-item" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="procurement_lines" columnName="work_item_id"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="procurement_lines">
+            <column name="work_item_id" type="BIGINT"/>
+        </addColumn>
+        <addForeignKeyConstraint
+            constraintName="fk_procurement_lines_work_item"
+            baseTableName="procurement_lines"
+            baseColumnNames="work_item_id"
+            referencedTableName="work_items"
+            referencedColumnNames="id"
+            onDelete="SET NULL"/>
+    </changeSet>
+
+</databaseChangeLog>

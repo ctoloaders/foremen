@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        FOR-05-10c: settings the room-assignment plan reads. Existing rows stay unadopted
+        (assignments_adopted = false) so the first schedule read distributes their category bars.
+        skip_weekends / skip_holidays default false for those legacy plans.
+    -->
+    <changeSet id="285-add-schedule-daily-output" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="project_schedules" columnName="daily_output_per_worker"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="project_schedules">
+            <column name="daily_output_per_worker" type="NUMERIC(12,2)"/>
+        </addColumn>
+        <sql>ALTER TABLE project_schedules ADD CONSTRAINT ck_schedule_daily_output CHECK (daily_output_per_worker IS NULL OR daily_output_per_worker &gt; 0)</sql>
+    </changeSet>
+
+    <changeSet id="285-add-schedule-skip-weekends" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="project_schedules" columnName="skip_weekends"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="project_schedules">
+            <column name="skip_weekends" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="285-add-schedule-skip-holidays" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="project_schedules" columnName="skip_holidays"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="project_schedules">
+            <column name="skip_holidays" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="285-add-schedule-assignments-adopted" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="project_schedules" columnName="assignments_adopted"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="project_schedules">
+            <column name="assignments_adopted" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

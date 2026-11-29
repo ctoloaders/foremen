@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        FOR-05-10c: one row per assigned (schedule, work item, room). The work category is not
+        stored; it is the work item's category. Liquibase creates the table only — existing
+        category bars are adopted into rows on first read, not by this changeset.
+    -->
+    <changeSet id="284-create-project-schedule-assignments" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="project_schedule_assignments"/>
+            </not>
+        </preConditions>
+
+        <createTable tableName="project_schedule_assignments">
+            <column name="id" type="BIGSERIAL" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="schedule_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="project_member_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="work_item_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="room_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="start_half_days" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="duration_half_days" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_date" type="TIMESTAMP" defaultValueComputed="NOW()">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_by" type="VARCHAR(255)"/>
+            <column name="updated_date" type="TIMESTAMP"/>
+            <column name="updated_by" type="VARCHAR(255)"/>
+        </createTable>
+
+        <addUniqueConstraint
+            tableName="project_schedule_assignments"
+            columnNames="schedule_id, work_item_id, room_id"
+            constraintName="ux_psa_schedule_workitem_room"/>
+
+        <createIndex tableName="project_schedule_assignments" indexName="ix_psa_schedule_member">
+            <column name="schedule_id"/>
+            <column name="project_member_id"/>
+            <column name="start_half_days"/>
+        </createIndex>
+
+        <createIndex tableName="project_schedule_assignments" indexName="ix_psa_work_item">
+            <column name="work_item_id"/>
+        </createIndex>
+
+        <addForeignKeyConstraint
+            constraintName="fk_psa_schedule"
+            baseTableName="project_schedule_assignments"
+            baseColumnNames="schedule_id"
+            referencedTableName="project_schedules"
+            referencedColumnNames="id"
+            onDelete="CASCADE"/>
+        <addForeignKeyConstraint
+            constraintName="fk_psa_member"
+            baseTableName="project_schedule_assignments"
+            baseColumnNames="project_member_id"
+            referencedTableName="project_members"
+            referencedColumnNames="id"
+            onDelete="CASCADE"/>
+        <addForeignKeyConstraint
+            constraintName="fk_psa_work_item"
+            baseTableName="project_schedule_assignments"
+            baseColumnNames="work_item_id"
+            referencedTableName="work_items"
+            referencedColumnNames="id"
+            onDelete="RESTRICT"/>
+        <addForeignKeyConstraint
+            constraintName="fk_psa_room"
+            baseTableName="project_schedule_assignments"
+            baseColumnNames="room_id"
+            referencedTableName="rooms"
+            referencedColumnNames="id"
+            onDelete="CASCADE"/>
+
+        <sql>ALTER TABLE project_schedule_assignments ADD CONSTRAINT ck_psa_start CHECK (start_half_days &gt;= 1)</sql>
+        <sql>ALTER TABLE project_schedule_assignments ADD CONSTRAINT ck_psa_duration CHECK (duration_half_days &gt;= 1)</sql>
+    </changeSet>
+</databaseChangeLog>
