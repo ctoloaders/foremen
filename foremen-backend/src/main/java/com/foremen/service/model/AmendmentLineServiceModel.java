@@ -51,4 +51,10 @@ public class AmendmentLineServiceModel {
 
     /** Free text, untranslated. */
     private String description;
+
+    /** Base catalog price at the time the line was added (FOR-06-08 bug-report Round 1). */
+    private BigDecimal baseUnitPrice;
+
+    /** Signed surcharge (+) / discount (-) in percent on the base price. */
+    private BigDecimal priceAdjustmentPct;
 }

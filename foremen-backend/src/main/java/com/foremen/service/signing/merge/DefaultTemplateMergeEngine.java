@@ -120,7 +120,9 @@ public class DefaultTemplateMergeEngine implements TemplateMergeEngine {
      * @return the resolved value, or {@code null} when no resolver supports the token or the
      *         supporting resolver returns {@code null} (an unresolved placeholder)
      */
-    private String resolve(String token, MergeContext context) {
+    private String resolve(String rawToken, MergeContext context) {
+        // Readable print-DTO tokens ({client.name}, {executor.nip}, ...) alias the resolver tokens.
+        String token = TemplateViewTokens.canonical(rawToken);
         for (MergeFieldResolver resolver : resolvers) {
             if (resolver.supports(token)) {
                 return resolver.resolve(token, context);

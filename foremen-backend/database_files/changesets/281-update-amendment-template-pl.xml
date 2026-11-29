@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+        FOR-06-09 bug-report Round 1 #1: the AMENDMENT / PL template becomes the full document from
+        docs/templates/"Template Aneks do Umowy o wykonanie prac wykończeniowych.docx" (HTML body). The
+        Bitrix fields are replaced with the print-DTO tokens ({client.*}, {executor.*}, {document.*})
+        and the amendment tokens ({amendment.number}, {amendment.linesRows}, {amendment.totalNet},
+        {amendment.previousEndDate}, {amendment.newEndDate}). The contract date is the document creation
+        date (product decision). Only the seeded plain-text body (changeset 160) is replaced; a template
+        edited by a user is left alone, and a re-run is a no-op.
+    -->
+    <changeSet id="281-update-amendment-template-pl" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="1">
+                SELECT COUNT(*) FROM document_templates t
+                JOIN signable_document_types dt ON t.document_type_id = dt.id
+                WHERE dt.code = 'AMENDMENT' AND t.locale = 'PL' AND t.active = TRUE
+                  AND t.storage_uri LIKE 'Aneks nr _____ do Umowy%'
+            </sqlCheck>
+        </preConditions>
+        <sql><![CDATA[
+            UPDATE document_templates SET storage_uri = '<p style="text-align:center"><strong>Aneks nr {amendment.number} do Umowy o wykonanie prac wykończeniowych z dnia {document.createdAt}</strong></p>
+<p style="text-align:center"><strong>zawarta w Warszawie w dniu {document.createdAt} pomiędzy:</strong></p>
+<p><strong>Wykonawcą:</strong></p>
+<p><strong>{executor.companyName}</strong><br/><strong>{executor.companyAddress}</strong><br/><strong>NIP {executor.nip}</strong><br/><strong>Reprezentowana przez {executor.companyRepresentativeName} – {executor.companyRepresentativeRole},</strong></p>
+<p>a</p>
+<p><strong>Zamawiającym:</strong></p>
+<p><strong>Panem/ią {client.name} {client.lastName}</strong><br/><strong>zamieszkałym/ą: {client.address}</strong><br/>legitymującym/ą się: _______________________<br/>PESEL: _______________________</p>
+<p>łącznie zwanych „Stronami”.</p>
+<p style="text-align:center"><strong>§ 1</strong><br/><strong>ZMIANA ZAKRESU PRAC</strong></p>
+<p>Strony zgodnie potwierdzają, że w związku z koniecznością rozszerzenia zakresu prac objętych Umową o wykonanie prac wykończeniowych z dnia {document.createdAt}, zakres prac zostaje rozszerzony o następujące prace:</p>
+<p>1. Opis dodatkowych prac:</p>
+<table><thead><tr><th>LP</th><th>Zakres prac</th><th>Ilość</th><th>JM</th><th>Cena</th><th>Wartość</th></tr></thead><tbody>{amendment.linesRows}</tbody></table>
+<p>2. Całkowita wartość dodatkowych prac wynosi: {amendment.totalNet} PLN netto.</p>
+<p style="text-align:center"><strong>§ 2</strong><br/><strong>ZMIANA TERMINU ZAKOŃCZENIA PRAC</strong></p>
+<p>W związku z rozszerzeniem zakresu prac, Strony ustalają nowy termin zakończenia wszystkich prac objętych Umową.</p>
+<p>Nowy termin zakończenia prac wynosi: {amendment.newEndDate}.</p>
+<p><strong>Poprzedni termin zakończenia prac, ustalony na dzień {amendment.previousEndDate}, traci moc.</strong></p>
+<p style="text-align:center"><strong>§ 3</strong><br/><strong>WYNAGRODZENIE ZA DODATKOWE PRACE</strong></p>
+<p>Strony ustalają, że wynagrodzenie za dodatkowe prace określone w § 1 niniejszego Aneksu zostanie uregulowane w terminie 3 dni od dnia podpisania niniejszego Aneksu.</p>
+<p style="text-align:center"><strong>§ 4</strong><br/><strong>POSTANOWIENIA KOŃCOWE</strong></p>
+<p>1. Pozostałe warunki Umowy pozostają bez zmian i zachowują swoją ważność.</p>
+<p>2. Aneks wchodzi w życie z dniem jego podpisania przez obie Strony.</p>
+<p>3. Aneks został sporządzony w dwóch jednobrzmiących egzemplarzach, po jednym dla każdej ze Stron.</p>
+<table><tbody><tr><td>..........................................................<br/>(data i podpis Wykonawcy)</td><td>..........................................................<br/>(data i podpis Zamawiającego)</td></tr></tbody></table>', updated_date = NOW(), updated_by = 'liquibase'
+            WHERE id IN (
+                SELECT t.id FROM document_templates t
+                JOIN signable_document_types dt ON t.document_type_id = dt.id
+                WHERE dt.code = 'AMENDMENT' AND t.locale = 'PL' AND t.active = TRUE
+                  AND t.storage_uri LIKE 'Aneks nr _____ do Umowy%')
+        ]]></sql>
+    </changeSet>
+</databaseChangeLog>

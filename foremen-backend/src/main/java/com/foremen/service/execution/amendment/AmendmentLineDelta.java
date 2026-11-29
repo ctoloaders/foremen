@@ -39,6 +39,8 @@ public final class AmendmentLineDelta {
     private Long workCategoryId;
     private BigDecimal deltaQuantity;
     private BigDecimal extraUnitPrice;
+    private BigDecimal baseUnitPrice;
+    private BigDecimal priceAdjustmentPct;
     private Integer scheduleDeltaHalfDays;
 
     /**
@@ -96,6 +98,24 @@ public final class AmendmentLineDelta {
 
     public BigDecimal getExtraUnitPrice() {
         return extraUnitPrice;
+    }
+
+    public BigDecimal getBaseUnitPrice() {
+        return baseUnitPrice;
+    }
+
+    public AmendmentLineDelta setBaseUnitPrice(BigDecimal baseUnitPrice) {
+        this.baseUnitPrice = baseUnitPrice;
+        return this;
+    }
+
+    public BigDecimal getPriceAdjustmentPct() {
+        return priceAdjustmentPct;
+    }
+
+    public AmendmentLineDelta setPriceAdjustmentPct(BigDecimal priceAdjustmentPct) {
+        this.priceAdjustmentPct = priceAdjustmentPct;
+        return this;
     }
 
     public AmendmentLineDelta setExtraUnitPrice(BigDecimal extraUnitPrice) {

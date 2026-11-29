@@ -214,7 +214,21 @@ class AmendmentSigningServiceTest {
             assertThat(req.projectId()).isEqualTo(PROJECT_ID);
             assertThat(req.documentTypeId()).isEqualTo(AMENDMENT_TYPE_ID);
             assertThat(req.sourceRef()).isEqualTo(String.valueOf(AMENDMENT_ID));
+            // FOR-06-09 bug-report Round 1 #1: the body comes from the AMENDMENT/PL template.
+            assertThat(req.templateLocale()).isEqualTo("PL");
 
+            verify(fixture.signableDocumentService).generate(DOCUMENT_ID);
+            verify(fixture.signableDocumentService).requestSignatures(eq(DOCUMENT_ID), any());
+        }
+
+        @Test
+        @DisplayName("falls back to the plain-text body when no active AMENDMENT template exists (bug-report Round 1)")
+        void fallsBackToPlainBodyWithoutTemplate() {
+            Fixture fixture = Fixture.openAmendment(List.of(scheduleLine(2)));
+            org.mockito.Mockito.doThrow(new com.foremen.exception.ForemenApiException(
+                            org.springframework.http.HttpStatus.NOT_FOUND, "error.template.not.found"))
+                    .when(fixture.signableDocumentService).generate(DOCUMENT_ID);
+            fixture.service.sendForSigning(AMENDMENT_ID, null);
             verify(fixture.signableDocumentService).saveBody(eq(DOCUMENT_ID), any(DocumentBodyInput.class));
             verify(fixture.signableDocumentService).requestSignatures(eq(DOCUMENT_ID), any());
         }

@@ -81,6 +81,8 @@ public class AmendmentSigningService {
 
     /** The signer roles of an amendment document: project CLIENT + executor MANAGER (R1.4). */
     static final String SIGNER_ROLE_CLIENT = "CLIENT";
+    /** The amendment template locale (the AMENDMENT/PL template, FOR-06-09 bug-report Round 1). */
+    static final String TEMPLATE_LOCALE = "PL";
     static final String SIGNER_ROLE_MANAGER = "MANAGER";
 
     /** The recipient roles of the amendment-lifecycle notifications: owner MANAGER + FINANCIER (R7.3). */
@@ -152,16 +154,26 @@ public class AmendmentSigningService {
         // amendment via the opaque sourceRef.
         SignableDocumentTypeEntity type = requireAmendmentType();
         SignableDocumentDto created = signableDocumentService.create(new CreateDocumentRequest(
-                projectId, type.getId(), null, amendmentTitle(amendment), String.valueOf(amendmentId)));
+                projectId, type.getId(), TEMPLATE_LOCALE, amendmentTitle(amendment), String.valueOf(amendmentId)));
 
         // R1.2 — render the body from the amendment's lines + the signed baseline and store it on the
         // DRAFT document (saveBody; the template-driven generate path is a tasks-phase alternative).
-        signableDocumentService.saveBody(created.id(), new DocumentBodyInput(renderBody(amendment)));
+        // FOR-06-09 bug-report Round 1 #1: the body is the AMENDMENT template merged with the
+        // project, executor, client and amendment fields; the plain-text body is only a fallback when
+        // no active template exists.
+        try {
+            signableDocumentService.generate(created.id());
+        } catch (com.foremen.exception.ForemenApiException e) {
+            if (e.getStatus() != org.springframework.http.HttpStatus.NOT_FOUND) {
+                throw e;
+            }
+            signableDocumentService.saveBody(created.id(), new DocumentBodyInput(renderBody(amendment)));
+        }
 
         // R1.2/R1.4 — freeze the PDF and request signatures from CLIENT + MANAGER at the chosen
         // (default AdES) level; role-resolved signers are bound to the project members at signing time.
         signableDocumentService.requestSignatures(created.id(), new RequestSignaturesInput(
-                effective.effectiveMethod(), effective.effectiveLevel(), amendmentSigners()));
+                effective.effectiveMethod(), effective.effectiveLevel(), amendmentSigners(projectId)));
 
         // R1.3 — link the frozen, pending document and move the amendment out of OPEN.
         SignableDocumentEntity document =
@@ -339,10 +351,29 @@ public class AmendmentSigningService {
      * MANAGER representative, declared by role so the FOR-05-08 engine resolves them to the concrete
      * project members at signing time (sign-any).
      */
-    private static List<RequestSignaturesInput.SignerInput> amendmentSigners() {
-        List<RequestSignaturesInput.SignerInput> signers = new ArrayList<>(2);
-        signers.add(new RequestSignaturesInput.SignerInput(null, SIGNER_ROLE_CLIENT));
-        signers.add(new RequestSignaturesInput.SignerInput(null, SIGNER_ROLE_MANAGER));
+    /**
+     * The signers of an amendment document (FOR-06-09 bug-report Round 1 #2): bound to real users so
+     * the document's signing controls appear for them, like a contract sent with chosen signers.
+     * CLIENT — every ACTIVE client member of the project; executor (MANAGER role) — the user sending
+     * the amendment. A side that cannot be resolved falls back to the role-only signature.
+     */
+    private List<RequestSignaturesInput.SignerInput> amendmentSigners(Long projectId) {
+        List<RequestSignaturesInput.SignerInput> signers = new ArrayList<>(3);
+        boolean clientBound = false;
+        if (projectId != null) {
+            for (ProjectMemberEntity member : projectMemberDao.findByProjectId(projectId)) {
+                if (SIGNER_ROLE_CLIENT.equals(projectRoleCode(member)) && member.getUser() != null
+                        && member.getAssignmentStatus() == com.foremen.dao.model.AssignmentStatus.ACTIVE) {
+                    signers.add(new RequestSignaturesInput.SignerInput(member.getUser().getId(), SIGNER_ROLE_CLIENT));
+                    clientBound = true;
+                }
+            }
+        }
+        if (!clientBound) {
+            signers.add(new RequestSignaturesInput.SignerInput(null, SIGNER_ROLE_CLIENT));
+        }
+        Long sender = com.foremen.config.security.CallerContext.currentUserId();
+        signers.add(new RequestSignaturesInput.SignerInput(sender, SIGNER_ROLE_MANAGER));
         return signers;
     }
 

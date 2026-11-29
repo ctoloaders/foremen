@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+        FOR-06-08 bug-report Round 1 #1: an amendment line keeps the base catalog price of its work
+        (work_prices.net_price at the time the line was added) and a signed surcharge / discount in
+        percent, like the estimate's labour price adjustment. extra_unit_price stays the effective
+        unit price every consumer already reads. Both columns are nullable (older lines, works
+        without a catalog price). Re-running is a no-op: the precondition checks the column.
+    -->
+    <changeSet id="280-add-amendment-line-price-adjustment" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="amendment_lines" columnName="base_unit_price"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="amendment_lines">
+            <column name="base_unit_price" type="NUMERIC(12,2)"/>
+            <column name="price_adjustment_pct" type="NUMERIC(7,2)"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

@@ -107,6 +107,8 @@ class AmendmentServiceTest {
     private com.foremen.service.audit.AuditLogDao auditLogDao;
     @Mock
     private EntityManager entityManager;
+    @Mock
+    private com.foremen.dao.WorkPriceDao workPriceDao;
 
     // The merge core is persistence-free — exercise it for real.
     private final AmendmentMergeResolver mergeResolver = new AmendmentMergeResolver();
@@ -117,7 +119,7 @@ class AmendmentServiceTest {
     void setUp() {
         service = new AmendmentService(
                 amendmentDao, estimateDao, estimateLineDao, projectAccessCache, mergeResolver,
-                serviceMapper, auditLogDao, entityManager);
+                serviceMapper, auditLogDao, entityManager, workPriceDao);
         // save() echoes its argument so the committed aggregate is the one under test.
         lenient().when(amendmentDao.save(any(EstimateAmendmentEntity.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
@@ -525,5 +527,71 @@ class AmendmentServiceTest {
                     assertThat(ex.getStatus()).isEqualTo(expectedStatus);
                     assertThat(ex.getMessageCode()).isEqualTo(expectedCode);
                 });
+    }
+
+    // --- FOR-06-08 bug-report Round 1 #1: catalog price + surcharge / discount ---
+
+    private static com.foremen.dao.model.WorkPriceEntity catalogPrice(String value) {
+        com.foremen.dao.model.WorkPriceEntity price = new com.foremen.dao.model.WorkPriceEntity();
+        price.setNetPrice(new java.math.BigDecimal(value));
+        return price;
+    }
+
+    private java.lang.reflect.Method pricing() throws Exception {
+        java.lang.reflect.Method m = AmendmentService.class.getDeclaredMethod(
+                "applyPricing", AmendmentLineDelta.class, com.foremen.controller.model.AddLineRequest.class);
+        m.setAccessible(true);
+        return m;
+    }
+
+    private com.foremen.controller.model.AddLineRequest request(String price, String pct) {
+        return new com.foremen.controller.model.AddLineRequest(
+                com.foremen.dao.model.ChangeType.ADDITIONAL_WORK, 7L, 3L, null, new java.math.BigDecimal("2"),
+                price == null ? null : new java.math.BigDecimal(price), null, null, null,
+                pct == null ? null : new java.math.BigDecimal(pct));
+    }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("no price sent: the line takes the catalog price, no adjustment")
+    void catalogPriceDefault() throws Exception {
+        when(workPriceDao.findByWorkItemId(7L)).thenReturn(java.util.Optional.of(catalogPrice("100.00")));
+        AmendmentLineDelta delta = new AmendmentLineDelta(com.foremen.dao.model.ChangeType.ADDITIONAL_WORK);
+        pricing().invoke(service, delta, request(null, null));
+        org.assertj.core.api.Assertions.assertThat(delta.getExtraUnitPrice()).isEqualByComparingTo("100.00");
+        org.assertj.core.api.Assertions.assertThat(delta.getBaseUnitPrice()).isEqualByComparingTo("100.00");
+        org.assertj.core.api.Assertions.assertThat(delta.getPriceAdjustmentPct()).isNull();
+    }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("a signed adjustment % is applied to the catalog price")
+    void adjustmentApplied() throws Exception {
+        when(workPriceDao.findByWorkItemId(7L)).thenReturn(java.util.Optional.of(catalogPrice("100.00")));
+        AmendmentLineDelta delta = new AmendmentLineDelta(com.foremen.dao.model.ChangeType.ADDITIONAL_WORK);
+        pricing().invoke(service, delta, request(null, "-15"));
+        org.assertj.core.api.Assertions.assertThat(delta.getExtraUnitPrice()).isEqualByComparingTo("85.00");
+        org.assertj.core.api.Assertions.assertThat(delta.getPriceAdjustmentPct()).isEqualByComparingTo("-15");
+    }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("a typed price wins and the adjustment % is derived from the catalog price")
+    void typedPriceDerivesAdjustment() throws Exception {
+        when(workPriceDao.findByWorkItemId(7L)).thenReturn(java.util.Optional.of(catalogPrice("80.00")));
+        AmendmentLineDelta delta = new AmendmentLineDelta(com.foremen.dao.model.ChangeType.ADDITIONAL_WORK);
+        pricing().invoke(service, delta, request("100", null));
+        org.assertj.core.api.Assertions.assertThat(delta.getExtraUnitPrice()).isEqualByComparingTo("100.00");
+        org.assertj.core.api.Assertions.assertThat(delta.getPriceAdjustmentPct()).isEqualByComparingTo("25.00");
+    }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("a work without a catalog price needs a typed price")
+    void noCatalogPriceNeedsTypedPrice() throws Exception {
+        when(workPriceDao.findByWorkItemId(7L)).thenReturn(java.util.Optional.empty());
+        AmendmentLineDelta delta = new AmendmentLineDelta(com.foremen.dao.model.ChangeType.ADDITIONAL_WORK);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> pricing().invoke(service, delta, request(null, null)))
+                .hasCauseInstanceOf(com.foremen.exception.ForemenApiException.class);
+        pricing().invoke(service, delta, request("55.5", null));
+        org.assertj.core.api.Assertions.assertThat(delta.getExtraUnitPrice()).isEqualByComparingTo("55.50");
+        org.assertj.core.api.Assertions.assertThat(delta.getBaseUnitPrice()).isNull();
+        org.assertj.core.api.Assertions.assertThat(delta.getPriceAdjustmentPct()).isNull();
     }
 }

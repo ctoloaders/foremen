@@ -57,5 +57,18 @@ public record AddLineRequest(
         BigDecimal extraUnitPrice,
         Integer scheduleDeltaHalfDays,
         String description,
-        MergeResolution mergeResolution) {
+        MergeResolution mergeResolution,
+        /**
+         * Optional signed surcharge (+) / discount (-) in percent on the base catalog price
+         * (FOR-06-08 bug-report Round 1). Used when {@code extraUnitPrice} is not sent.
+         */
+        BigDecimal priceAdjustmentPct) {
+
+    /** The pre-Round-1 shape (no price adjustment). */
+    public AddLineRequest(ChangeType changeType, Long workItemId, Long roomId, Long workCategoryId,
+                          BigDecimal deltaQuantity, BigDecimal extraUnitPrice, Integer scheduleDeltaHalfDays,
+                          String description, MergeResolution mergeResolution) {
+        this(changeType, workItemId, roomId, workCategoryId, deltaQuantity, extraUnitPrice,
+                scheduleDeltaHalfDays, description, mergeResolution, null);
+    }
 }

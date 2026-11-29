@@ -89,6 +89,7 @@ public class AmendmentService
     private final AmendmentServiceMapper serviceMapper;
     private final AuditLogDao auditLogDao;
     private final EntityManager entityManager;
+    private final com.foremen.dao.WorkPriceDao workPriceDao;
 
     public AmendmentService(EstimateAmendmentDao amendmentDao,
                             EstimateDao estimateDao,
@@ -97,7 +98,8 @@ public class AmendmentService
                             AmendmentMergeResolver mergeResolver,
                             AmendmentServiceMapper serviceMapper,
                             AuditLogDao auditLogDao,
-                            EntityManager entityManager) {
+                            EntityManager entityManager,
+                            com.foremen.dao.WorkPriceDao workPriceDao) {
         this.amendmentDao = amendmentDao;
         this.estimateDao = estimateDao;
         this.estimateLineDao = estimateLineDao;
@@ -106,6 +108,7 @@ public class AmendmentService
         this.serviceMapper = serviceMapper;
         this.auditLogDao = auditLogDao;
         this.entityManager = entityManager;
+        this.workPriceDao = workPriceDao;
     }
 
     // --- CRUD plumbing (inherited via ProjectScopedService) ------------------------------------
@@ -286,6 +289,22 @@ public class AmendmentService
         return serviceMapper.toServiceExtendedModel(saved);
     }
 
+    /**
+     * Adds several change lines in one transaction (FOR-06-08 bug-report Round 1 #2: one extra work
+     * applied to several rooms, a volume per room). Each request goes through {@link #addLine}; any
+     * failure (validation, a same-subject conflict without a resolution) rolls back every row.
+     */
+    public AmendmentServiceExtendedModel addLines(Long projectId, java.util.List<AddLineRequest> requests) {
+        if (requests == null || requests.isEmpty()) {
+            throw new ForemenApiException(HttpStatus.BAD_REQUEST, VALIDATION_QUANTITY);
+        }
+        AmendmentServiceExtendedModel last = null;
+        for (AddLineRequest request : requests) {
+            last = addLine(projectId, request);
+        }
+        return last;
+    }
+
     // --- Delete (R6) ---------------------------------------------------------------------------
 
     /**
@@ -415,7 +434,7 @@ public class AmendmentService
                 delta.setWorkItemId(request.workItemId());
                 delta.setRoomId(request.roomId());
                 delta.setDeltaQuantity(request.deltaQuantity());
-                delta.setExtraUnitPrice(request.extraUnitPrice());
+                applyPricing(delta, request);
                 // An additional work has no pre-existing baseline (its own volume is the result).
                 delta.setBaselineQuantity(BigDecimal.ZERO);
             }
@@ -428,7 +447,7 @@ public class AmendmentService
                 delta.setWorkItemId(request.workItemId());
                 delta.setRoomId(request.roomId());
                 delta.setDeltaQuantity(request.deltaQuantity());
-                delta.setExtraUnitPrice(request.extraUnitPrice());
+                applyPricing(delta, request);
                 // R7.1 — resolve the signed-estimate baseline quantity read-only for the
                 // resulting-volume (non-negative) guard (R3.6).
                 BigDecimal baseline =
@@ -459,10 +478,43 @@ public class AmendmentService
         if (request.deltaQuantity() == null) {
             throw new ForemenApiException(HttpStatus.BAD_REQUEST, VALIDATION_QUANTITY);
         }
-        // R3.6 — a non-positive unit price is invalid.
-        if (request.extraUnitPrice() == null || request.extraUnitPrice().signum() <= 0) {
+        // R3.6 — a sent unit price must be positive (a missing one is resolved from the catalog).
+        if (request.extraUnitPrice() != null && request.extraUnitPrice().signum() <= 0) {
             throw new ForemenApiException(HttpStatus.BAD_REQUEST, PRICE_INVALID);
         }
+    }
+
+    /**
+     * Resolves the unit price of a cost line (FOR-06-08 bug-report Round 1): the base is the work's
+     * catalog price ({@code work_prices.net_price}). The effective price is, in order: the price the
+     * user typed (the adjustment % is then derived from it), or the base with the signed surcharge /
+     * discount %, or the base itself. A work without a catalog price needs a typed price.
+     */
+    private void applyPricing(AmendmentLineDelta delta, AddLineRequest request) {
+        BigDecimal base = workPriceDao.findByWorkItemId(request.workItemId())
+                .map(com.foremen.dao.model.WorkPriceEntity::getNetPrice)
+                .filter(p -> p != null && p.signum() > 0)
+                .orElse(null);
+        BigDecimal pct = request.priceAdjustmentPct();
+        BigDecimal price;
+        if (request.extraUnitPrice() != null) {
+            price = request.extraUnitPrice().setScale(2, java.math.RoundingMode.HALF_UP);
+            pct = base == null ? null
+                    : price.divide(base, 6, java.math.RoundingMode.HALF_UP).subtract(BigDecimal.ONE)
+                            .multiply(BigDecimal.valueOf(100)).setScale(2, java.math.RoundingMode.HALF_UP);
+        } else if (base != null) {
+            BigDecimal factor = pct == null ? BigDecimal.ONE
+                    : BigDecimal.ONE.add(pct.divide(BigDecimal.valueOf(100), 6, java.math.RoundingMode.HALF_UP));
+            price = base.multiply(factor).setScale(2, java.math.RoundingMode.HALF_UP);
+        } else {
+            price = null;
+        }
+        if (price == null || price.signum() <= 0) {
+            throw new ForemenApiException(HttpStatus.BAD_REQUEST, PRICE_INVALID);
+        }
+        delta.setExtraUnitPrice(price);
+        delta.setBaseUnitPrice(base);
+        delta.setPriceAdjustmentPct(pct != null && pct.signum() == 0 ? null : pct);
     }
 
     /**
@@ -522,6 +574,8 @@ public class AmendmentService
                         line.getWorkCategory() == null ? null : line.getWorkCategory().getId())
                 .setDeltaQuantity(line.getDeltaQuantity())
                 .setExtraUnitPrice(line.getExtraUnitPrice())
+                .setBaseUnitPrice(line.getBaseUnitPrice())
+                .setPriceAdjustmentPct(line.getPriceAdjustmentPct())
                 .setScheduleDeltaHalfDays(line.getScheduleDeltaHalfDays())
                 .setBaselineQuantity(baselineQuantity);
     }
@@ -538,6 +592,8 @@ public class AmendmentService
         line.setWorkCategory(reference(WorkCategoryEntity.class, delta.getWorkCategoryId()));
         line.setDeltaQuantity(delta.getDeltaQuantity());
         line.setExtraUnitPrice(delta.getExtraUnitPrice());
+        line.setBaseUnitPrice(delta.getBaseUnitPrice());
+        line.setPriceAdjustmentPct(delta.getPriceAdjustmentPct());
         line.setScheduleDeltaHalfDays(delta.getScheduleDeltaHalfDays());
     }
 

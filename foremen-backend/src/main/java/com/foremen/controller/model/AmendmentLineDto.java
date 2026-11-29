@@ -51,5 +51,9 @@ public record AmendmentLineDto(
         BigDecimal deltaQuantity,
         BigDecimal extraUnitPrice,
         Integer scheduleDeltaHalfDays,
-        String description) {
+        String description,
+        /** Base catalog price at the time the line was added (FOR-06-08 bug-report Round 1). */
+        BigDecimal baseUnitPrice,
+        /** Signed surcharge (+) / discount (-) in percent on the base price. */
+        BigDecimal priceAdjustmentPct) {
 }

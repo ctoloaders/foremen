@@ -117,6 +117,8 @@ public class AmendmentMergeResolver {
                     rejectIfResultingVolumeNegative(existing, newDelta);
                     existing.setDeltaQuantity(newDelta);
                     existing.setExtraUnitPrice(incoming.getExtraUnitPrice());
+                    existing.setBaseUnitPrice(incoming.getBaseUnitPrice());
+                    existing.setPriceAdjustmentPct(incoming.getPriceAdjustmentPct());
                 }
                 return existing;
 
@@ -132,6 +134,8 @@ public class AmendmentMergeResolver {
                     existing.setDeltaQuantity(summed);
                     // Take the new price (Requirement 5.3).
                     existing.setExtraUnitPrice(incoming.getExtraUnitPrice());
+                    existing.setBaseUnitPrice(incoming.getBaseUnitPrice());
+                    existing.setPriceAdjustmentPct(incoming.getPriceAdjustmentPct());
                 }
                 return existing;
 

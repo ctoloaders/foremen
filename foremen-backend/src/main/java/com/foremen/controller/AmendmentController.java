@@ -169,6 +169,20 @@ public class AmendmentController implements AdminController<
     }
 
     /**
+     * Adds several change lines at once, in one transaction (FOR-06-08 bug-report Round 1 #2: one
+     * extra work in several rooms with a volume per room). Resolves to {@code AMENDMENTS}/{@code UPDATE}.
+     */
+    @PostMapping("/{id}/lines/batch")
+    @RequiresPermission(resource = RESOURCE, operation = UPDATE)
+    public ResponseEntity<AmendmentDtoExtendedModel> addLines(
+            @PathVariable Long id,
+            @RequestParam Long projectId,
+            @RequestBody java.util.List<@Valid AddLineRequest> requests) {
+        AmendmentServiceExtendedModel updated = service.addLines(projectId, requests);
+        return ResponseEntity.ok(controllerMapper.toExtendedDto(updated));
+    }
+
+    /**
      * Deletes a single change line from an {@code OPEN} amendment, leaving the (possibly now empty)
      * amendment {@code OPEN} (R6.1 / R6.3). A non-{@code OPEN} amendment is refused
      * {@code error.amendment.notOpen} (R6.4); the project-scope gate rides the service. Resolves to

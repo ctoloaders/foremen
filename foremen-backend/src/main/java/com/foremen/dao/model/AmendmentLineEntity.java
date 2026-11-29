@@ -74,6 +74,14 @@ public class AmendmentLineEntity extends BaseEntity {
     @Column(name = "extra_unit_price", precision = 12, scale = 2)
     private BigDecimal extraUnitPrice;
 
+    /** The work's base catalog price when the line was added (FOR-06-08 bug-report Round 1). */
+    @Column(name = "base_unit_price", precision = 12, scale = 2)
+    private BigDecimal baseUnitPrice;
+
+    /** Signed surcharge (+) / discount (-) in percent applied to the base price; null = none. */
+    @Column(name = "price_adjustment_pct", precision = 7, scale = 2)
+    private BigDecimal priceAdjustmentPct;
+
     /** Signed half-day schedule delta (SCHEDULE_CHANGE); null for cost lines. */
     @Column(name = "schedule_delta_half_days")
     private Integer scheduleDeltaHalfDays;

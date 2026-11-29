@@ -183,6 +183,8 @@ public abstract class AmendmentServiceMapper
         model.setChangeType(line.getChangeType());
         model.setDeltaQuantity(line.getDeltaQuantity());
         model.setExtraUnitPrice(line.getExtraUnitPrice());
+        model.setBaseUnitPrice(line.getBaseUnitPrice());
+        model.setPriceAdjustmentPct(line.getPriceAdjustmentPct());
         model.setScheduleDeltaHalfDays(line.getScheduleDeltaHalfDays());
         model.setDescription(line.getDescription());
 

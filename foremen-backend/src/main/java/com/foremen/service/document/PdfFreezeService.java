@@ -94,12 +94,22 @@ public class PdfFreezeService {
                 .append(".form-field{margin:8px 0;}")
                 .append(".form-field .blank{display:inline-block;min-width:200px;")
                 .append("border-bottom:1px solid #000;}")
+                .append("table{border-collapse:collapse;width:100%;margin:8px 0;}")
+                .append("td,th{border:1px solid #000;padding:4px;vertical-align:top;}")
+                .append("p{margin:4px 0;}")
                 .append("</style></head><body>");
 
         String typeCode = doc.getDocumentType() != null ? doc.getDocumentType().getCode() : null;
-        html.append("<h1>").append(escape(resolveTitle(doc, typeCode))).append("</h1>");
-        if (typeCode != null) {
-            html.append("<p>").append(escape(typeCode)).append("</p>");
+        String body = doc.getDocumentUri();
+        if (body == null || body.isBlank()) {
+            html.append("<h1>").append(escape(resolveTitle(doc, typeCode))).append("</h1>");
+            if (typeCode != null) {
+                html.append("<p>").append(escape(typeCode)).append("</p>");
+            }
+        } else {
+            // FOR-06-09 bug-report Round 1 #1: the PDF is the document body itself (it held only the
+            // title before). While DRAFT, documentUri carries the body: editor HTML or plain text.
+            html.append("<div class=\"doc-body\">").append(bodyToXhtml(body)).append("</div>");
         }
 
         appendFormFields(html, doc.getFormFields());
@@ -161,6 +171,31 @@ public class PdfFreezeService {
             // SHA-256 is a mandated JDK algorithm; this is defensive and should be unreachable.
             throw new ForemenApiException(HttpStatus.INTERNAL_SERVER_ERROR, HASH_FAILED);
         }
+    }
+
+    /**
+     * The body as XHTML for the PDF renderer: editor HTML is made well-formed (void tags closed, named
+     * entities replaced, bare ampersands escaped); plain text becomes one paragraph per line.
+     */
+    static String bodyToXhtml(String body) {
+        String trimmed = body.strip();
+        if (!trimmed.startsWith("<")) {
+            StringBuilder out = new StringBuilder();
+            for (String line : body.split("\\r?\\n", -1)) {
+                out.append(line.isBlank() ? "<p>&#160;</p>" : "<p>" + escapeText(line) + "</p>");
+            }
+            return out.toString();
+        }
+        String xhtml = trimmed
+                .replaceAll("(?i)<(br|hr)\\s*>", "<$1/>")
+                .replaceAll("(?i)<(img|col|input)(\\s[^>]*?)?(?<!/)>", "<$1$2/>")
+                .replace("&nbsp;", "&#160;");
+        // A bare '&' (not an entity) breaks the XML parser; merge values are inserted unescaped.
+        return xhtml.replaceAll("&(?!#?[A-Za-z0-9]+;)", "&amp;");
+    }
+
+    private static String escapeText(String text) {
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
     /** Minimal XML/HTML text escaping for the canonical body so arbitrary field text is safe. */

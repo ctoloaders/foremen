@@ -209,7 +209,7 @@ class AmendmentsResourceSeedIntegrationTest {
         // contract. getProjectIdPath() is a pure constant accessor touching no injected field, so a
         // bare instance suffices to assert the production scope path.
         AmendmentService service =
-                new AmendmentService(null, null, null, null, null, null, null, null);
+                new AmendmentService(null, null, null, null, null, null, null, null, null);
         assertThat(service.getProjectIdPath())
                 .as("AMENDMENTS owning-project id path (project-scope, R9.3)")
                 .isEqualTo("project.id");
