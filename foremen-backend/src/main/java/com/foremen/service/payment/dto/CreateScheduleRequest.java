@@ -15,5 +15,10 @@ import com.foremen.service.payment.ScheduleSource;
  */
 public record CreateScheduleRequest(
         Long projectId,
-        ScheduleSource source) {
+        ScheduleSource source,
+        Long offerId) {
+
+    public CreateScheduleRequest(Long projectId, ScheduleSource source) {
+        this(projectId, source, null);
+    }
 }

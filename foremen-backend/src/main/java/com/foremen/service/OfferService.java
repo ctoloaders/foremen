@@ -788,6 +788,42 @@ public class OfferService
      * @return the updated offer entity
      * @throws ForemenApiException 404 when the offer is missing; 409 on an illegal transition
      */
+    /**
+     * Manager confirmation from the payment schedule: the chosen offer becomes approved even when
+     * it was still a draft. A project that is already past OFFERED keeps its status.
+     */
+    @Transactional
+    public OfferEntity acceptForSchedule(Long offerId) {
+        OfferEntity offer = resolveOffer(offerId);
+        if (offer.getStatus() == OfferStatus.APPROVED) {
+            return offer;
+        }
+        if (offer.getStatus() != null && offer.getStatus().isTerminal()) {
+            throw new ForemenApiException(HttpStatus.CONFLICT, "error.offer.illegal.transition");
+        }
+        assertNoOtherApproved(offer);
+        if (offer.getProject() != null && offer.getProject().getId() != null) {
+            entityManager.find(com.foremen.dao.model.ProjectEntity.class, offer.getProject().getId(),
+                    jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        }
+        OfferStatus previous = offer.getStatus();
+        offer.setStatus(OfferStatus.APPROVED);
+        if (offer.getProject() != null && offer.getProject().getStatus() == ProjectStatus.OFFERED) {
+            advanceProjectStatus(offer.getProject(), ProjectStatus.OFFERED, ProjectStatus.APPROVED);
+        }
+        offer.setApprovedRevision(offer.getRevision());
+        offerDao.save(offer);
+        entityManager.flush();
+        eventPublisher.publishEvent(new com.foremen.service.offer.OfferStateChangeEvent(
+                offer.getId(),
+                offer.getProject() != null ? offer.getProject().getId() : null,
+                offer.getEstimate() != null ? offer.getEstimate().getId() : null,
+                previous,
+                offer.getStatus(),
+                offer.getApprovedRevision()));
+        return offer;
+    }
+
     @Transactional
     public OfferEntity approve(Long offerId) {
         OfferEntity offer = resolveOffer(offerId);

@@ -220,6 +220,14 @@ public class ClientPaymentController {
 
     // ------------------------------------------------------------------ works: schedule lifecycle
 
+    @PostMapping("/schedules/accept-offer")
+    @PermissionOperation(UPDATE)
+    @Operation(summary = "Accept a chosen offer and set the schedule basis to its total")
+    public ResponseEntity<PaymentScheduleView> acceptOffer(@RequestBody AcceptOfferRequest request) {
+        service.requireWorks();
+        return ResponseEntity.ok(paymentScheduleService.acceptOffer(request.projectId(), request.offerId()));
+    }
+
     @PostMapping("/schedules")
     @PermissionOperation(CREATE)
     @Operation(summary = "Create a project's payment schedule in DRAFT")

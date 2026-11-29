@@ -227,8 +227,11 @@ public class PaymentScheduleService
             throw new ForemenApiException(HttpStatus.CONFLICT, SCHEDULE_EXISTS_MESSAGE);
         }
 
-        // R1.2/R1.3: seed basisGross from the project's APPROVED offer total, else reject with no-total.
-        BigDecimal basisGross = resolveApprovedOfferTotal(projectId);
+        // An explicit offer is the draft basis and is not accepted by this step.
+        // Without one, the basis stays the APPROVED offer total.
+        BigDecimal basisGross = req != null && req.offerId() != null
+                ? offerTotal(req.offerId(), projectId)
+                : resolveApprovedOfferTotal(projectId);
 
         PaymentScheduleEntity schedule = new PaymentScheduleEntity();
         schedule.setProject(project);
@@ -561,6 +564,40 @@ public class PaymentScheduleService
      * {@code APPROVED} offer (the service throws 404) or the resolved total is null/negative, the
      * create is rejected {@code 422 error.payment.schedule.noProjectTotal} (R1.3).
      */
+    /**
+     * Accepts the chosen offer and sets the schedule basis to its gross total. Creates a draft
+     * schedule when the project has none. A published schedule is left unchanged and rejected.
+     */
+    @Transactional
+    public PaymentScheduleView acceptOffer(Long projectId, Long offerId) {
+        loadAccessibleProject(projectId);
+        BigDecimal total = offerTotal(offerId, projectId);
+        offerService.acceptForSchedule(offerId);
+        PaymentScheduleEntity existing = paymentScheduleDao.findByProjectId(projectId).orElse(null);
+        if (existing == null) {
+            return create(new CreateScheduleRequest(projectId, ScheduleSource.GENERATED, offerId));
+        }
+        if (existing.getStatus() != ScheduleStatus.DRAFT) {
+            throw new ForemenApiException(HttpStatus.CONFLICT, SCHEDULE_LOCKED_MESSAGE);
+        }
+        existing.setBasisGross(scale(total));
+        paymentScheduleDao.save(existing);
+        entityManager.flush();
+        return toView(existing);
+    }
+
+    private BigDecimal offerTotal(Long offerId, Long projectId) {
+        com.foremen.dao.model.OfferEntity offer = entityManager.find(com.foremen.dao.model.OfferEntity.class, offerId);
+        if (offer == null || offer.getProject() == null || !projectId.equals(offer.getProject().getId())) {
+            throw new ForemenApiException(HttpStatus.UNPROCESSABLE_ENTITY, NO_PROJECT_TOTAL_MESSAGE);
+        }
+        BigDecimal total = offer.getTotalGross();
+        if (total == null || total.signum() < 0) {
+            throw new ForemenApiException(HttpStatus.UNPROCESSABLE_ENTITY, NO_PROJECT_TOTAL_MESSAGE);
+        }
+        return total;
+    }
+
     private BigDecimal resolveApprovedOfferTotal(Long projectId) {
         BigDecimal total;
         try {
