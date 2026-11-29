@@ -42,6 +42,10 @@ import com.foremen.dao.model.MatchTier;
  * @param matchStatus          the match provenance (auto / unmatched / manual-matched / manual-unmatched)
  * @param unplannedCategoryId  the classified {@code UnplannedExpenseCategory} id (null when unset)
  * @param unplannedCategoryName the unplanned-category localized name, {@code ru → pl → code} (null when unset)
+ * @param workCategoryId        the linked work category (null when the line is not linked to a group)
+ * @param workCategoryName      the work category's localized name (null when unset)
+ * @param workItemId            the linked work item (null when the link is the category alone)
+ * @param workItemName          the work item's localized name (null when unset)
  */
 public record PurchaseLineServiceModel(
         Long lineId,
@@ -61,5 +65,9 @@ public record PurchaseLineServiceModel(
         int matchPercent,
         MatchStatus matchStatus,
         Long unplannedCategoryId,
-        String unplannedCategoryName) {
+        String unplannedCategoryName,
+        Long workCategoryId,
+        String workCategoryName,
+        Long workItemId,
+        String workItemName) {
 }

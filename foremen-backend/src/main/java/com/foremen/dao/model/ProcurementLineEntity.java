@@ -93,4 +93,28 @@ public class ProcurementLineEntity extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "unplanned_category_id")
     private UnplannedExpenseCategoryEntity unplannedCategory;
+
+    /**
+     * Work category this line is linked to when it is not a planned material.
+     * Null when the line is matched to a material or classified as unplanned.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "work_category_id")
+    private WorkCategoryEntity workCategory;
+
+    /**
+     * Optional work item inside {@link #workCategory}. Null when the link is the
+     * category alone.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "work_item_id")
+    private WorkItemEntity workItem;
+
+    /** VAT percent printed on the receipt, for a work-linked line. Null when unknown. */
+    @Column(name = "receipt_vat_percent", precision = 6, scale = 2)
+    private BigDecimal receiptVatPercent;
+
+    /** Gross price charged to the client for a work-linked line. Null when unset. */
+    @Column(name = "client_sale_gross", precision = 19, scale = 2)
+    private BigDecimal clientSaleGross;
 }

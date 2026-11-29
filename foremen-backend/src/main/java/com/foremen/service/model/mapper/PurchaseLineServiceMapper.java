@@ -4,6 +4,8 @@ import com.foremen.dao.model.MatchTier;
 import com.foremen.dao.model.ProcurementDocumentEntity;
 import com.foremen.dao.model.ProcurementLineEntity;
 import com.foremen.dao.model.UnplannedExpenseCategoryEntity;
+import com.foremen.dao.model.WorkCategoryEntity;
+import com.foremen.dao.model.WorkItemEntity;
 import com.foremen.service.model.PurchaseLineServiceModel;
 
 /**
@@ -41,6 +43,8 @@ public final class PurchaseLineServiceMapper {
                                                           String matchedMaterialName) {
         ProcurementDocumentEntity document = line.getDocument();
         UnplannedExpenseCategoryEntity category = line.getUnplannedCategory();
+        WorkCategoryEntity workCategory = line.getWorkCategory();
+        WorkItemEntity workItem = line.getWorkItem();
         return new PurchaseLineServiceModel(
                 line.getId(),
                 document == null ? null : document.getId(),
@@ -59,7 +63,11 @@ public final class PurchaseLineServiceMapper {
                 ProcurementDocumentServiceMapper.tierPercent(line.getMatchTier()),
                 line.getMatchStatus(),
                 category == null ? null : category.getId(),
-                categoryName(category));
+                categoryName(category),
+                workCategory == null ? null : workCategory.getId(),
+                workCategory == null ? null : firstNonBlank(workCategory.getNameRU(), workCategory.getNamePL()),
+                workItem == null ? null : workItem.getId(),
+                workItem == null ? null : firstNonBlank(workItem.getNameRU(), workItem.getNamePL()));
     }
 
     /**

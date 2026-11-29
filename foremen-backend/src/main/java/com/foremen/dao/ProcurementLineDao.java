@@ -41,7 +41,11 @@ public interface ProcurementLineDao extends AdminDao<ProcurementLineEntity, Long
      */
     @Query("SELECT l FROM ProcurementLineEntity l "
             + "LEFT JOIN FETCH l.unplannedCategory "
-            + "WHERE l.document.project.id = :projectId "
-            + "ORDER BY l.document.id, l.lineNo")
+            + "LEFT JOIN FETCH l.workCategory "
+            + "LEFT JOIN FETCH l.document d "
+            + "LEFT JOIN FETCH d.project p "
+            + "LEFT JOIN FETCH p.vatRate "
+            + "WHERE d.project.id = :projectId "
+            + "ORDER BY d.id, l.lineNo")
     List<ProcurementLineEntity> findByProjectIdWithUnplannedCategory(@Param("projectId") Long projectId);
 }

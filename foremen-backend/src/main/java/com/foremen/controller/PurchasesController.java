@@ -4,11 +4,15 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import com.foremen.config.security.PermissionResource;
 import com.foremen.config.security.RequiresPermission;
@@ -16,9 +20,14 @@ import com.foremen.controller.model.ClassifyRequestModel;
 import com.foremen.controller.model.PurchaseLineDtoModel;
 import com.foremen.controller.model.PurchaseLineListResponseModel;
 import com.foremen.controller.model.RelinkRequestModel;
+import com.foremen.controller.model.WorkLinkRequestModel;
+import com.foremen.controller.model.WorkTargetDto;
+import com.foremen.service.model.WorkLinkSuggestion;
 import com.foremen.controller.model.mapper.PurchaseLineControllerMapper;
 import com.foremen.dao.model.MatchStatus;
 import com.foremen.service.PurchaseLineReconciliationService;
+import com.foremen.service.model.WorkTargetItemModel;
+import com.foremen.service.model.WorkTargetModel;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -158,5 +167,47 @@ public class PurchasesController {
     @RequiresPermission(resource = RESOURCE, operation = UPDATE)
     public ResponseEntity<PurchaseLineDtoModel> clearClassification(@PathVariable Long id) {
         return ResponseEntity.ok(controllerMapper.toDto(service.clearClassification(id)));
+    }
+
+    /**
+     * Work categories and works on the project's estimate, for the purchase-line work link.
+     */
+    @GetMapping("/work-targets")
+    @RequiresPermission(resource = RESOURCE, operation = READ)
+    public ResponseEntity<List<WorkTargetDto>> workTargets(@RequestParam("projectId") Long projectId) {
+        List<WorkTargetDto> targets = new ArrayList<>();
+        for (WorkTargetModel target : service.workTargets(projectId)) {
+            List<WorkTargetDto.Item> works = new ArrayList<>();
+            for (WorkTargetItemModel work : target.works()) {
+                works.add(new WorkTargetDto.Item(work.workItemId(), work.workItemName()));
+            }
+            targets.add(new WorkTargetDto(target.workCategoryId(), target.workCategoryName(), works));
+        }
+        return ResponseEntity.ok(targets);
+    }
+
+    /** Suggests a work category when no planned material fits. Does not save the link. */
+    @PostMapping("/{id}/work-link/suggest")
+    @RequiresPermission(resource = RESOURCE, operation = UPDATE)
+    public ResponseEntity<WorkLinkSuggestion> suggestWork(@PathVariable Long id) {
+        return ResponseEntity.ok(service.suggestWork(id));
+    }
+
+    /** Links a line to a work category, optionally with one work of that category. */
+    @PutMapping("/{id}/work-link")
+    @RequiresPermission(resource = RESOURCE, operation = UPDATE)
+    public ResponseEntity<PurchaseLineDtoModel> linkWork(
+            @PathVariable Long id,
+            @Valid @RequestBody WorkLinkRequestModel request) {
+        return ResponseEntity.ok(controllerMapper.toDto(
+                service.linkWork(id, request.workCategoryId(), request.workItemId(),
+                        request.receiptVatPercent(), request.clientSaleGross())));
+    }
+
+    /** Clears a line's work-category link. */
+    @DeleteMapping("/{id}/work-link")
+    @RequiresPermission(resource = RESOURCE, operation = UPDATE)
+    public ResponseEntity<PurchaseLineDtoModel> clearWorkLink(@PathVariable Long id) {
+        return ResponseEntity.ok(controllerMapper.toDto(service.clearWorkLink(id)));
     }
 }

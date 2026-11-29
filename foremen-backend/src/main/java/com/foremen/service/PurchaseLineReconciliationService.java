@@ -20,10 +20,14 @@ import com.foremen.dao.model.ProcurementLineEntity;
 import com.foremen.dao.model.ProjectEntity;
 import com.foremen.dao.model.ProjectStatus;
 import com.foremen.dao.model.UnplannedExpenseCategoryEntity;
+import com.foremen.dao.model.WorkCategoryEntity;
+import com.foremen.dao.model.WorkItemEntity;
 import com.foremen.exception.ForemenApiException;
 import com.foremen.mapper.ServiceToDaoMapper;
 import com.foremen.service.audit.AuditLogDao;
 import com.foremen.service.model.PurchaseLineServiceModel;
+import com.foremen.service.model.WorkTargetItemModel;
+import com.foremen.service.model.WorkTargetModel;
 import com.foremen.service.model.mapper.ProcurementLineServiceMapper;
 import com.foremen.service.model.mapper.PurchaseLineServiceMapper;
 import com.foremen.service.procurement.PlannedMaterial;
@@ -81,6 +85,8 @@ public class PurchaseLineReconciliationService
     static final String RELINK_NOT_PLANNED = "error.purchases.relink.notPlanned";
     static final String CLASSIFY_MATCHED_LINE = "error.purchases.classify.matchedLine";
     static final String CLASSIFY_UNKNOWN_CATEGORY = "error.purchases.classify.unknownCategory";
+    static final String WORK_LINK_UNKNOWN_CATEGORY = "error.purchases.workLink.unknownCategory";
+    static final String WORK_LINK_UNKNOWN_WORK = "error.purchases.workLink.unknownWork";
 
     private final ProcurementLineDao lineDao;
     private final UnplannedExpenseCategoryDao categoryDao;
@@ -176,6 +182,8 @@ public class PurchaseLineReconciliationService
         line.setMatchStatus(MatchStatus.MANUAL_MATCHED);
         line.setMatchTier(MatchTier.EXACT);
         line.setUnplannedCategory(null);
+        line.setWorkCategory(null);
+        line.setWorkItem(null);
         return persistReconciled(line);
     }
 
@@ -231,7 +239,149 @@ public class PurchaseLineReconciliationService
         line.setMatchTier(MatchTier.NONE);
         line.setMatchStatus(MatchStatus.MANUAL_UNMATCHED);
         line.setUnplannedCategory(category);
+        line.setWorkCategory(null);
+        line.setWorkItem(null);
         return persistReconciled(line);
+    }
+
+    /**
+     * Links a line that is not a planned material to a work category on the project's estimate,
+     * and optionally to one work item of that category. Clears a material match and an unplanned
+     * classification. The category and the work must already be on the estimate.
+     */
+    @Transactional
+    public PurchaseLineServiceModel linkWork(Long lineId, Long workCategoryId, Long workItemId) {
+        ProcurementLineEntity line = loadForMutation(lineId);
+        Map<Long, WorkCategoryEntity> categories = new HashMap<>();
+        Map<Long, WorkItemEntity> items = new HashMap<>();
+        loadEstimateWorks(projectIdOf(line), categories, items);
+
+        WorkCategoryEntity category = categories.get(workCategoryId);
+        if (category == null) {
+            throw new ForemenApiException(HttpStatus.BAD_REQUEST, WORK_LINK_UNKNOWN_CATEGORY, workCategoryId);
+        }
+        WorkItemEntity item = null;
+        if (workItemId != null) {
+            item = items.get(workItemId);
+            if (item == null || item.getWorkCategory() == null
+                    || !workCategoryId.equals(item.getWorkCategory().getId())) {
+                throw new ForemenApiException(HttpStatus.BAD_REQUEST, WORK_LINK_UNKNOWN_WORK, workItemId);
+            }
+        }
+
+        line.setMatchedMaterialId(null);
+        line.setMatchStatus(MatchStatus.MANUAL_UNMATCHED);
+        line.setMatchTier(MatchTier.NONE);
+        line.setUnplannedCategory(null);
+        line.setWorkCategory(category);
+        line.setWorkItem(item);
+        line.setReceiptVatPercent(null);
+        line.setClientSaleGross(null);
+        return persistReconciled(line);
+    }
+
+    /** Same link, also storing the receipt VAT and the client gross used by the margin. */
+    @Transactional
+    public PurchaseLineServiceModel linkWork(Long lineId, Long workCategoryId, Long workItemId,
+                                             java.math.BigDecimal receiptVatPercent,
+                                             java.math.BigDecimal clientSaleGross) {
+        PurchaseLineServiceModel saved = linkWork(lineId, workCategoryId, workItemId);
+        ProcurementLineEntity line = lineDao.findById(lineId).orElseThrow();
+        line.setReceiptVatPercent(receiptVatPercent);
+        line.setClientSaleGross(clientSaleGross);
+        return persistReconciled(line);
+    }
+
+    /**
+     * Suggests a work category, and a work when the line text overlaps one, for a line that has no
+     * planned-material match. The caller accepts it through {@link #linkWork}.
+     */
+    @Transactional(readOnly = true)
+    public com.foremen.service.model.WorkLinkSuggestion suggestWork(Long lineId) {
+        ProcurementLineEntity line = loadForMutation(lineId);
+        String haystack = (line.getRawName() + " " + (line.getManufacturerHint() == null ? "" : line.getManufacturerHint()))
+                .toLowerCase(java.util.Locale.ROOT);
+        WorkCategoryEntity bestCategory = null;
+        WorkItemEntity bestWork = null;
+        int best = 0;
+        for (WorkItemEntity item : estimateWorks(projectIdOf(line))) {
+            WorkCategoryEntity category = item.getWorkCategory();
+            int categoryScore = Math.max(overlap(haystack, category.getNamePL()), overlap(haystack, category.getNameRU()));
+            int workScore = Math.max(overlap(haystack, item.getNamePL()), overlap(haystack, item.getNameRU()));
+            int total = Math.max(categoryScore, workScore);
+            if (total > best) {
+                best = total;
+                bestCategory = category;
+                bestWork = workScore > 0 ? item : null;
+            }
+        }
+        if (bestCategory == null) {
+            return new com.foremen.service.model.WorkLinkSuggestion(null, null, null, null);
+        }
+        return new com.foremen.service.model.WorkLinkSuggestion(
+                bestCategory.getId(),
+                bestWork == null ? null : bestWork.getId(),
+                firstNonBlank(bestCategory.getNameRU(), bestCategory.getNamePL()),
+                bestWork == null ? null : firstNonBlank(bestWork.getNameRU(), bestWork.getNamePL()));
+    }
+
+    private static int overlap(String haystack, String name) {
+        if (haystack == null || name == null) {
+            return 0;
+        }
+        int score = 0;
+        for (String token : name.toLowerCase(java.util.Locale.ROOT).split("\\s+")) {
+            if (token.length() >= 3 && haystack.contains(token)) {
+                score += token.length();
+            }
+        }
+        return score;
+    }
+
+    /** Clears the work-category link and keeps the line's match and classification. */
+    @Transactional
+    public PurchaseLineServiceModel clearWorkLink(Long lineId) {
+        ProcurementLineEntity line = loadForMutation(lineId);
+        line.setWorkCategory(null);
+        line.setWorkItem(null);
+        return persistReconciled(line);
+    }
+
+    /** Work categories on the project's estimate, each with the estimate's works in that category. */
+    @Transactional(readOnly = true)
+    public List<WorkTargetModel> workTargets(Long projectId) {
+        Map<Long, WorkCategoryEntity> categories = new HashMap<>();
+        Map<Long, List<WorkItemEntity>> byCategory = new HashMap<>();
+        for (WorkItemEntity item : estimateWorks(projectId)) {
+            WorkCategoryEntity category = item.getWorkCategory();
+            if (category == null || category.getId() == null || item.getId() == null) {
+                continue;
+            }
+            categories.putIfAbsent(category.getId(), category);
+            byCategory.computeIfAbsent(category.getId(), id -> new ArrayList<>());
+            List<WorkItemEntity> works = byCategory.get(category.getId());
+            boolean seen = false;
+            for (WorkItemEntity existing : works) {
+                if (item.getId().equals(existing.getId())) {
+                    seen = true;
+                    break;
+                }
+            }
+            if (!seen) {
+                works.add(item);
+            }
+        }
+        List<WorkTargetModel> targets = new ArrayList<>();
+        for (WorkCategoryEntity category : categories.values()) {
+            List<WorkTargetItemModel> works = new ArrayList<>();
+            for (WorkItemEntity item : byCategory.getOrDefault(category.getId(), List.of())) {
+                works.add(new WorkTargetItemModel(item.getId(),
+                        firstNonBlank(item.getNameRU(), item.getNamePL())));
+            }
+            targets.add(new WorkTargetModel(category.getId(),
+                    firstNonBlank(category.getNameRU(), category.getNamePL()), works));
+        }
+        return targets;
     }
 
     // --- Clear classification (R3.2) -----------------------------------------------------------
@@ -374,6 +524,15 @@ public class PurchaseLineReconciliationService
                     "Line invariant violated: a matched line cannot carry an unplanned category "
                             + "(status=" + status + ")");
         }
+        boolean hasWork = line.getWorkCategory() != null;
+        if (line.getWorkItem() != null && !hasWork) {
+            throw new IllegalStateException(
+                    "Line invariant violated: a work item requires a work category");
+        }
+        if (hasWork && (hasMaterial || line.getUnplannedCategory() != null)) {
+            throw new IllegalStateException(
+                    "Line invariant violated: a work link cannot carry a material or an unplanned category");
+        }
     }
 
     // --- Helpers -------------------------------------------------------------------------------
@@ -455,6 +614,40 @@ public class PurchaseLineReconciliationService
         for (String name : candidate.names()) {
             if (name != null && !name.isBlank()) {
                 return name;
+            }
+        }
+        return null;
+    }
+
+    private void loadEstimateWorks(Long projectId,
+                                   Map<Long, WorkCategoryEntity> categories,
+                                   Map<Long, WorkItemEntity> items) {
+        for (WorkItemEntity item : estimateWorks(projectId)) {
+            if (item.getId() == null || item.getWorkCategory() == null || item.getWorkCategory().getId() == null) {
+                continue;
+            }
+            categories.putIfAbsent(item.getWorkCategory().getId(), item.getWorkCategory());
+            items.put(item.getId(), item);
+        }
+    }
+
+    private List<WorkItemEntity> estimateWorks(Long projectId) {
+        if (projectId == null) {
+            return List.of();
+        }
+        return entityManager.createQuery(
+                        "select distinct l.workItem from EstimateLineEntity l "
+                                + "join fetch l.workItem.workCategory "
+                                + "where l.estimate.project.id = :projectId",
+                        WorkItemEntity.class)
+                .setParameter("projectId", projectId)
+                .getResultList();
+    }
+
+    private static String firstNonBlank(String... candidates) {
+        for (String candidate : candidates) {
+            if (candidate != null && !candidate.isBlank()) {
+                return candidate;
             }
         }
         return null;
