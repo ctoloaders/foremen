@@ -143,6 +143,14 @@ public class SignatureService {
         this.eventPublisher = eventPublisher;
     }
 
+    /** Signed-copy builder (FOR-05-08 bug-report Round 1); optional so hand-built tests need no change. */
+    private SignedCopyService signedCopyService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setSignedCopyService(SignedCopyService signedCopyService) {
+        this.signedCopyService = signedCopyService;
+    }
+
     // --- PRINT completion (R6.2) ---
 
     /**
@@ -441,6 +449,11 @@ public class SignatureService {
      * signed.
      */
     private SignableDocumentDto finishSignature(SignableDocumentEntity doc) {
+        // FOR-05-08 bug-report Round 1: stamp the tablet signatures into the signed copy (never
+        // throws; the frozen PDF and its hash stay untouched).
+        if (signedCopyService != null) {
+            signedCopyService.refresh(doc);
+        }
         boolean fullySigned = documentService.recomputeSignedState(doc);
         documentDao.save(doc);
         if (fullySigned) {

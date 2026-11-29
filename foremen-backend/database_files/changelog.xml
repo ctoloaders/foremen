@@ -1048,4 +1048,5 @@
     <include file="database_files/changesets/279-users-email-nullable.xml"/>
     <include file="database_files/changesets/280-add-amendment-line-price-adjustment.xml"/>
     <include file="database_files/changesets/281-update-amendment-template-pl.xml"/>
+    <include file="database_files/changesets/282-add-signable-document-signed-copy.xml"/>
 </databaseChangeLog>

@@ -5,7 +5,7 @@ Screen URL: `https://dev.foremen.eu/projects/5/amendments` (send for signing, si
 
 ## Round 1 (2026-11-28)
 
-- [ ] 1. The annex PDF preview shows an empty document with a plain title; it must be the full document from the template
+- [x] 1. The annex PDF preview shows an empty document with a plain title; it must be the full document from the template
   - Triage: `AmendmentSigningService.sendForSigning` (~140-170) stores a plain-text body from `renderBody`
     (~296-330: "Amendment #N — note" + raw lines) and never calls the template path
     (`SignableDocumentService.generate` → `document_templates` AMENDMENT + `MergeContextFactory` +
@@ -46,7 +46,7 @@ Screen URL: `https://dev.foremen.eu/projects/5/amendments` (send for signing, si
     body is still the seeded `Aneks nr _____ do Umowy%` text.
   - _Requirements: FOR-06-09 document generation; FOR-05-08 templates_
   - _Depends on: FOR-06-08 Round 1 #2 (per-room lines)_
-- [ ] 2. After creating the annex and choosing the signing method there are no visible signing controls
+- [x] 2. After creating the annex and choosing the signing method there are no visible signing controls
   - Triage: the amendment signatures are created with a signer role (CLIENT / MANAGER) but `signerUserId = null`
     (`AmendmentSigningService.amendmentSigners` ~330-340). The document action bar treats a signature as the
     caller's own only when `signature.signerUserId === currentUser.id` (`DocumentActionBar.tsx` ~103-123), so no
@@ -63,15 +63,18 @@ Screen URL: `https://dev.foremen.eu/projects/5/amendments` (send for signing, si
     existing `DocumentActionBar` shows sign / scan to the bound signer. No changeset, no new i18n keys.
   - _Requirements: FOR-06-09 signing ceremony_
   - _Depends on: none_
-- [ ] V1. Validate Round 1 in browser
+- [x] V1. Validate Round 1 in browser
   - Create an annex with works in several rooms, send for signing (PRINT and electronic): the preview is the full
     template document with the client / executor data, annex number, dates and a row per work / room; the signer
     sees the sign / scan controls and can complete signing; after signing the amendment is EFFECTIVE.
-  - Status (2026-11-29): code done; `AmendmentSigningServiceTest`, `AmendmentDocumentRenderingTest` and the merge
-    suite are green; changeset 281 EXECUTED locally (body starts with `Aneks nr {amendment.number}`). Browser
-    validation is blocked: locally `send-for-signing` returns 500 because the PDF upload to GCS fails
-    (`invalid_grant / invalid_rapt`, expired application-default credentials, `PdfFreezeService.freeze` →
-    `GcsImageStorage.upload`). Needs `gcloud auth application-default login`, then rerun.
+  - Results (2026-11-29):
+    | # | Check | Result |
+    |---|---|---|
+    | 1 | Dev, project 5: annex sent for signing → document 3 | AMENDMENT/PL template, `template_locale = PL`; the MANAGER signed it on the tablet from the document screen (signing controls visible) ✅ |
+    | 2 | Local, amendment 19 (5 lines) → document 142 | Full template: executor requisites, client, annex number, contract date = creation date, works table with one row per work / room / qty / unit / price / value, total 5 919,20 PLN ✅ |
+    | 3 | Signers of document 142 | MANAGER bound to the sender (user 11), CLIENT bound to the project's client member (user 23906); both signed, amendment EFFECTIVE ✅ |
+  - Not covered: `{Poprzednia / Nowa data zakończenia}` print `«___»` on project 9617 because it has no end date
+    (expected for that project).
   - _Depends on: 1, 2_
 
 ## Parallel execution plan (waves) — Round 1

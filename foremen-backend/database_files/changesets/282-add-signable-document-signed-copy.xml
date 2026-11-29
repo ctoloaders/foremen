@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+        FOR-05-08 bug-report Round 1 #1: a signable document keeps a "signed copy" next to its
+        immutable frozen PDF (document_uri + content_hash stay untouched). signed_copy_uri is the
+        object key of the frozen PDF with the tablet signatures stamped into the party fields;
+        signed_copy_key is the fingerprint (ids of the stamped signatures) used to rebuild the copy
+        when a new tablet signature arrives. Both nullable. Re-running is a no-op.
+    -->
+    <changeSet id="282-add-signable-document-signed-copy" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="signable_documents" columnName="signed_copy_uri"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="signable_documents">
+            <column name="signed_copy_uri" type="VARCHAR(512)"/>
+            <column name="signed_copy_key" type="VARCHAR(255)"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

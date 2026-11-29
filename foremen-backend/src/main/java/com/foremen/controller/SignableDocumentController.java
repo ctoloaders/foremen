@@ -154,8 +154,11 @@ public class SignableDocumentController {
         // The stored `documentUri` is a PRIVATE object key; resolve it to a short-lived, one-time
         // signed download URL (keyless, via the IAM signBlob service). When storage is unconfigured
         // or there is no artifact yet, the signed URL is null and the client shows "no artifact".
-        String signedUrl = documentService.downloadUrl(id);
-        return ResponseEntity.ok(new DocumentArtifactRef(signedUrl, doc.contentHash()));
+        // FOR-05-08 bug-report Round 1: documentUri is the signed copy (tablet signatures stamped in)
+        // when one exists; originalUri is then the unsigned frozen PDF. contentHash always anchors
+        // the original frozen PDF.
+        SignableDocumentService.DownloadUrls urls = documentService.downloadUrls(id);
+        return ResponseEntity.ok(new DocumentArtifactRef(urls.documentUrl(), doc.contentHash(), urls.originalUrl()));
     }
 
     /**
@@ -394,7 +397,7 @@ public class SignableDocumentController {
      * @param documentUri the DRAFT body / frozen PDF object-storage uri, or {@code null}
      * @param contentHash the sha-256 of the body / frozen PDF, or {@code null}
      */
-    public record DocumentArtifactRef(String documentUri, String contentHash) {
+    public record DocumentArtifactRef(String documentUri, String contentHash, String originalUri) {
     }
 
     /**

@@ -231,20 +231,56 @@ public class SignableDocumentService
         return body == null || body.isBlank() ? null : body;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public String downloadUrl(Long id) {
+        return downloadUrls(id).documentUrl();
+    }
+
+    /**
+     * The download URLs of a document (FOR-05-08 bug-report Round 1): {@code documentUrl} is the
+     * signed copy (the frozen PDF with the tablet signatures stamped in) when one exists, otherwise
+     * the frozen PDF; {@code originalUrl} is the unsigned frozen PDF, set only when a signed copy is
+     * served instead of it. A stale or missing signed copy is (re)built here, which also covers
+     * documents signed before the copy existed.
+     *
+     * @param id the document id
+     * @return the URLs; both {@code null} while DRAFT or without an artifact
+     */
+    @Transactional
+    public DownloadUrls downloadUrls(Long id) {
         SignableDocumentEntity doc = requireDocument(id);
         // Only a frozen artifact is an object-storage KEY that can be signed. While DRAFT, the
         // `documentUri` holds the raw token-text body inline (never an object key — see applyBody),
         // so there is nothing to sign; the DRAFT body is previewed on the client, not downloaded.
         if (doc.getStatus() == DocumentStatus.DRAFT) {
-            return null;
+            return new DownloadUrls(null, null);
         }
         String objectKey = doc.getDocumentUri();
         if (objectKey == null || objectKey.isBlank()) {
-            return null;
+            return new DownloadUrls(null, null);
         }
-        return objectStorage.signedDownloadUrl(objectKey, imageStorageProperties.signedUrlTtlSeconds());
+        long ttl = imageStorageProperties.signedUrlTtlSeconds();
+        String original = objectStorage.signedDownloadUrl(objectKey, ttl);
+        String copyKey = signedCopyService != null ? signedCopyService.refresh(doc) : null;
+        if (copyKey == null) {
+            return new DownloadUrls(original, null);
+        }
+        return new DownloadUrls(objectStorage.signedDownloadUrl(copyKey, ttl), original);
+    }
+
+    /**
+     * @param documentUrl the URL to view / print / download (signed copy when present)
+     * @param originalUrl the unsigned frozen PDF, only when {@code documentUrl} is a signed copy
+     */
+    public record DownloadUrls(String documentUrl, String originalUrl) {
+    }
+
+    /** Signed-copy builder (FOR-05-08 bug-report Round 1); optional so hand-built tests need no change. */
+    private SignedCopyService signedCopyService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setSignedCopyService(SignedCopyService signedCopyService) {
+        this.signedCopyService = signedCopyService;
     }
 
     // --- CRUD plumbing (inherited from AdminService via ProjectScopedService) ---

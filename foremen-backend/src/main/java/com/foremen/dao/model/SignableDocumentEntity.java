@@ -81,6 +81,18 @@ public class SignableDocumentEntity extends BaseEntity {
     @Column(name = "content_hash", length = 128)
     private String contentHash;
 
+    /**
+     * Object key of the "signed copy": the frozen PDF with the tablet signatures stamped into the
+     * party fields (FOR-05-08 bug-report Round 1). {@code null} until a tablet signature exists. The
+     * frozen {@link #documentUri} and {@link #contentHash} are never rewritten.
+     */
+    @Column(name = "signed_copy_uri", length = 512)
+    private String signedCopyUri;
+
+    /** Fingerprint (comma-joined ids of the stamped signatures) of {@link #signedCopyUri}. */
+    @Column(name = "signed_copy_key", length = 255)
+    private String signedCopyKey;
+
     /** Owner provenance FK, NOT NULL (R1.1, R11.2). */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "created_by_id", nullable = false)
