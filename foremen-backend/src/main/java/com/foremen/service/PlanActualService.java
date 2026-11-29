@@ -37,6 +37,9 @@ import com.foremen.dao.model.ProjectEntity;
 import com.foremen.dao.model.RoomEntity;
 import com.foremen.dao.model.WorkItemEntity;
 import com.foremen.dao.model.WorkReportStatus;
+import com.foremen.controller.model.schedule.PlanActualWorker;
+import com.foremen.service.schedule.ScheduleAssignmentService;
+import com.foremen.service.schedule.ScheduleAssignmentService.AssignedWorker;
 import com.foremen.service.schedule.TrajectoryCalculator;
 import com.foremen.service.schedule.TrajectoryCalculator.TrajectoryStatus;
 
@@ -87,17 +90,20 @@ public class PlanActualService {
     private final WorkReportDao workReportDao;
     private final AmendmentLineDao amendmentLineDao;
     private final PlanActualProperties planActualProperties;
+    private final ScheduleAssignmentService scheduleAssignmentService;
 
     public PlanActualService(ProjectScheduleService projectScheduleService,
                              EstimateLineDao estimateLineDao,
                              WorkReportDao workReportDao,
                              AmendmentLineDao amendmentLineDao,
-                             PlanActualProperties planActualProperties) {
+                             PlanActualProperties planActualProperties,
+                             ScheduleAssignmentService scheduleAssignmentService) {
         this.projectScheduleService = projectScheduleService;
         this.estimateLineDao = estimateLineDao;
         this.workReportDao = workReportDao;
         this.amendmentLineDao = amendmentLineDao;
         this.planActualProperties = planActualProperties;
+        this.scheduleAssignmentService = scheduleAssignmentService;
     }
 
     /**
@@ -110,8 +116,10 @@ public class PlanActualService {
      * @return the plan/actual view (HTTP 200 payload); never {@code null}
      */
     public PlanActualView getPlanActual(Long projectId) {
+        // Legacy category bars become room assignments on the first read. The version is unchanged.
+        scheduleAssignmentService.adoptIfNeeded(projectId);
         // 1 — plan framing (anchor, finish, categories, bars, money gate, localized names) + access
-        //     gate, all inherited from the planning-Gantt read. No write happens here.
+        //     gate, all inherited from the planning-Gantt read.
         ScheduleView schedule = projectScheduleService.getView(projectId);
         ProjectEntity project = projectScheduleService.loadAccessibleProject(projectId);
         LocalDate anchor = schedule.anchorDate();
@@ -133,6 +141,8 @@ public class PlanActualService {
 
         // 5 — unit prices per work item (for the money-viewer revenue roll-up, R6.5).
         Map<Long, BigDecimal> unitPriceByWorkItem = indexUnitPrices(lines);
+        Map<String, AssignedWorker> assigned = scheduleAssignmentService.workersByCell(projectId);
+        List<PlanActualWorker> crew = scheduleAssignmentService.activeWorkers(projectId);
 
         LocalDate today = LocalDate.now();
         double riskMargin = planActualProperties.riskMargin();
@@ -163,6 +173,7 @@ public class PlanActualService {
             BigDecimal catConfirmedValue = BigDecimal.ZERO;
             double weightedCellSum = 0.0; // Σ (cellCompletion × plannedWeight) within the category
             boolean catOverReported = false;
+            boolean anyCellUnassigned = false;
 
             for (CellPlan cell : catPlan.cells) {
                 CellKey key = new CellKey(cell.workItemId, cell.roomId);
@@ -188,6 +199,12 @@ public class PlanActualService {
                 catPlannedValue = catPlannedValue.add(unitPrice.multiply(nz(planned)));
                 catConfirmedValue = catConfirmedValue.add(unitPrice.multiply(confirmed));
 
+                AssignedWorker worker = assigned == null
+                        ? null
+                        : assigned.get(cell.workItemId + ":" + cell.roomId);
+                if (assigned != null && worker == null) {
+                    anyCellUnassigned = true;
+                }
                 cells.add(new PlanActualCell(
                         cell.workItemId,
                         cell.workItemName,
@@ -201,7 +218,9 @@ public class PlanActualService {
                         completion,
                         overReported,
                         noPlan,
-                        refs.getOrDefault(key, List.of())));
+                        refs.getOrDefault(key, List.of()),
+                        worker == null ? null : worker.projectMemberId(),
+                        worker == null ? null : worker.name()));
             }
 
             // --- category completion: planned-quantity-weighted, else 1 when any confirmed on a
@@ -264,7 +283,8 @@ public class PlanActualService {
                     note,
                     toPlanActualBars(row.bars()),
                     cells,
-                    hasUnassigned(row, catPlan, annexWorkItems.getOrDefault(categoryId, java.util.Set.of()))));
+                    hasUnassigned(row, catPlan, annexWorkItems.getOrDefault(categoryId, java.util.Set.of()),
+                            assigned == null ? null : anyCellUnassigned)));
         }
 
         double projectCompletion = projPlanned.signum() > 0
@@ -294,7 +314,8 @@ public class PlanActualService {
                 OffsetDateTime.now(),
                 totals,
                 categories,
-                money);
+                money,
+                crew == null ? List.of() : crew);
     }
 
     // ------------------------------------------------------------------------------------------
@@ -549,7 +570,7 @@ public class PlanActualService {
      * annex work, or when a live annex adds a work item that is not on the estimate yet.
      */
     private static boolean hasUnassigned(ScheduleRowView row, CategoryPlan plan,
-                                         java.util.Set<Long> annexWorkItemIds) {
+                                         java.util.Set<Long> annexWorkItemIds, Boolean cellUnassigned) {
         boolean hasWorker = row.bars() != null
                 && row.bars().stream().anyMatch(bar -> bar.projectMemberId() != null);
         java.util.Set<Long> planned = new java.util.HashSet<>();
@@ -565,7 +586,9 @@ public class PlanActualService {
                 break;
             }
         }
-        boolean uncovered = !hasWorker && (!plan.cells.isEmpty() || !annexWorkItemIds.isEmpty());
+        boolean uncovered = cellUnassigned != null
+                ? cellUnassigned
+                : !hasWorker && (!plan.cells.isEmpty() || !annexWorkItemIds.isEmpty());
         return uncovered || annexNotOnEstimate;
     }
 

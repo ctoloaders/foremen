@@ -34,6 +34,8 @@ import java.util.List;
  * @param overReported        whether confirmed quantity exceeds the planned quantity (R2.4)
  * @param noPlan              whether the estimate plans nothing for this cell (R2.3)
  * @param reports             the contributing report references for the drill-down (R3.3)
+ * @param projectMemberId     the worker assigned to this room, or {@code null} when nobody is
+ * @param workerName          that worker's display name, or {@code null}
  */
 public record PlanActualCell(
         Long workItemId,
@@ -48,5 +50,7 @@ public record PlanActualCell(
         double confirmedCompletion,
         boolean overReported,
         boolean noPlan,
-        List<PlanActualReportRef> reports
+        List<PlanActualReportRef> reports,
+        Long projectMemberId,
+        String workerName
 ) {}

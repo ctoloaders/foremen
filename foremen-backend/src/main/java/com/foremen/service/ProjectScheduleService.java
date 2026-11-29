@@ -363,7 +363,7 @@ public class ProjectScheduleService
      *                       bean validation)
      * @throws ForemenApiException 409 {@code error.schedule.conflict} when the versions differ
      */
-    void assertVersion(ProjectScheduleEntity schedule, Long requestVersion) {
+    public void assertVersion(ProjectScheduleEntity schedule, Long requestVersion) {
         long stored = schedule == null || schedule.getVersion() == null ? 0L : schedule.getVersion();
         long requested = requestVersion == null ? -1L : requestVersion;
         if (stored != requested) {

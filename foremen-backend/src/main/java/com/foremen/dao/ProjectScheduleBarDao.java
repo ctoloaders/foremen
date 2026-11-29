@@ -39,4 +39,13 @@ public interface ProjectScheduleBarDao extends AdminDao<ProjectScheduleBarEntity
     record EarliestBarRow(Long projectId, Long categoryId, LocalDate projectStartDate,
                           Integer minStartHalfDays) {
     }
+
+    @Query("""
+            select b from ProjectScheduleBarEntity b
+            join fetch b.workCategory
+            left join fetch b.projectMember m
+            left join fetch m.user
+            where b.schedule.id = :scheduleId
+            """)
+    List<ProjectScheduleBarEntity> findByScheduleId(@Param("scheduleId") Long scheduleId);
 }

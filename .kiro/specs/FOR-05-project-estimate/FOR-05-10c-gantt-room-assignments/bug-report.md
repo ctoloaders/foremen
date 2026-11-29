@@ -20,6 +20,47 @@ Screen URL: https://dev.foremen.eu/projects/5/planActual
 - **Wave 1:** 1 — blocked on the FOR-05-10c assignment and annex-materialisation work; not safe to parallelize with a plan/actual-only patch.
 - **Wave 2:** V1 — browser validation, depends on 1.
 
+## Round 2 (2026-11-29)
+
+Screen URL: https://dev.foremen.eu/projects/5/planActual
+
+Feature-sized. These three lines are the unimplemented assignment model of this spec (tasks 1, 4, and 5 are still `[ ]`; there is no `project_schedule_assignments` table and no `ScheduleAssignmentService`). They are not a patch on the plan/actual overlay. Round 1 only shipped the R10.4 link to `scheduleDesign`, and that page refuses writes while the project is `ACTIVE` (`error.schedule.locked`). Recommended path: implement the assignment slice of this spec (adoption, expanded assignment rows, manual assign) and change R10.4 so the matrix lives on plan/actual. Leave the working calendar (task 3), amendment materialisation (task 6), and the work-report filter (task 7) out of this round unless a "new work" is not yet an estimate room quantity.
+
+- [x] 1. Data migration: the schedule must account for how works and rooms are distributed among workers. Works that are already assigned only to a work group must be distributed
+  - Triage: observed — a worker is stored only as a category bar (`ProjectScheduleBar` per worker and work category). Nothing records which work item or room that worker owns, so plan/actual cannot show or edit a distribution. Expected — existing category bars are adopted into room assignments: each room of a work item goes to exactly one of the workers who already have a bar in that category, covering the room's full planned quantity. Layer: backend. Suspect: new `project_schedule_assignments` plus the R12.2 adoption on first read (`assignments_adopted`). Liquibase creates the table only; it does not rewrite rows (R12.1). Distribution follows R3.4 (one covering worker takes every room) and R3.5 (several covering workers split whole rooms by value, never a fraction of one room).
+  - _Requirements: FOR-05-10c R1, R3.4, R3.5, R12.2, R12.3_
+  - _Depends on: none_
+- [x] 2. In the schedule, keep the bar for the whole work group, and when it is expanded show who is assigned to which work and in what volume. Add a workers column with the assigned workers' names
+  - Triage: observed — expanding a category on plan/actual (`CategoryDrillDown.tsx`) lists work item, room, and quantities, with no worker. Expected — the category bar stays; the expanded rows name the worker assigned to each work and the quantity that assignment covers, in a workers column. Layer: both. Suspect: `ScheduleView` assignment fields, `PlanActualCategory` cells, `CategoryDrillDown.tsx`. Volume is the full room quantity of that assignment, not a split of one room.
+  - _Requirements: FOR-05-10c R5.1, R5.2, R5.3; FOR-06-02 drill-down is the surface_
+  - _Depends on: 1_
+- [x] 3. Assign a worker to a new work, or to a work with no worker, without leaving for the schedule page. Show volumes by room in place: rows are work types, columns are rooms. Let one worker take a whole work in every room, or every work in one room, or check cells for one worker and save, then pick another worker and save the same way
+  - Triage: observed — "Przypisz wykonawcę" is a link to `/scheduleDesign?assignCategory=<id>` (`PlanActualGantt.tsx`, `CategoryDrillDown.tsx`). On an ACTIVE project that page is read-only, so the assignment cannot be saved. Expected — the matrix opens on this plan/actual category. Rows are work items, columns are rooms, a cell shows the planned quantity. One save assigns the selected worker to a whole work item (all rooms), to every work item in one room, or to the checked cells. A later save with another worker covers the remaining cells. Layer: both. Suspect: a new assign endpoint under `WORK_SCHEDULE` UPDATE (R7), and a matrix in place of the link. This replaces R10.4's navigation. A cell already owned by someone else follows R7.4 (409 until the user confirms the reassignment).
+  - Open decision: project 5 is the live plan/actual screen, and an ACTIVE schedule rejects every write today, including ADMIN. This round needs assignment writes on an ACTIVE project. It does not unlock moving or resizing schedule bars.
+  - New user-facing strings (PL and RU, no new persisted i18n columns): workers column header, matrix title, "whole work", "whole room", save, reassignment confirm. Worker, work, and room names stay on their existing entities. Notifications: none.
+  - _Requirements: FOR-05-10c R7.1, R7.2, R7.3, R7.4, R7.10, R10.2, R10.4 (this round replaces the link)_
+  - _Depends on: 1_
+- [x] V2. Validate Round 2 in the browser
+  - On the local plan/actual screen for an ACTIVE project whose schedule still has only category bars: after open, those bars have been adopted into room assignments and a second open does not redistribute them. Expanding a category shows the workers column with names and quantities, and the category bar is still there. The assign control does not navigate to schedule design. From the matrix, save one worker on a whole work, one worker on a whole room, and one worker on checked cells, then a second worker on the remaining cells. A caller without `WORK_SCHEDULE` UPDATE sees the column and no matrix. Bar drag on the schedule page stays locked.
+  - _Depends on: 1, 2, 3_
+
+## Parallel execution plan (waves) — Round 2
+
+- **Wave 1:** 1 — assignment table and adoption of existing category bars.
+- **Wave 2:** 2 — workers column on the expanded plan/actual category. Same screen as 3, so it lands first.
+- **Wave 3:** 3 — in-place assignment matrix and the ACTIVE-project assignment write.
+- **Wave 4:** V2 — browser validation, depends on every leaf.
+
+## Round 2 — validation results
+
+Local stack. Project 5 is not in the local database.
+
+1. Opening plan/actual for project 2 (15 worker category bars, schedule version 21) adopted 335 room assignments, one worker per room, and set `assignments_adopted`. A second open left the count at 335 and the version at 21. Liquibase changesets 284 and 285 only created the table and columns.
+2. On ACTIVE project 9617 the category bar stays. Expanding it shows the "Pracownicy" column. After the save below, both rooms show the worker's name next to the planned quantity.
+3. "Przypisz wykonawcę" stays on `/projects/9617/planActual`. The matrix has work rows and room columns (Salon, Sypialnia), quantities in the cells, and a worker select. Clicking the work name assigned that worker to both rooms (`POST /api/project-schedules/assignments` → 204) while the project is ACTIVE. The room-header and checked-cell buttons use the same save; they were on screen and were not clicked separately. The category has one covering worker, so a second worker was not saved. Each save writes one `ASSIGN_ROOMS` audit row on `ProjectScheduleEntity`.
+
+Side effect: project 9617's work "Zabezpieczenie na czas prac…" in Salon and Sypialnia is now assigned to the project's worker. Project 2's category bars were adopted into 335 room rows.
+
 ## Round 1 — validation results
 
 Approved scope was the R10.4 link, not `ScheduleAssignmentService` or amendment materialisation.

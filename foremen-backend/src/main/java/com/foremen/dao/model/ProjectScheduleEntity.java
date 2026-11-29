@@ -1,5 +1,6 @@
 package com.foremen.dao.model;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -52,4 +53,25 @@ public class ProjectScheduleEntity extends BaseEntity {
      */
     @OneToMany(mappedBy = "schedule", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private List<ProjectScheduleBarEntity> bars = new ArrayList<>();
+
+    /**
+     * FOR-05-10c — net PLN one worker produces per working day. Null uses the global default.
+     */
+    @Column(name = "daily_output_per_worker", precision = 12, scale = 2)
+    private BigDecimal dailyOutputPerWorker;
+
+    /** Legacy plans stay on a contiguous calendar until a later round turns this on. */
+    @Column(name = "skip_weekends", nullable = false)
+    private boolean skipWeekends;
+
+    @Column(name = "skip_holidays", nullable = false)
+    private boolean skipHolidays;
+
+    /**
+     * False until category bars have been copied into room assignments. The first read does that
+     * copy and sets this true. A schedule created after the migration still starts false and is
+     * flagged on first read, which is a no-op when it has no bars.
+     */
+    @Column(name = "assignments_adopted", nullable = false)
+    private boolean assignmentsAdopted;
 }

@@ -4,6 +4,12 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
+import jakarta.persistence.LockModeType;
+
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import com.foremen.dao.model.ProjectScheduleEntity;
@@ -41,4 +47,17 @@ public interface ProjectScheduleDao extends AdminDao<ProjectScheduleEntity, Long
      * @return the schedules of those projects that have one, in no guaranteed order
      */
     List<ProjectScheduleEntity> findByProjectIdIn(Collection<Long> projectIds);
+
+    /** Row lock for the one-time adoption of category bars into room assignments. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from ProjectScheduleEntity s where s.id = :id")
+    Optional<ProjectScheduleEntity> lockById(@Param("id") Long id);
+
+    /**
+     * Marks adoption done without incrementing {@code @Version}. A bulk update does not force the
+     * optimistic-lock counter, so an open plan/actual client is not invalidated by the migration.
+     */
+    @Modifying(clearAutomatically = true)
+    @Query("update ProjectScheduleEntity s set s.assignmentsAdopted = true where s.id = :id")
+    void markAdopted(@Param("id") Long id);
 }

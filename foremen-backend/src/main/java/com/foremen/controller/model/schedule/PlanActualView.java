@@ -29,6 +29,7 @@ import java.util.List;
  * @param totals         the project-level roll-up (R1.4)
  * @param categories     one entry per work-category schedule row
  * @param money          the revenue roll-up; {@code null} for a non-money-viewer (R6.5)
+ * @param crew           ACTIVE workers who can be assigned from this screen
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record PlanActualView(
@@ -40,5 +41,6 @@ public record PlanActualView(
         OffsetDateTime computedAt,
         PlanActualTotals totals,
         List<PlanActualCategory> categories,
-        PlanActualMoney money
+        PlanActualMoney money,
+        List<PlanActualWorker> crew
 ) {}

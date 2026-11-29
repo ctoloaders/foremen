@@ -43,6 +43,7 @@ import com.foremen.dao.model.RoomEntity;
 import com.foremen.dao.model.WorkCategoryEntity;
 import com.foremen.dao.model.WorkItemEntity;
 import com.foremen.dao.model.WorkReportStatus;
+import com.foremen.service.schedule.ScheduleAssignmentService;
 import com.foremen.service.schedule.TrajectoryCalculator.TrajectoryStatus;
 
 /**
@@ -69,6 +70,8 @@ class PlanActualServiceTest {
     private WorkReportDao workReportDao;
     @Mock
     private AmendmentLineDao amendmentLineDao;
+    @Mock
+    private ScheduleAssignmentService scheduleAssignmentService;
 
     private PlanActualService service;
 
@@ -76,7 +79,10 @@ class PlanActualServiceTest {
     void setUp() {
         PlanActualProperties props = new PlanActualProperties(0.1, 3650);
         service = new PlanActualService(
-                projectScheduleService, estimateLineDao, workReportDao, amendmentLineDao, props);
+                projectScheduleService, estimateLineDao, workReportDao, amendmentLineDao, props,
+                scheduleAssignmentService);
+        lenient().when(scheduleAssignmentService.workersByCell(anyLong())).thenReturn(null);
+        lenient().when(scheduleAssignmentService.activeWorkers(anyLong())).thenReturn(List.of());
         lenient().when(amendmentLineDao.findAdditionalWorkItems(anyLong())).thenReturn(List.of());
         authenticate("1", "ROLE_ADMIN");
         // A project with a calendar anchor far in the past so the category window is fully elapsed.

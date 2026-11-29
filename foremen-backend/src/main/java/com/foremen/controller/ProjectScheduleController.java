@@ -2,6 +2,7 @@ package com.foremen.controller;
 
 import com.foremen.config.security.PermissionOperation;
 import com.foremen.config.security.PermissionResource;
+import com.foremen.controller.model.schedule.AssignRoomsRequest;
 import com.foremen.controller.model.schedule.AutoCreateRequest;
 import com.foremen.controller.model.schedule.AutoCreateResult;
 import com.foremen.controller.model.schedule.PlanActualView;
@@ -10,6 +11,7 @@ import com.foremen.controller.model.schedule.ScheduleReadiness;
 import com.foremen.controller.model.schedule.ScheduleView;
 import com.foremen.service.PlanActualService;
 import com.foremen.service.ProjectScheduleService;
+import com.foremen.service.schedule.ScheduleAssignmentService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -56,6 +58,7 @@ public class ProjectScheduleController {
 
     private final ProjectScheduleService projectScheduleService;
     private final PlanActualService planActualService;
+    private final ScheduleAssignmentService scheduleAssignmentService;
 
     /**
      * Reads the {@link ScheduleView} of the given project (Requirement 5): the ordered Schedule_Rows
@@ -98,6 +101,17 @@ public class ProjectScheduleController {
      * {@link AutoCreateResult} wrapping the refreshed {@link ScheduleView} and the uncovered /
      * empty-crew alert. {@code WORK_SCHEDULE} UPDATE.
      */
+    /**
+     * Assigns one worker to the given rooms. Allowed while the project is ACTIVE. Does not move
+     * or resize the category bars. {@code WORK_SCHEDULE} UPDATE.
+     */
+    @PostMapping("/assignments")
+    @PermissionOperation(UPDATE)
+    public ResponseEntity<Void> assignRooms(@Valid @RequestBody AssignRoomsRequest request) {
+        scheduleAssignmentService.assign(request);
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/auto-create")
     @PermissionOperation(UPDATE)
     public ResponseEntity<AutoCreateResult> autoCreate(
