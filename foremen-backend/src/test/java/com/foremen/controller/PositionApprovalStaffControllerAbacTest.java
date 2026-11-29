@@ -84,7 +84,7 @@ class PositionApprovalStaffControllerAbacTest {
         PositionApprovalStaffController controller = new PositionApprovalStaffController(queryService,
                 new StaffViewAssembler(mock(com.foremen.service.image.ImageStorage.class)), audienceResolver, approvalService, projectAccess,
                 mock(EntityManager.class), Clock.fixed(Instant.parse("2026-06-01T10:00:00Z"), ZoneOffset.UTC),
-                bulkExecutor);
+                bulkExecutor, null);
         mvc = MockMvcBuilders.standaloneSetup(controller).build();
         login("MANAGER", Audience.STAFF_FULL);
     }
@@ -119,7 +119,7 @@ class PositionApprovalStaffControllerAbacTest {
             }
             handlers++;
             HandlerMethod hm = new HandlerMethod(new PositionApprovalStaffController(null, null, null, null,
-                    null, null, null, null), m);
+                    null, null, null, null, null), m);
             assertThat(resolver.classifyCompleteness(hm)).as(m.getName()).isEqualTo(Completeness.COMPLETE);
             assertThat(rp.resource()).isEqualTo("POSITION_APPROVALS");
             assertThat(rp.operation()).as(m.getName()).isEqualTo(expected.get(m.getName()));

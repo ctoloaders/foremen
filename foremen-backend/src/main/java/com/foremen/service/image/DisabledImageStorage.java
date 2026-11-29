@@ -44,8 +44,10 @@ public class DisabledImageStorage implements ImageStorage {
 
     @Override
     public String toCdnUrl(String objectKey) {
-        // No storage configured: no key resolves to a CDN URL, so entities with a null (or any)
-        // image key keep reading/listing normally.
+        // A stored product URL is already displayable. A bucket key needs the CDN, which is absent.
+        if (objectKey != null && (objectKey.startsWith("http://") || objectKey.startsWith("https://"))) {
+            return objectKey;
+        }
         return null;
     }
 

@@ -97,6 +97,39 @@ public class PlannerWorkLinkService {
         return result.size() > DROPDOWN_LIMIT ? List.copyOf(result.subList(0, DROPDOWN_LIMIT)) : result;
     }
 
+    /**
+     * Schedule start of the work category resolved for each material. Missing materials map to null
+     * and are omitted.
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, LocalDate> categoryStarts(Long projectId, java.util.Collection<Long> materialIds) {
+        Map<Long, LocalDate> starts = new java.util.LinkedHashMap<>();
+        if (projectId == null || materialIds == null) {
+            return starts;
+        }
+        Map<Long, Scheduled> scheduled = scheduledCategoryService.scheduled(projectId);
+        Map<Long, Set<Long>> tier1 = consumptionLookup.estimateCategoriesByType(projectId);
+        for (Long materialId : materialIds) {
+            if (materialId == null || starts.containsKey(materialId)) {
+                continue;
+            }
+            FinishingMaterialEntity material = materialDao.findById(materialId).orElse(null);
+            Long typeId = material == null || material.getType() == null ? null : material.getType().getId();
+            if (typeId == null || scheduled.isEmpty()) {
+                continue;
+            }
+            Map<Long, Set<Long>> tier2 = Map.of();
+            if (!hasScheduledMatch(tier1.get(typeId), scheduled)) {
+                tier2 = consumptionLookup.catalogCategoriesByType(Set.of(typeId));
+            }
+            WorkLinkPreview resolved = toPreview(resolver.resolve(null, typeId, tier1, tier2, scheduled), scheduled);
+            if (resolved.startDate() != null) {
+                starts.put(materialId, resolved.startDate());
+            }
+        }
+        return starts;
+    }
+
     /** Automatic resolution (no manual override) for a material in a project. */
     @Transactional(readOnly = true)
     public WorkLinkPreview preview(Long projectId, Long materialId, Authentication auth) {

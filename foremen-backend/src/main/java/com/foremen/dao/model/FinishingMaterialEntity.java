@@ -89,6 +89,10 @@ public class FinishingMaterialEntity extends BaseEntity {
     @Column(name = "cost_net", nullable = false, precision = 12, scale = 2)
     private BigDecimal costNet = BigDecimal.ZERO;
 
+    /** Package size used by the estimate. Required by the table; new rows start at 1. */
+    @Column(name = "package_volume", nullable = false, precision = 12, scale = 4)
+    private BigDecimal packageVolume = BigDecimal.ONE;
+
     @Column(name = "link", length = 1024)
     private String link;
 

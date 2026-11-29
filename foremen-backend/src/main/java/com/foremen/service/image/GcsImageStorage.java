@@ -172,10 +172,17 @@ public class GcsImageStorage implements ImageStorage {
 
     @Override
     public String toCdnUrl(String objectKey) {
-        if (objectKey == null) {
+        if (objectKey == null || objectKey.isBlank()) {
             return null;
         }
-        return properties.cdnBase() + "/" + objectKey;
+        if (objectKey.startsWith("http://") || objectKey.startsWith("https://")) {
+            return objectKey;
+        }
+        String base = properties.cdnBase();
+        if (base == null || base.isBlank()) {
+            return null;
+        }
+        return base.endsWith("/") ? base + objectKey : base + "/" + objectKey;
     }
 
     /**
@@ -361,7 +368,11 @@ public class GcsImageStorage implements ImageStorage {
         }
         Resource resource = new DefaultResourceLoader().getResource(location.strip());
         try (InputStream in = resource.getInputStream()) {
-            return GoogleCredentials.fromStream(in);
+            GoogleCredentials credentials = GoogleCredentials.fromStream(in);
+            // A user ADC (authorized_user) carries no scope until one is applied, and the
+            // storage API then rejects the upload. Service-account credentials accept this too.
+            credentials = credentials.createScoped("https://www.googleapis.com/auth/devstorage.read_write");
+            return credentials;
         } catch (IOException e) {
             throw new IllegalStateException(
                     "Failed to load Google Cloud credentials from '" + location + "'", e);

@@ -96,7 +96,7 @@ public class ClientViewAssembler {
     private ClientItemDto item(Long materialId, String model, String sku, String producerRu,
                                String producerPl, String link, String photo, boolean pl) {
         return new ClientItemDto(materialId, model, sku, pl ? producerPl : producerRu, link,
-                imageStorage.toCdnUrl(photo));
+                imageStorage.readableUrl(photo));
     }
 
     private static ClientMoneyDto money(BigDecimal unitNet, BigDecimal vat, BigDecimal quantity) {

@@ -171,6 +171,14 @@ services:
       FOREMEN_PROCUREMENT_TRACKING_MAX_RESPONSE_BYTES: ${FOREMEN_PROCUREMENT_TRACKING_MAX_RESPONSE_BYTES:-1048576}
       FOREMEN_TRACKING_INPOST_ENABLED: ${FOREMEN_TRACKING_INPOST_ENABLED:-false}
       FOREMEN_TRACKING_STUB_ENABLED: ${FOREMEN_TRACKING_STUB_ENABLED:-false}
+      # Product photos imported from the web are stored in the dev media bucket.
+      # A laptop has no attached service account, so the key file is the local ADC.
+      FOREMEN_IMAGE_STORAGE_BUCKET: ${FOREMEN_IMAGE_STORAGE_BUCKET:-foremen-dev-media-42938}
+      FOREMEN_IMAGE_STORAGE_CDN_BASE: ${FOREMEN_IMAGE_STORAGE_CDN_BASE:-https://storage.googleapis.com/foremen-dev-media-42938}
+      FOREMEN_IMAGE_STORAGE_CREDENTIALS_PATH: ${FOREMEN_IMAGE_STORAGE_CREDENTIALS_PATH:-file:/secrets/adc.json}
+      FOREMEN_IMAGE_STORAGE_SIGNER_SERVICE_ACCOUNT: ${FOREMEN_IMAGE_STORAGE_SIGNER_SERVICE_ACCOUNT:-foremen-dev-vm@starry-tracker-505110-s3.iam.gserviceaccount.com}
+    volumes:
+      - ./.secrets/adc.json:/secrets/adc.json:ro
     depends_on:
       postgres:
         condition: service_healthy

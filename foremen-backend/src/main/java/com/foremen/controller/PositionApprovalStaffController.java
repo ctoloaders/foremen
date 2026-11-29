@@ -4,8 +4,10 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -32,6 +34,8 @@ import com.foremen.dao.model.SourcingPath;
 import com.foremen.exception.ForemenApiException;
 import com.foremen.service.procurement.access.ProcurementProjectAccess;
 import com.foremen.service.procurement.approval.ApprovalDeadlinePolicy;
+import com.foremen.service.procurement.approval.StaffApprovalData;
+import com.foremen.service.procurement.planner.PlannerWorkLinkService;
 import com.foremen.service.procurement.approval.PositionApprovalBulkExecutor;
 import com.foremen.service.procurement.approval.PositionApprovalService;
 import com.foremen.service.procurement.approval.PositionApprovalService.AcceptCommand;
@@ -88,6 +92,7 @@ public class PositionApprovalStaffController {
     private final EntityManager entityManager;
     private final Clock clock;
     private final PositionApprovalBulkExecutor bulkExecutor;
+    private final PlannerWorkLinkService workLinkService;
 
     // ------------------------------------------------------------------ reads
 
@@ -107,7 +112,7 @@ public class PositionApprovalStaffController {
                 sourcingPath);
         StaffApprovalData data = queryService.loadStaffData(projectId, filter);
         return ResponseEntity.ok(assembler.assemble(data, audience, currentRoleCode(),
-                ApprovalDeadlinePolicy.today(clock), isPolish()));
+                ApprovalDeadlinePolicy.today(clock), isPolish(), categoryStarts(projectId, data)));
     }
 
     @GetMapping("/positions/{positionId}/rounds")
@@ -356,6 +361,19 @@ public class PositionApprovalStaffController {
             return true;
         }
         return projectAccess.allowedProjectIds(currentUserId()).contains(projectId);
+    }
+
+    private Map<Long, LocalDate> categoryStarts(Long projectId, StaffApprovalData data) {
+        List<Long> materialIds = data.positions().stream().map(p -> p.materialId()).distinct().toList();
+        Map<Long, LocalDate> byMaterial = workLinkService.categoryStarts(projectId, materialIds);
+        Map<Long, LocalDate> byPosition = new HashMap<>();
+        data.positions().forEach(p -> {
+            LocalDate start = p.materialId() == null ? null : byMaterial.get(p.materialId());
+            if (start != null) {
+                byPosition.put(p.positionId(), start);
+            }
+        });
+        return byPosition;
     }
 
     private static ForemenApiException notFound() {

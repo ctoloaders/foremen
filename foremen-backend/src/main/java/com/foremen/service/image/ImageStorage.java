@@ -75,6 +75,29 @@ public interface ImageStorage {
     String toCdnUrl(String objectKey);
 
     /**
+     * A URL the browser can load. An address that is already absolute is returned as-is. A bucket
+     * key is a short-lived signed URL, because the media bucket is private and the plain CDN
+     * address answers 403. Falls back to {@link #toCdnUrl} when signing is not available.
+     */
+    default String readableUrl(String objectKey) {
+        if (objectKey == null || objectKey.isBlank()) {
+            return null;
+        }
+        if (objectKey.startsWith("http://") || objectKey.startsWith("https://")) {
+            return objectKey;
+        }
+        try {
+            String signed = signedDownloadUrl(objectKey, 3600);
+            if (signed != null && !signed.isBlank()) {
+                return signed;
+            }
+        } catch (RuntimeException ignored) {
+            // Signing is unavailable; the CDN address is the remaining option.
+        }
+        return toCdnUrl(objectKey);
+    }
+
+    /**
      * Delete a bucket object if no database row references it. Called by owning services on image
      * replace/detach/delete (Requirement 7.8, 7.9). Implementations MUST re-check the database for
      * any remaining reference before deleting, so a key still used elsewhere is kept.

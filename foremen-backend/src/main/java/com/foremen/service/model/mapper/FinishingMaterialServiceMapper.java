@@ -222,7 +222,7 @@ public abstract class FinishingMaterialServiceMapper
         target.setSellerName(seller == null ? null : (ru ? seller.getNameRU() : seller.getNamePL()));
 
         target.setLabel(buildLabel(source, ru));
-        target.setPhotoUrl(imageStorage.toCdnUrl(source.getPhoto()));
+        target.setPhotoUrl(imageStorage.readableUrl(source.getPhoto()));
     }
 
     /**

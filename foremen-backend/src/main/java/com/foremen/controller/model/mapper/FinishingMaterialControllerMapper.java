@@ -60,7 +60,7 @@ public abstract class FinishingMaterialControllerMapper implements ControllerToS
      */
     @Named("toCdnUrl")
     protected String toCdnUrl(String objectKey) {
-        return imageStorage.toCdnUrl(objectKey);
+        return imageStorage.readableUrl(objectKey);
     }
 
     @Override

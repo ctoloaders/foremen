@@ -21,6 +21,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -52,16 +53,24 @@ public class StaffViewAssembler {
      */
     public List<StaffApprovalPositionDto> assemble(StaffApprovalData data, Audience audience, String roleCode,
                                                    LocalDate today, boolean pl) {
+        return assemble(data, audience, roleCode, today, pl, Map.of());
+    }
+
+    public List<StaffApprovalPositionDto> assemble(StaffApprovalData data, Audience audience, String roleCode,
+                                                   LocalDate today, boolean pl,
+                                                   Map<Long, LocalDate> categoryStartByPosition) {
         if (audience != Audience.STAFF_FULL) {
             throw new ForemenApiException(HttpStatus.FORBIDDEN, ERROR_FORBIDDEN);
         }
+        Map<Long, LocalDate> starts = categoryStartByPosition == null ? Map.of() : categoryStartByPosition;
         return data.positions().stream()
-                .map(p -> position(p, data, audience, roleCode, today, pl))
+                .map(p -> position(p, data, audience, roleCode, today, pl, starts))
                 .toList();
     }
 
     private StaffApprovalPositionDto position(StaffPositionSource p, StaffApprovalData data, Audience audience,
-                                              String roleCode, LocalDate today, boolean pl) {
+                                              String roleCode, LocalDate today, boolean pl,
+                                              Map<Long, LocalDate> categoryStartByPosition) {
         List<StaffRoundSource> rounds = data.roundsByPosition().getOrDefault(p.positionId(), List.of());
         StaffRoundSource open = rounds.stream().filter(StaffViewAssembler::isOpenDecision).findFirst().orElse(null);
         List<StaffRoundSource> suggestions = rounds.stream().filter(StaffViewAssembler::isOpenSuggestion).toList();
@@ -96,8 +105,9 @@ public class StaffViewAssembler {
                 p.needByDate(), p.orderByDate(), p.plannedDeliveryDate(), deadline, overdue,
                 open == null ? null : round(open, p, data, pl),
                 suggestions.stream().map(r -> round(r, p, data, pl)).toList(), history, actions,
-                imageStorage.toCdnUrl(p.photo()), name(p.typeNameRu(), p.typeNamePl(), pl),
-                p.fromEstimate(), p.estimateChanged(), p.estimateRemoved(), p.clientUnpaid());
+                imageStorage.readableUrl(p.photo()), name(p.typeNameRu(), p.typeNamePl(), pl),
+                p.fromEstimate(), p.estimateChanged(), p.estimateRemoved(), p.clientUnpaid(),
+                categoryStartByPosition.get(p.positionId()));
     }
 
     private StaffRoundDto round(StaffRoundSource r, StaffPositionSource p, StaffApprovalData data, boolean pl) {
