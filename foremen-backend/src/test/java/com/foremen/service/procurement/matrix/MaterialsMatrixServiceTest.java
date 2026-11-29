@@ -294,14 +294,14 @@ class MaterialsMatrixServiceTest {
                 "raw-" + lineId, quantity, unitHint, null, lineTotal, manufacturer,
                 materialId, "Material-" + materialId, tier,
                 com.foremen.service.model.mapper.ProcurementDocumentServiceMapper.tierPercent(tier),
-                MatchStatus.AUTO, null, null);
+                MatchStatus.AUTO, null, null, null, null, null, null);
     }
 
     private static PurchaseLineServiceModel unmatched(long lineId) {
         return new PurchaseLineServiceModel(
                 lineId, 900L, "Supplier", OffsetDateTime.now(), (int) lineId,
                 "raw-" + lineId, bd("1"), "kg", null, bd("50"), "Producer",
-                null, null, MatchTier.NONE, 0, MatchStatus.UNMATCHED, null, null);
+                null, null, MatchTier.NONE, 0, MatchStatus.UNMATCHED, null, null, null, null, null, null);
     }
 
     private static BigDecimal bd(String v) {

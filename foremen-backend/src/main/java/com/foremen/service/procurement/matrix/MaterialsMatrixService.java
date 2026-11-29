@@ -166,7 +166,21 @@ public class MaterialsMatrixService
         Set<Long> finishingMaterialIds = new HashSet<>();
         List<MatrixPlannedRow> plannedRows = plannedRows(projectId, finishingMaterialIds);
         List<MatrixFactLine> factLines = factLines(projectId, finishingMaterialIds);
-        return assembler.assemble(projectId, plannedRows, factLines);
+        MaterialsMatrixDto matrix = assembler.assemble(projectId, plannedRows, factLines);
+        return new MaterialsMatrixDto(matrix.projectId(), matrix.branches(), matrix.grandPlannedBrutto(),
+                matrix.grandFactBrutto(), matrix.grandAggregatePercent(), workLinkedRows(projectId));
+    }
+
+    private List<WorkLinkedRowDto> workLinkedRows(Long projectId) {
+        List<WorkLinkedRowDto> rows = new ArrayList<>();
+        for (PurchaseLineServiceModel line : reconciliationService.list(projectId, null, null, null)) {
+            if (line.workCategoryId() == null) {
+                continue;
+            }
+            rows.add(new WorkLinkedRowDto(line.lineId(), line.rawName(), line.workCategoryName(),
+                    line.workItemName(), line.quantity(), line.unitHint(), line.lineTotal()));
+        }
+        return rows;
     }
 
     // --- Plan side (FOR-05-05b materials list) --------------------------------------------------

@@ -166,7 +166,7 @@ public class MaterialsMatrixAssembler {
         }
 
         BigDecimal grandPct = fulfilment(grandFact, grandPlanned);
-        return new MaterialsMatrixDto(projectId, branches, grandPlanned, grandFact, grandPct);
+        return new MaterialsMatrixDto(projectId, branches, grandPlanned, grandFact, grandPct, java.util.List.of());
     }
 
     /**

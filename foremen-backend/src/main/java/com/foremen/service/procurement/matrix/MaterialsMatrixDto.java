@@ -25,5 +25,6 @@ public record MaterialsMatrixDto(
         List<MatrixBranchGroupDto> branches,
         BigDecimal grandPlannedBrutto,
         BigDecimal grandFactBrutto,
-        BigDecimal grandAggregatePercent) {
+        BigDecimal grandAggregatePercent,
+        List<WorkLinkedRowDto> workLinkedRows) {
 }
