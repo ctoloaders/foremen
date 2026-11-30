@@ -66,3 +66,72 @@ Side effect: project 9617's work "Zabezpieczenie na czas prac…" in Salon and S
 Approved scope was the R10.4 link, not `ScheduleAssignmentService` or amendment materialisation.
 
 On local ACTIVE project 9617, category "PRACE WSTĘPNE, DEMONTAŻE" (`hasUnassigned: true`, bar with no worker) renders with an amber row (`data-unassigned="true"`), the badge "Nieprzypisane prace", and "Przypisz wykonawcę". The link opens `/projects/9617/scheduleDesign?assignCategory=1`. The schedule shows that category and the read-only notice "Harmonogram jest tylko do odczytu w bieżącym statusie projektu". The worker dialog does not open, and the highlight does not clear, because an ACTIVE project schedule cannot be saved (`error.schedule.locked`). Assignment on a still-editable project status was not exercised.
+
+## Round 3 (2026-11-30)
+
+Screen URL: http://localhost:3000/projects/9617/planActual
+
+The category row packs the trajectory badge ("Po planie"), the unassigned badge, and "Przypisz wykonawcę" into the same flex line as the schedule bar (`PlanActualGantt.tsx`). The expanded area is two stacked tables (`AssignmentMatrix` plus a flat work/room list in `CategoryDrillDown.tsx`), so a row does not read as one work. The quantities the cells need (planned, pending, confirmed) are already on `PlanActualCategory.cells`. Clicking the category bar already opens `PendingReportsDialog`. This round only changes that layout. It does not add a table or a new approval path.
+
+- [x] 1. The "on plan", "unassigned works", and "add a worker" controls overlap the schedule row
+  - Triage: observed — those controls sit in the category flex row and cover the bar. Expected — the bar stays clear; the controls stay in the label column or wrap under the category name. Layer: frontend. Suspect: `PlanActualGantt.tsx` label button plus the assign button that follows it.
+  - _Requirements: FOR-05-10c R5.5, R10.2_
+  - _Depends on: none_
+- [x] 2. Expanding a category makes every row ambiguous, and the table falls apart
+  - Triage: observed — the drill-down is a flat list (work, room, worker, quantities as columns) under a second assignment grid. Expected — one grid whose axes are obvious. Layer: frontend. Suspect: `CategoryDrillDown.tsx`, `AssignmentMatrix.tsx`.
+  - _Requirements: FOR-05-10c R5.2, R7.10_
+  - _Depends on: 3, 4_
+- [x] 3. Viewing works shows the work name on the row, the room name on the column, and in the cell the volumes: plan, awaiting a report, an approved report, and unassigned work
+  - Triage: observed — room is a column of a list, not a header, and a cell is one quantity. Expected — rows are work items, columns are rooms, and each cell shows planned, pending, confirmed, and the unassigned quantity. Layer: frontend. Suspect: `CategoryDrillDown.tsx`.
+  - _Requirements: FOR-05-10c R5.2, R5.3, R7.10; FOR-06-02 drill-down quantities_
+  - _Depends on: none_
+- [x] 4. Expanding a work shows one row per worker
+  - Triage: observed — workers are a single column on the flat list. Expected — expanding a work row lists that work's workers, each with the rooms and volumes they hold. Layer: frontend. Suspect: `CategoryDrillDown.tsx`.
+  - _Requirements: FOR-05-10c R5.1, R5.3_
+  - _Depends on: 3_
+- [x] 5. Clicking a cell approves pending reports the same way a click on the category bar does
+  - Triage: observed — only the category bar opens `PendingReportsDialog`. Expected — a cell click opens that same dialog for the reports of that work and room. The category-bar click stays. Layer: frontend. Suspect: `PlanActualGantt.tsx`, `PendingReportsDialog`.
+  - _Requirements: FOR-06-02 category-bar approval; FOR-05-10c R5.2 is the cell_
+  - _Depends on: 3_
+- [x] V3. Validate Round 3 in the browser
+  - On `/projects/9617/planActual`, the category bar is not covered by the three controls. Expanding a category shows work rows and room columns, with plan / pending / approved / unassigned in each cell. Expanding a work lists its workers. Clicking a cell with a pending report opens the same approval dialog as the category bar.
+  - _Depends on: 1, 2, 3, 4, 5_
+
+## Parallel execution plan (waves) — Round 3
+
+- **Wave 1:** 1 — move the category controls off the bar. Same file as the cell click, so it lands first.
+- **Wave 2:** 3 — work-by-room volume grid. Replaces the flat drill-down that 4 and 5 sit on.
+- **Wave 3:** 4, 5 — worker rows and the cell approval click. 4 and 5 touch the new grid; 5 also touches the dialog.
+- **Wave 4:** 2 — the expanded table reads as that grid. Depends on 3 and 4.
+- **Wave 5:** V3 — browser validation, depends on every leaf.
+
+## Round 3 — validation results
+
+Local `/projects/9617/planActual`, category "PRACE WSTĘPNE, DEMONTAŻE".
+
+1. "Zgodnie z planem", "Nieprzypisane prace", and "Przypisz wykonawcę" sit under the category name. Their boxes end before the bar starts.
+2–4. Expanding the category shows one work row and room columns Salon and Sypialnia. Each cell reads Plan / Oczekujące / Zatwierdzone / Nieprzypisane (Salon: 30 / 0 / 9 / 0). Expanding the work adds a row named with the assigned worker. The assignment grid stays closed until "Przypisz wykonawcę".
+5. Clicking the Salon cell opens "Oczekujące raporty" titled with the work and "Salon", the same dialog as the category bar. This cell has no pending report, so the dialog says there is nothing to approve.
+
+## Bug report — Round 4 (2026-11-30)
+
+Screen: `http://localhost:3000/projects/9617/planActual`. After a worker is given the rooms of "Zabezpieczenie na czas prac…", the category still reads as unassigned.
+
+- [x] 1. Assigned rooms stay marked unassigned
+  - Triage: observed — both rooms of that work have worker 17907 and Nieprzypisane 0, but the category stays amber because two effective annex works (Rozbiórki ściany murowanej, Naprawa posadzek) are not estimate cells and still flip `hasUnassigned`. Expected — a room with a worker is not unassigned, and an annex room that has no worker appears in the grid so it can be assigned. Layer: backend. Suspect: `PlanActualService.hasUnassigned`.
+  - _Requirements: FOR-05-10c R5.5, R10.2_
+  - _Depends on: none_
+- [x] V4. Validate Round 4 in the browser
+  - On `/projects/9617/planActual`, the assigned work shows Nieprzypisane 0. The annex rooms show their own unassigned quantities. The category badge stays only while those rooms have no worker.
+  - _Depends on: 1_
+
+## Parallel execution plan (waves) — Round 4
+
+- **Wave 1:** 1 — annex rooms become cells, and an adopted category is unassigned only when a cell has no worker.
+- **Wave 2:** V4 — browser validation.
+
+## Round 4 — validation results
+
+Local `/projects/9617/planActual`, category "PRACE WSTĘPNE, DEMONTAŻE".
+
+The assigned work "Zabezpieczenie na czas prac okien, drzwi, drogi transportu" reads Nieprzypisane 0 in Salon and Sypialnia. The category stays "Nieprzypisane prace" because three annex rooms now appear in the grid without a worker: Rozbiórki ściany murowanej (Salon 3, Sypialnia 2) and Naprawa posadzek i stropu po pracach wyburzeniowych (Salon 1). Those rooms can be given a worker from "Przypisz wykonawcę".

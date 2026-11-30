@@ -208,3 +208,92 @@ Local stack, template `/document-templates/1` (the local equivalent of template 
 8. A PL document formats the creation date as "29 listopada 2026" while the UI language is PL. `MergeFieldResolverTest.followsDocumentLocale` sets the JVM default to US and still gets a Russian date for `templateLocale=RU` and a Polish date for `PL`.
 
 Side effect: project 9617's client address is now `ul. Testowa 1, Warszawa` (it was empty). Usable area was written to 88.50 during the API check and restored to 120.00.
+
+## Round 4 (2026-11-29)
+
+Screen URL: https://dev.foremen.eu/projects/13/documentSigning/5
+
+The check built in Round 3 sits inside a collapsed "Show preview" control and only while the document is `DRAFT`. `ProjectFieldsForm` renders nothing when `unresolved` is empty, so a filled document has no visible result. This round puts both outcomes on the document page itself.
+
+- [x] 1. No options are available to check a document whose fields are already filled
+  - Triage: observed — the document page does not show a check for a completed merge. Expected — the page shows that every field is filled and shows the merged document, without opening a hidden preview first. Layer: frontend. Suspect: `DocumentDetail.tsx` (preview is a toggle, `DRAFT` only), `ProjectFieldsForm.tsx` (returns null when nothing is unresolved).
+  - _Requirements: FOR-05-08 R3.4, R9.2_
+  - _Depends on: none_
+- [x] 2. Unfilled fields are not checked, and there is no way to fill and save the missing ones
+  - Triage: observed — the missing-field form is not on the document page. Expected — unresolved project fields are listed as typed inputs and saved by one button, the same `PUT /api/projects/{id}/template-fields` write as Round 3. Layer: frontend. Suspect: `DocumentDetail.tsx`, `ProjectFieldsForm.tsx`.
+  - _Requirements: FOR-05-08 R3.4, R9.2_
+  - _Depends on: 1_
+- [x] V4. Validate Round 4 in the browser
+  - On the document screen, a filled document shows the check and the merged body. A document with empty project fields shows the form, and saving one field removes it from the list.
+  - _Depends on: 1, 2_
+
+## Parallel execution plan (waves) — Round 4
+
+- **Wave 1:** 1 — show the filled-document check on the page. Same document detail as 2.
+- **Wave 2:** 2 — show and save the missing-field form. Same components as 1.
+- **Wave 3:** V4 — browser validation, depends on 1 and 2.
+
+## Round 4 — validation results
+
+Local stack. Dev project 13 does not exist locally, so the check used draft `/projects/9617/documentSigning/144` (the Round 3 stand-in for document 5) and signed `/projects/9617/documentSigning/142`. Dev will show this only after a deploy.
+
+1. After the address was saved, document 144 shows "Sprawdzenie pól" and "Wszystkie pola są uzupełnione" with the merged contract, without opening a preview toggle. "Wyślij do podpisu" is enabled.
+2. With the project address cleared, the same page showed "Brakujące pola — uzupełnij i zapisz", an "Adres klienta" input, and "Zaktualizuj pola projektu" (disabled until a value is typed). Saving `ul. Testowa 1, Warszawa` removed the form and the merged body contains that address. The address is stored again on project 9617.
+3. Signed document 142 still shows the check and lists the unresolved amendment paths. Those paths stay read-only; the frozen document is unchanged.
+
+## Round 5 (2026-11-29)
+
+Screen URL: http://localhost:3000/projects/9617/documentSigning/142
+
+- [x] 1. The template shows XML markup; it should render as the finished document
+  - Triage: observed — the preview printed the template HTML as text. Expected — the same HTML renders as the document, with values filled in. Layer: frontend. Suspect: `PaginatedBodyPreview` treated an HTML body as plain token text.
+  - _Requirements: FOR-05-08 R3.4, R9.2_
+  - _Depends on: none_
+- [x] 2. Placeholders without values show the property path instead of the i18n label
+  - Triage: observed — `amendment.newEndDate` and `amendment.previousEndDate` had no label. Expected — the Polish or Russian label. Layer: frontend. Suspect: `documentSigning.editor.token` had no `amendment` group.
+  - _Requirements: FOR-05-08 R3.4_
+  - _Depends on: none_
+- [x] 3. Two fields are empty while the check says everything is fine ("Brak pól formularza do wypełnienia"). Auto-generated fields should be filled by their logic
+  - Triage: observed — the signer form-fields panel said there was nothing to fill, while the two amendment end dates were blank because the project has no end date. Expected — those dates are produced from the project end date, and the check asks for that date instead of reporting an empty form. Layer: frontend. Suspect: `FormFieldsPanel` empty state, `AmendmentTemplateResolver` (null when `project.endDate` is null).
+  - _Requirements: FOR-05-08 R3.4; FOR-06-09 amendment end dates_
+  - _Depends on: 1, 2_
+- [x] V5. Validate Round 5 in the browser
+  - On document 142 the body renders without tags, missing tokens use labels, and saving the project end date fills both amendment dates.
+  - _Depends on: 1, 2, 3_
+
+## Parallel execution plan (waves) — Round 5
+
+- **Wave 1:** 1, 2 — render the HTML body and add the amendment labels. Different files.
+- **Wave 2:** 3 — ask for the project end date that the amendment dates are calculated from. Same document page as 1.
+- **Wave 3:** V5 — browser validation, depends on 1, 2, and 3.
+
+## Round 5 — validation results
+
+Local document `/projects/9617/documentSigning/142` (signed amendment; the page from the report).
+
+1. The preview is the contract text ("Aneks nr 1…", company, NIP, the works table). No `<p>` or `<strong>` is visible.
+2. The two empty dates read "Nowa data zakończenia" and "Poprzednia data zakończenia", not the property paths.
+3. "Brak pól formularza do wypełnienia" is no longer shown. The check asks for "Data zakończenia". Saving 31.12.2026 replaced both labels with "31 grudnia 2026" and the check became "Wszystkie pola są uzupełnione". That test end date was cleared afterwards, so project 9617 again has no end date and the two dates stay blank until a real one is saved. The frozen PDF is unchanged.
+
+## Round 6 (2026-11-29)
+
+Screen URL: http://localhost:3000/projects/9617/documentSigning/142
+
+- [x] 1. Empty data in the document is an underscore run instead of a placeholder. The same runs in the other templates must become placeholders too
+  - Triage: observed — identity document and PESEL were `_______________________` in the amendment and in the contract templates. Expected — `[[field:idDocNumber]]` and `[[field:pesel]]`, and the same treatment for the other data blanks (document date, contract date and number, defect-removal days, offer net amount). Signature lines stay underscores. Layer: both. Suspect: `document_templates.storage_uri`.
+  - _Requirements: FOR-05-08 R3.3, R3.6_
+  - _Depends on: none_
+- [x] V6. Validate Round 6 in the browser
+  - Document 142 shows the identity and PESEL labels instead of underscore runs.
+  - _Depends on: 1_
+
+## Parallel execution plan (waves) — Round 6
+
+- **Wave 1:** 1 — rewrite the stored template blanks.
+- **Wave 2:** V6 — browser validation, depends on 1.
+
+## Round 6 — validation results
+
+Changeset `289-template-blanks-to-placeholders` is applied on the local database. Signature lines in templates 3, 4, and 5 are unchanged.
+
+On `/projects/9617/documentSigning/142` the client block reads `legitymującym/ą się: Dokument tożsamości` and `PESEL: PESEL`. No underscore run remains in that preview. The same two markers are now in the works, design, packages, complex, and reservation templates; the bilingual works contract has `[[field:pesel]]` on both language sides.

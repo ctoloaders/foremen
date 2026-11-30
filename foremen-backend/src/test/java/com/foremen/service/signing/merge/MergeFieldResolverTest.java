@@ -71,6 +71,8 @@ class MergeFieldResolverTest {
         user.setName("Jan Kowalski");
         user.setEmail("jan.kowalski@example.com");
         user.setPhone("+48 500 100 200");
+        user.setPesel("80010112345");
+        user.setIdentityDocument("ABC123456");
         return user;
     }
 
@@ -168,6 +170,8 @@ class MergeFieldResolverTest {
             assertThat(resolver.supports(ClientResolver.TOKEN_CONTACT_LAST_NAME)).isTrue();
             assertThat(resolver.supports(ClientResolver.TOKEN_CONTACT_EMAIL)).isTrue();
             assertThat(resolver.supports(ClientResolver.TOKEN_CONTACT_ADDRESS)).isTrue();
+            assertThat(resolver.supports(ClientResolver.TOKEN_PESEL)).isTrue();
+            assertThat(resolver.supports(ClientResolver.TOKEN_ID_DOCUMENT)).isTrue();
             assertThat(resolver.supports(ScheduleResolver.TOKEN_BEGIN_DATE)).isFalse();
             assertThat(resolver.supports(UNKNOWN_TOKEN)).isFalse();
         }
@@ -184,6 +188,8 @@ class MergeFieldResolverTest {
                     .isEqualTo("jan.kowalski@example.com");
             assertThat(resolver.resolve(ClientResolver.TOKEN_CONTACT_ADDRESS, ctx))
                     .isEqualTo("ul. Marszałkowska 1, 00-001 Warszawa");
+            assertThat(resolver.resolve(ClientResolver.TOKEN_PESEL, ctx)).isEqualTo("80010112345");
+            assertThat(resolver.resolve(ClientResolver.TOKEN_ID_DOCUMENT, ctx)).isEqualTo("ABC123456");
         }
 
         @Test
@@ -208,6 +214,8 @@ class MergeFieldResolverTest {
             assertThat(resolver.resolve(ClientResolver.TOKEN_CONTACT_LAST_NAME, ctx)).isNull();
             assertThat(resolver.resolve(ClientResolver.TOKEN_CONTACT_EMAIL, ctx)).isNull();
             assertThat(resolver.resolve(ClientResolver.TOKEN_CONTACT_ADDRESS, ctx)).isNull();
+            assertThat(resolver.resolve(ClientResolver.TOKEN_PESEL, ctx)).isNull();
+            assertThat(resolver.resolve(ClientResolver.TOKEN_ID_DOCUMENT, ctx)).isNull();
         }
 
         @Test

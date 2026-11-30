@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,6 +34,7 @@ import com.foremen.controller.model.schedule.ScheduleView;
 import com.foremen.dao.AmendmentLineDao;
 import com.foremen.dao.EstimateLineDao;
 import com.foremen.dao.WorkReportDao;
+import com.foremen.dao.model.AmendmentLineEntity;
 import com.foremen.dao.model.EstimateEntity;
 import com.foremen.dao.model.EstimateLineEntity;
 import com.foremen.dao.model.EstimateLineRoomQtyEntity;
@@ -44,6 +46,7 @@ import com.foremen.dao.model.WorkCategoryEntity;
 import com.foremen.dao.model.WorkItemEntity;
 import com.foremen.dao.model.WorkReportStatus;
 import com.foremen.service.schedule.ScheduleAssignmentService;
+import com.foremen.service.schedule.ScheduleAssignmentService.AssignedWorker;
 import com.foremen.service.schedule.TrajectoryCalculator.TrajectoryStatus;
 
 /**
@@ -152,6 +155,45 @@ class PlanActualServiceTest {
         PlanActualCategory cat = service.getPlanActual(PROJECT_ID).categories().get(0);
 
         assertThat(cat.hasUnassigned()).isTrue();
+    }
+
+    @Test
+    @DisplayName("an assigned room stays assigned; an annex room with no worker keeps the category unassigned")
+    void annexRoomWithoutWorkerKeepsCategoryUnassigned() {
+        stubScheduleWithOneCategoryBar(2, 10, false);
+        stubEstimate(new BigDecimal("10"), new BigDecimal("10"));
+        when(workReportDao.sumReportedQuantityByWorkItemRoomAndStatus(PROJECT_ID)).thenReturn(List.of());
+        when(workReportDao.findReportRefsByProject(PROJECT_ID)).thenReturn(List.of());
+        when(scheduleAssignmentService.workersByCell(PROJECT_ID)).thenReturn(Map.of(
+                WORK_ITEM_ID + ":" + ROOM_ID, new AssignedWorker(101L, "Anna")));
+        when(amendmentLineDao.findEffectiveAdditionalRoomWorks(PROJECT_ID)).thenReturn(List.of(annexRoom()));
+
+        PlanActualCategory cat = service.getPlanActual(PROJECT_ID).categories().get(0);
+
+        assertThat(cat.cells()).hasSize(2);
+        assertThat(cat.cells().get(0).projectMemberId()).isEqualTo(101L);
+        assertThat(cat.cells().get(1).workItemId()).isEqualTo(9999L);
+        assertThat(cat.cells().get(1).projectMemberId()).isNull();
+        assertThat(cat.hasUnassigned()).isTrue();
+    }
+
+    @Test
+    @DisplayName("a category is assigned once every estimate and annex room has a worker")
+    void assignedAnnexRoomClearsUnassigned() {
+        stubScheduleWithOneCategoryBar(2, 10, false);
+        stubEstimate(new BigDecimal("10"), new BigDecimal("10"));
+        when(workReportDao.sumReportedQuantityByWorkItemRoomAndStatus(PROJECT_ID)).thenReturn(List.of());
+        when(workReportDao.findReportRefsByProject(PROJECT_ID)).thenReturn(List.of());
+        when(scheduleAssignmentService.workersByCell(PROJECT_ID)).thenReturn(Map.of(
+                WORK_ITEM_ID + ":" + ROOM_ID, new AssignedWorker(101L, "Anna"),
+                "9999:9", new AssignedWorker(101L, "Anna")));
+        when(amendmentLineDao.findEffectiveAdditionalRoomWorks(PROJECT_ID)).thenReturn(List.of(annexRoom()));
+        when(amendmentLineDao.findAdditionalWorkItems(PROJECT_ID))
+                .thenReturn(List.<Object[]>of(new Object[] { CATEGORY_ID, 9999L }));
+
+        PlanActualCategory cat = service.getPlanActual(PROJECT_ID).categories().get(0);
+
+        assertThat(cat.hasUnassigned()).isFalse();
     }
 
     @Test
@@ -381,6 +423,24 @@ class PlanActualServiceTest {
         room.setId(ROOM_ID);
         room.setLabel("Salon");
         return room;
+    }
+
+    private static AmendmentLineEntity annexRoom() {
+        WorkCategoryEntity cat = new WorkCategoryEntity();
+        cat.setId(CATEGORY_ID);
+        WorkItemEntity work = new WorkItemEntity();
+        work.setId(9999L);
+        work.setCode("AX");
+        work.setNamePL("Rozbiórka");
+        work.setWorkCategory(cat);
+        RoomEntity room = new RoomEntity();
+        room.setId(9L);
+        room.setLabel("Hol");
+        AmendmentLineEntity line = new AmendmentLineEntity();
+        line.setWorkItem(work);
+        line.setRoom(room);
+        line.setDeltaQuantity(new BigDecimal("4"));
+        return line;
     }
 
     private static Object[] bucketRow(WorkReportStatus status, BigDecimal qty) {

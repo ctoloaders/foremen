@@ -53,6 +53,8 @@ public class ProjectTemplateFieldsService {
             "client.lastName",
             "client.email",
             "client.address",
+            "client.pesel",
+            "client.idDocument",
             "property.worksAddress",
             "property.usableArea",
             "schedule.beginDate",
@@ -112,6 +114,12 @@ public class ProjectTemplateFieldsService {
         if (fields.containsKey("client.address")) {
             writeAddress(project, text(fields.get("client.address"), "client.address"));
         }
+        if (fields.containsKey("client.pesel")) {
+            client.setPesel(text(fields.get("client.pesel"), "client.pesel"));
+        }
+        if (fields.containsKey("client.idDocument")) {
+            client.setIdentityDocument(text(fields.get("client.idDocument"), "client.idDocument"));
+        }
         if (fields.containsKey("property.worksAddress")) {
             writeAddress(project, text(fields.get("property.worksAddress"), "property.worksAddress"));
         }
@@ -136,7 +144,9 @@ public class ProjectTemplateFieldsService {
     private static boolean needsClient(Map<String, Object> fields) {
         return fields.containsKey("client.name")
                 || fields.containsKey("client.lastName")
-                || fields.containsKey("client.email");
+                || fields.containsKey("client.email")
+                || fields.containsKey("client.pesel")
+                || fields.containsKey("client.idDocument");
     }
 
     private UserEntity primaryClient(Long projectId) {
@@ -175,6 +185,8 @@ public class ProjectTemplateFieldsService {
             case "client.name" -> client == null ? null : blankToNull(client.getName());
             case "client.lastName" -> client == null ? null : lastName(client.getName());
             case "client.email" -> client == null ? null : blankToNull(client.getEmail());
+            case "client.pesel" -> client == null ? null : blankToNull(client.getPesel());
+            case "client.idDocument" -> client == null ? null : blankToNull(client.getIdentityDocument());
             case "client.address", "property.worksAddress" -> address(project);
             case "property.usableArea" -> project.getArea();
             case "schedule.beginDate" -> project.getStartDate() == null ? null : project.getStartDate().toString();

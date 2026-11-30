@@ -23,11 +23,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.foremen.config.ScheduleProperties;
 import com.foremen.controller.model.schedule.AssignRoomsRequest;
 import com.foremen.controller.model.schedule.PlanActualWorker;
+import com.foremen.dao.AmendmentLineDao;
 import com.foremen.dao.EstimateLineDao;
 import com.foremen.dao.ProjectMemberDao;
 import com.foremen.dao.ProjectScheduleAssignmentDao;
 import com.foremen.dao.ProjectScheduleBarDao;
 import com.foremen.dao.ProjectScheduleDao;
+import com.foremen.dao.model.AmendmentLineEntity;
 import com.foremen.dao.model.AssignmentStatus;
 import com.foremen.dao.model.EstimateLineEntity;
 import com.foremen.dao.model.EstimateLineRoomQtyEntity;
@@ -68,6 +70,7 @@ public class ScheduleAssignmentService {
     private final ProjectScheduleBarDao barDao;
     private final ProjectScheduleAssignmentDao assignmentDao;
     private final EstimateLineDao estimateLineDao;
+    private final AmendmentLineDao amendmentLineDao;
     private final ProjectMemberDao memberDao;
     private final ProjectScheduleService projectScheduleService;
     private final ScheduleProperties scheduleProperties;
@@ -205,6 +208,26 @@ public class ScheduleAssignmentService {
         Map<String, RoomWork> estimated = new HashMap<>();
         for (RoomWork work : derive(estimateLineDao.findByProjectIdWithWorkItemCategoryAndUnit(project.getId()))) {
             estimated.put(key(work.workItemId(), work.roomId()), work);
+        }
+        for (AmendmentLineEntity line : amendmentLineDao.findEffectiveAdditionalRoomWorks(project.getId())) {
+            if (line.getWorkItem() == null || line.getWorkItem().getWorkCategory() == null
+                    || line.getRoom() == null) {
+                continue;
+            }
+            String cell = key(line.getWorkItem().getId(), line.getRoom().getId());
+            if (estimated.containsKey(cell)) {
+                continue;
+            }
+            BigDecimal quantity = line.getDeltaQuantity() == null ? BigDecimal.ZERO : line.getDeltaQuantity();
+            BigDecimal price = line.getExtraUnitPrice() == null ? BigDecimal.ZERO : line.getExtraUnitPrice();
+            estimated.put(cell, new RoomWork(
+                    line.getWorkItem().getId(),
+                    line.getWorkItem().getCode(),
+                    line.getWorkItem().getWorkCategory().getId(),
+                    line.getRoom().getId(),
+                    line.getRoom().getSortOrder(),
+                    quantity,
+                    price.multiply(quantity).setScale(2, RoundingMode.HALF_UP)));
         }
         List<RoomWork> targets = new ArrayList<>();
         for (AssignRoomsRequest.Cell cell : request.cells()) {

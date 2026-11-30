@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+        FOR-05-08: data blanks left as underscore runs (PESEL, identity document,
+        protocol dates, contract amount) become merge tokens or form-field markers.
+        Signature lines (Podpis, Wykonawca, Klient) stay underscores. A second run
+        is a no-op: the search patterns no longer match.
+    -->
+    <changeSet id="289-template-blanks-to-placeholders" author="foremen">
+        <sql><![CDATA[
+            UPDATE document_templates
+            SET storage_uri = regexp_replace(
+                    regexp_replace(
+                    regexp_replace(
+                    regexp_replace(
+                    regexp_replace(
+                    regexp_replace(
+                    regexp_replace(
+                    regexp_replace(
+                    regexp_replace(storage_uri,
+                    'legitymującym/ą się:\s*_{3,}', 'legitymującym/ą się: [[field:idDocNumber]]', 'g'),
+                    'PESEL:\s*_{3,}', 'PESEL: [[field:pesel]]', 'g'),
+                    'Sporządzone w dniu\s*_{2,}\._{2,}\._{2,}', 'Sporządzone w dniu {document.createdAt}', 'g'),
+                    'zawarta w Warszawie w dniu\s*_{2,}\._{2,}\._{2,}', 'zawarta w Warszawie w dniu {document.createdAt}', 'g'),
+                    'dotyczy umowy z dnia\s*_{2,}\._{2,}\._{2,}', 'dotyczy umowy z dnia [[field:contractDate]]', 'g'),
+                    'prac wykończeniowych z dnia\s*_{2,}\._{2,}\._{2,}', 'prac wykończeniowych z dnia [[field:contractDate]]', 'g'),
+                    'Umowy nr:\s*_{3,}', 'Umowy nr: [[field:contractNumber]]', 'g'),
+                    'z dnia:\s*_{3,}', 'z dnia: [[field:contractDate]]', 'g'),
+                    'na\s+_{3,}\s+dni', 'na [[field:defectRemovalDays]] dni', 'g')
+            WHERE storage_uri ~ '_{3,}';
+
+            UPDATE document_templates
+            SET storage_uri = regexp_replace(
+                    regexp_replace(storage_uri,
+                    '(?<!umowy )z dnia\s*_{2,}\._{2,}\._{2,}', 'z dnia {document.createdAt}', 'g'),
+                    '_{3,}(\s+\(slownie:\))?\s+zł', '{offer.totalNet}\1 zł', 'g')
+            WHERE storage_uri ~ '_{3,}';
+        ]]></sql>
+    </changeSet>
+</databaseChangeLog>

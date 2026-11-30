@@ -29,6 +29,14 @@ public class UserEntity extends BaseEntity {
     @Column(length = 50)
     private String phone;
 
+    /** National identification number, filled from a document template. Not shown on dashboards. */
+    @Column(length = 32)
+    private String pesel;
+
+    /** Identity document number, filled from a document template. Not shown on dashboards. */
+    @Column(name = "identity_document", length = 128)
+    private String identityDocument;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "role_id", nullable = false)
     private RoleEntity role;

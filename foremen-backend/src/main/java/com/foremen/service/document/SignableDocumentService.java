@@ -223,14 +223,14 @@ public class SignableDocumentService
      * @return the DRAFT body token-text, or {@code null} when not DRAFT / empty
      */
     /**
-     * Merges the active template for this draft with the project, without storing the body.
-     * Document id and creation date resolve immediately. Other missing values stay unresolved
-     * so the caller can fill them.
+     * Merges the active template for this document with the project, without storing the body.
+     * Works for any status so the page can show a filled or missing-field check after the
+     * draft is sent. Document id and creation date resolve immediately. Other missing values
+     * stay unresolved so the caller can fill them. A sent document's frozen PDF is unchanged.
      */
     @Transactional(readOnly = true)
     public DocumentMergePreviewDto mergePreview(Long id) {
         SignableDocumentEntity doc = requireDocument(id);
-        assertDraft(doc);
         DocumentTemplateEntity template = requireActiveTemplate(doc);
         TokenResolution resolution = mergeEngine.resolveTokens(templateBody(template), buildMergeContext(doc));
         return new DocumentMergePreviewDto(

@@ -63,4 +63,20 @@ public interface AmendmentLineDao extends AdminDao<AmendmentLineEntity, Long> {
             + "AND l.workItem IS NOT NULL "
             + "AND l.workItem.workCategory IS NOT NULL")
     List<Object[]> findAdditionalWorkItems(@Param("projectId") Long projectId);
+
+    /**
+     * Effective additional-work rooms. Plan/actual shows these as cells even when the signed
+     * estimate has no line for them, so they can be assigned like any other room.
+     */
+    @Query("SELECT l FROM AmendmentLineEntity l "
+            + "JOIN FETCH l.workItem wi "
+            + "JOIN FETCH wi.workCategory "
+            + "JOIN FETCH l.room "
+            + "LEFT JOIN FETCH wi.unit "
+            + "WHERE l.amendment.project.id = :projectId "
+            + "AND l.changeType = com.foremen.dao.model.ChangeType.ADDITIONAL_WORK "
+            + "AND l.amendment.status = com.foremen.dao.model.AmendmentStatus.EFFECTIVE "
+            + "AND l.workItem IS NOT NULL "
+            + "AND l.room IS NOT NULL")
+    List<AmendmentLineEntity> findEffectiveAdditionalRoomWorks(@Param("projectId") Long projectId);
 }

@@ -31,6 +31,7 @@ import com.foremen.controller.model.schedule.ScheduleView;
 import com.foremen.dao.AmendmentLineDao;
 import com.foremen.dao.EstimateLineDao;
 import com.foremen.dao.WorkReportDao;
+import com.foremen.dao.model.AmendmentLineEntity;
 import com.foremen.dao.model.EstimateLineEntity;
 import com.foremen.dao.model.EstimateLineRoomQtyEntity;
 import com.foremen.dao.model.ProjectEntity;
@@ -130,7 +131,8 @@ public class PlanActualService {
         //     from the estimate lines (fetch-joined: work item → category, unit).
         List<EstimateLineEntity> lines =
                 estimateLineDao.findByProjectIdWithWorkItemCategoryAndUnit(projectId);
-        PlanIndex plan = indexPlan(lines, russian);
+        PlanIndex plan = withAnnexWorks(indexPlan(lines, russian),
+                amendmentLineDao.findEffectiveAdditionalRoomWorks(projectId), russian);
         Map<Long, java.util.Set<Long>> annexWorkItems = indexAnnexWorkItems(projectId);
 
         // 3 — reported quantity per (workItem, room) bucketed by status, across all workers (R2.2).
@@ -355,6 +357,51 @@ public class PlanActualService {
         return new PlanIndex(byCategory);
     }
 
+    /**
+     * Adds an effective annex room that the signed estimate does not already list. The quantity is
+     * the annex delta, so the room shows up as unassigned until someone is given that cell.
+     */
+    private PlanIndex withAnnexWorks(PlanIndex plan, java.util.List<AmendmentLineEntity> annexWorks,
+                                     boolean russian) {
+        if (annexWorks == null || annexWorks.isEmpty()) {
+            return plan;
+        }
+        java.util.Map<Long, java.util.List<CellPlan>> cells = new java.util.LinkedHashMap<>();
+        for (java.util.Map.Entry<Long, CategoryPlan> entry : plan.byCategory.entrySet()) {
+            cells.put(entry.getKey(), new java.util.ArrayList<>(entry.getValue().cells));
+        }
+        java.util.Set<String> present = new java.util.HashSet<>();
+        for (java.util.List<CellPlan> list : cells.values()) {
+            for (CellPlan cell : list) {
+                present.add(cell.workItemId + ":" + cell.roomId);
+            }
+        }
+        for (AmendmentLineEntity line : annexWorks) {
+            if (line.getWorkItem() == null || line.getWorkItem().getWorkCategory() == null
+                    || line.getRoom() == null) {
+                continue;
+            }
+            String key = line.getWorkItem().getId() + ":" + line.getRoom().getId();
+            if (!present.add(key)) {
+                continue;
+            }
+            Long categoryId = line.getWorkItem().getWorkCategory().getId();
+            cells.computeIfAbsent(categoryId, id -> new java.util.ArrayList<>())
+                    .add(new CellPlan(
+                            line.getWorkItem().getId(),
+                            localizedWorkItemName(line.getWorkItem(), russian),
+                            localizedUnitLabel(line.getWorkItem().getUnit(), russian),
+                            line.getRoom().getId(),
+                            roomLabel(line.getRoom()),
+                            line.getDeltaQuantity()));
+        }
+        java.util.Map<Long, CategoryPlan> byCategory = new java.util.LinkedHashMap<>();
+        for (java.util.Map.Entry<Long, java.util.List<CellPlan>> entry : cells.entrySet()) {
+            byCategory.put(entry.getKey(), new CategoryPlan(entry.getValue()));
+        }
+        return new PlanIndex(byCategory);
+    }
+
     private Map<Long, BigDecimal> indexUnitPrices(List<EstimateLineEntity> lines) {
         Map<Long, BigDecimal> byWorkItem = new LinkedHashMap<>();
         for (EstimateLineEntity line : lines) {
@@ -529,7 +576,10 @@ public class PlanActualService {
     }
 
     private static String localizedUnitLabel(EstimateLineEntity line, boolean russian) {
-        var unit = line.getUnit();
+        return localizedUnitLabel(line.getUnit(), russian);
+    }
+
+    private static String localizedUnitLabel(com.foremen.dao.model.MeasurementUnitEntity unit, boolean russian) {
         if (unit == null) {
             return null;
         }
@@ -566,11 +616,15 @@ public class PlanActualService {
     }
 
     /**
-     * A category still has unassigned work when nobody is on a bar and the category has estimate or
-     * annex work, or when a live annex adds a work item that is not on the estimate yet.
+     * Once rooms are assigned, a category is unassigned only when one of its cells has no worker.
+     * Annex rooms are already cells by then. Before that adoption, a category with no worker bar
+     * and estimate or annex work is unassigned, including an annex work that is not on the estimate.
      */
     private static boolean hasUnassigned(ScheduleRowView row, CategoryPlan plan,
                                          java.util.Set<Long> annexWorkItemIds, Boolean cellUnassigned) {
+        if (cellUnassigned != null) {
+            return cellUnassigned;
+        }
         boolean hasWorker = row.bars() != null
                 && row.bars().stream().anyMatch(bar -> bar.projectMemberId() != null);
         java.util.Set<Long> planned = new java.util.HashSet<>();
@@ -586,9 +640,7 @@ public class PlanActualService {
                 break;
             }
         }
-        boolean uncovered = cellUnassigned != null
-                ? cellUnassigned
-                : !hasWorker && (!plan.cells.isEmpty() || !annexWorkItemIds.isEmpty());
+        boolean uncovered = !hasWorker && (!plan.cells.isEmpty() || !annexWorkItemIds.isEmpty());
         return uncovered || annexNotOnEstimate;
     }
 
