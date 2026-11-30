@@ -52,6 +52,10 @@ public interface WorkerPayoutDao extends AdminDao<WorkerPayoutEntity, Long> {
     List<WorkerPayoutEntity> findByWorkersAndPayoutDateLte(@Param("workerIds") Collection<Long> workerIds,
                                                            @Param("to") LocalDate to);
 
+    @Query("SELECT p FROM WorkerPayoutEntity p JOIN FETCH p.worker "
+            + "WHERE p.payoutDate BETWEEN :from AND :to ORDER BY p.payoutDate DESC, p.id DESC")
+    List<WorkerPayoutEntity> findByPayoutDateBetween(@Param("from") LocalDate from, @Param("to") LocalDate to);
+
     /**
      * FOR-07-04 (Requirement 14.5, design "PayoutCandidates") — payouts of a payment channel in the given
      * statuses with {@code payoutDate} in {@code [from, to]}, worker fetch-joined, by id. Feeds the bank

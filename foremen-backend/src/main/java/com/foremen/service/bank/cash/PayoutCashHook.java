@@ -55,8 +55,11 @@ public class PayoutCashHook {
         LocalDate date = event.paidAt() == null
                 ? LocalDate.now()
                 : event.paidAt().atZoneSameInstant(ZoneId.systemDefault()).toLocalDate();
+        WorkerPayoutEntity payout = workerPayoutDao.findById(event.payoutId()).orElse(null);
+        Long accountId = payout == null || payout.getCashAccount() == null
+                ? null : payout.getCashAccount().getId();
         cashLedgerService.recordSystemEntry(new CashLedgerService.SystemEntry(
-                SystemSource.PAYROLL_PAYOUT, event.payoutId(), null, event.currency(), event.amount(), date,
+                SystemSource.PAYROLL_PAYOUT, event.payoutId(), accountId, event.currency(), event.amount(), date,
                 event.workerName(), title(event),
                 LinkRequest.of(LinkKind.WORKER_PAYOUT, event.amount()).withWorkerPayout(event.payoutId())));
     }

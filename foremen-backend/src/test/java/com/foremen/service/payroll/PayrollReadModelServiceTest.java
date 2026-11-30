@@ -122,7 +122,7 @@ class PayrollReadModelServiceTest {
     void setUp() {
         service = new PayrollReadModelService(userDao, workReportRoomDao, workerPayoutDao, allocationDao,
                 payrollLineDao, payrollProfileDao, workerCostService, new AdvanceCreditCalculator(),
-                new WorkerPayoutDtoMapperImpl());
+                new WorkerPayoutDtoMapperImpl(), null, null);
         service.setClock(Clock.fixed(LocalDate.of(2026, 3, 15).atStartOfDay().toInstant(ZoneOffset.UTC),
                 ZoneOffset.UTC));
 

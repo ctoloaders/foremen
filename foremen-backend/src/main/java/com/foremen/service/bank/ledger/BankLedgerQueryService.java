@@ -52,8 +52,10 @@ import com.foremen.dao.model.ClientProformaEntity;
 import com.foremen.dao.model.DetectionSource;
 import com.foremen.dao.model.ExternalOrderEntity;
 import com.foremen.dao.model.DocumentPaymentStatus;
+import com.foremen.dao.model.LedgerChannel;
 import com.foremen.dao.model.LedgerOrigin;
 import com.foremen.dao.model.LinkKind;
+import com.foremen.dao.model.PaymentChannel;
 import com.foremen.dao.model.LinkStatus;
 import com.foremen.dao.model.PaymentScheduleEntity;
 import com.foremen.dao.model.PaymentTrancheEntity;
@@ -66,10 +68,12 @@ import com.foremen.dao.model.UnplannedExpenseCategoryEntity;
 import com.foremen.dao.model.UserEntity;
 import com.foremen.dao.model.WorkerPayoutEntity;
 import com.foremen.exception.ForemenApiException;
+import com.foremen.service.bank.detect.CandidatePool;
 import com.foremen.service.bank.detect.DetectionCandidateProviders;
 import com.foremen.service.bank.detect.MatchCandidate;
 import com.foremen.service.bank.detect.MatchInputs.CounterpartyRule;
 import com.foremen.service.bank.detect.MatchInputs.DocumentCandidate;
+import com.foremen.service.bank.detect.MatchInputs.PayoutCandidate;
 import com.foremen.service.bank.detect.RuleMatcher;
 import com.foremen.service.bank.detect.TxnFacts;
 import com.foremen.service.bank.ledger.LedgerDtos.CurrencyTotals;
@@ -566,6 +570,80 @@ public class BankLedgerQueryService {
             List<CounterpartyRule> rules = line.getCounterpartyKey() == null ? List.of()
                     : ruleCache.computeIfAbsent(line.getCounterpartyKey(), providers::counterpartyRules);
             Optional<MatchCandidate> match = RuleMatcher.scoreProcurement(facts, candidate, rules);
+            scored.add(new Scored(line, remaining, match.map(MatchCandidate::score).orElse(BigDecimal.ZERO),
+                    match.map(MatchCandidate::reasons).orElse(List.of())));
+        }
+        scored.sort(Comparator.comparing(Scored::score, Comparator.reverseOrder())
+                .thenComparingLong(s -> distance(s.line().getBookingDate(), anchor))
+                .thenComparing(s -> s.line().getId(), Comparator.reverseOrder()));
+        List<Scored> top = scored.stream().limit(TARGET_LIMIT).toList();
+        Map<Long, LedgerRow> rows = new HashMap<>();
+        for (LedgerRow r : toRows(top.stream().map(Scored::line).toList())) {
+            rows.put(r.id(), r);
+        }
+        return top.stream()
+                .map(s -> new LineCandidate(rows.get(s.line().getId()), s.remaining(), s.score(), s.reasons()))
+                .toList();
+    }
+
+    /**
+     * Unlinked / suggested / partially linked {@code POSTED} bank expense lines booked within
+     * ±{@value CandidatePool#PAYOUT_WINDOW_DAYS} days of a bank-transfer payout, ranked by
+     * {@link RuleMatcher#scorePayout}. Cash lines are omitted: a cash payout already has its own
+     * ledger entry. A cash-channel payout has no candidates.
+     */
+    @Transactional(readOnly = true)
+    public List<LineCandidate> payoutLinkCandidates(Long workerPayoutId) {
+        if (workerPayoutId == null) {
+            throw new ForemenApiException(HttpStatus.BAD_REQUEST, BankLinkService.TARGET_REQUIRED);
+        }
+        WorkerPayoutEntity payout = payoutDao.findById(workerPayoutId)
+                .orElseThrow(() -> new ForemenApiException(HttpStatus.NOT_FOUND, NOT_FOUND));
+        if (payout.getPaymentChannel() != PaymentChannel.BANK_TRANSFER || payout.getAmount() == null) {
+            return List.of();
+        }
+        LocalDate anchor = payout.getPayoutDate() != null ? payout.getPayoutDate() : LocalDate.now(ZoneOffset.UTC);
+        BigDecimal linked = linkDao.sumAmountByWorkerPayoutIds(List.of(payout.getId())).stream()
+                .map(BankLinkedAmount::total)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        boolean fullyLinked = linked.compareTo(payout.getAmount()) >= 0;
+        PayoutCandidate candidate = new PayoutCandidate(
+                payout.getId(),
+                payout.getWorker() == null ? 0L : payout.getWorker().getId(),
+                payout.getWorker() == null ? null : payout.getWorker().getName(),
+                payout.getAmount(),
+                payout.getPayoutDate(),
+                payout.getStatus(),
+                payout.getPaymentChannel(),
+                fullyLinked);
+        List<BankTransactionEntity> lines = transactionDao.findExpenseLinesForDocumentMatching(
+                CANDIDATE_LINE_STATUSES,
+                anchor.minusDays(CandidatePool.PAYOUT_WINDOW_DAYS),
+                anchor.plusDays(CandidatePool.PAYOUT_WINDOW_DAYS));
+        if (lines.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, List<BankTransactionLinkEntity>> linksByLine = linksByLine(lines);
+        Map<String, List<CounterpartyRule>> ruleCache = new HashMap<>();
+        record Scored(BankTransactionEntity line, BigDecimal remaining, BigDecimal score, List<String> reasons) {
+        }
+        List<Scored> scored = new ArrayList<>();
+        for (BankTransactionEntity line : lines) {
+            if (line.getChannel() != LedgerChannel.BANK || line.getIgnoredReason() != null
+                    || line.getBookingDate() == null) {
+                continue;
+            }
+            BigDecimal linkedOnLine = linksByLine.getOrDefault(line.getId(), List.of()).stream()
+                    .map(BankTransactionLinkEntity::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal remaining = scale(line.getAmount().abs().subtract(linkedOnLine));
+            if (remaining.signum() <= 0) {
+                continue;
+            }
+            TxnFacts facts = new TxnFacts(TxnFacts.Direction.EXPENSE, remaining, line.getBookingDate(),
+                    line.getTitle(), line.getCounterpartyName(), line.getCounterpartyIban(), line.getCounterpartyKey());
+            List<CounterpartyRule> rules = line.getCounterpartyKey() == null ? List.of()
+                    : ruleCache.computeIfAbsent(line.getCounterpartyKey(), providers::counterpartyRules);
+            Optional<MatchCandidate> match = RuleMatcher.scorePayout(facts, candidate, rules);
             scored.add(new Scored(line, remaining, match.map(MatchCandidate::score).orElse(BigDecimal.ZERO),
                     match.map(MatchCandidate::reasons).orElse(List.of())));
         }

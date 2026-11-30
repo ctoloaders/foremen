@@ -48,4 +48,19 @@ public interface ProjectScheduleBarDao extends AdminDao<ProjectScheduleBarEntity
             where b.schedule.id = :scheduleId
             """)
     List<ProjectScheduleBarEntity> findByScheduleId(@Param("scheduleId") Long scheduleId);
+
+    /**
+     * Category bars on schedules that are not adopted yet:
+     * {@code [userId, projectStart, startHalfDays, durationHalfDays]}.
+     */
+    @Query("""
+            select pm.user.id, p.startDate, b.startHalfDays, b.durationHalfDays
+            from ProjectScheduleBarEntity b
+            join b.projectMember pm
+            join b.schedule s
+            join s.project p
+            where pm.user.id in :userIds and s.assignmentsAdopted = false
+              and b.startHalfDays is not null and b.durationHalfDays is not null
+            """)
+    List<Object[]> unadoptedWindows(@Param("userIds") Collection<Long> userIds);
 }

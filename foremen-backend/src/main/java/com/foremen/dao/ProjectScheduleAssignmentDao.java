@@ -1,5 +1,6 @@
 package com.foremen.dao;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -31,4 +32,17 @@ public interface ProjectScheduleAssignmentDao extends AdminDao<ProjectScheduleAs
     Optional<ProjectScheduleAssignmentEntity> findCell(@Param("scheduleId") Long scheduleId,
                                                        @Param("workItemId") Long workItemId,
                                                        @Param("roomId") Long roomId);
+
+    /**
+     * Room assignments on adopted schedules: {@code [userId, projectStart, startHalfDays, durationHalfDays]}.
+     */
+    @Query("""
+            select pm.user.id, p.startDate, a.startHalfDays, a.durationHalfDays
+            from ProjectScheduleAssignmentEntity a
+            join a.projectMember pm
+            join a.schedule s
+            join s.project p
+            where pm.user.id in :userIds and s.assignmentsAdopted = true
+            """)
+    List<Object[]> adoptedWindows(@Param("userIds") Collection<Long> userIds);
 }

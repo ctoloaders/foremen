@@ -281,6 +281,7 @@ public class WorkReportService
             entity.setStatus(WorkReportStatus.APPROVED);
             entity.setApprovedBy(author);
             entity.setApprovedAt(OffsetDateTime.now());
+            snapshotSeniority(entity);
         } else {
             entity.setStatus(WorkReportStatus.SUBMITTED);
         }
@@ -922,6 +923,7 @@ public class WorkReportService
         report.setStatus(WorkReportStatus.APPROVED);
         report.setApprovedBy(currentApprover());
         report.setApprovedAt(OffsetDateTime.now());
+        snapshotSeniority(report);
         report.setRejectionReason(null);
         WorkReportEntity saved = workReportDao.save(report);
         entityManager.flush();
@@ -1223,6 +1225,14 @@ public class WorkReportService
         if (reason == null || reason.isBlank()) {
             throw new ForemenApiException(HttpStatus.BAD_REQUEST, REJECTION_REASON_REQUIRED);
         }
+    }
+
+    /** Stores the worker's seniority fraction as it is at approval. A missing value is 0. */
+    private static void snapshotSeniority(WorkReportEntity report) {
+        UserEntity worker = report.getWorker();
+        BigDecimal pct = worker == null || worker.getSeniorityPct() == null
+                ? BigDecimal.ZERO : worker.getSeniorityPct();
+        report.setSeniorityPctAtApproval(pct);
     }
 
     /** {@code APPROVED} and {@code REJECTED} are terminal (R4.6/R6.4). */

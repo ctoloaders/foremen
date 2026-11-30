@@ -83,6 +83,13 @@ public class WorkReportEntity extends BaseEntity {
     @Column(name = "approved_at")
     private OffsetDateTime approvedAt;
 
+    /**
+     * The worker's seniority fraction at the moment this report was approved. Null on reports
+     * approved before the snapshot existed; those stay without a seniority bonus in the margin.
+     */
+    @Column(name = "seniority_pct_at_approval", precision = 6, scale = 4)
+    private BigDecimal seniorityPctAtApproval;
+
     /** Required (non-empty) on {@code REJECTED} / {@code CHANGES_REQUESTED}, enforced at the service. */
     @Column(name = "rejection_reason", columnDefinition = "text")
     private String rejectionReason;

@@ -115,7 +115,7 @@ class WorkerPayoutServiceTest {
                 workerPayoutDao, allocationDao, userDao, suggestionService,
                 new AllocationWriter(allocationDao, entityManager),
                 new AdvanceCreditCalculator(), new AdvanceDeriver(),
-                serviceMapper, dtoMapper, auditLogDao, entityManager, eventPublisher);
+                serviceMapper, dtoMapper, auditLogDao, entityManager, eventPublisher, null);
         lenient().when(workerPayoutDao.save(any(WorkerPayoutEntity.class))).thenAnswer(inv -> {
             WorkerPayoutEntity p = inv.getArgument(0);
             if (p.getId() == null) {

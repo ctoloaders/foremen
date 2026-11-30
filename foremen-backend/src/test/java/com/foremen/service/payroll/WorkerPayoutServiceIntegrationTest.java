@@ -333,7 +333,7 @@ class WorkerPayoutServiceIntegrationTest {
     private CreatePayoutRequest advanceRequest(Long workerId) {
         return new CreatePayoutRequest(
                 workerId, null, LocalDate.now(), LocalDate.now().plusDays(30),
-                PaymentChannel.CASH, new BigDecimal("100.00"), "advance " + runId);
+                PaymentChannel.BANK_TRANSFER, new BigDecimal("100.00"), "advance " + runId);
     }
 
     private BigDecimal paidOf(Long lineId) {

@@ -288,7 +288,7 @@ class CompanyPayrollIntegrationTest {
 
         WorkerPayoutDto advance = workerPayoutService.create(new CreatePayoutRequest(
                 f.workerId, null, LocalDate.now(), LocalDate.now().plusDays(30),
-                PaymentChannel.CASH, advanceAmount, "advance " + runId));
+                PaymentChannel.BANK_TRANSFER, advanceAmount, "advance " + runId));
         assertThat(advance.isAdvance()).isTrue();
         assertThat(allocationDao.findByPayoutId(advance.id())).as("an advance allocates nothing (R5.6)").isEmpty();
 

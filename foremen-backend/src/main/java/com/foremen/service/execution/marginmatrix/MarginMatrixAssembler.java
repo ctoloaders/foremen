@@ -142,6 +142,21 @@ public class MarginMatrixAssembler {
     // Per-row fold (R1.2, R1.3, R2.3, R2.4, R4.2, R4.3, R4.4)
     // ---------------------------------------------------------------------------------------------
 
+    /**
+     * Fact cost uses {@code Base × (1 + tier uplift + seniority)}. A null or zero snapshot leaves
+     * the membership tier unchanged, so reports approved before the snapshot stay without the bonus.
+     */
+    private static WorkerTypeTier tierWithSeniority(ApprovedReport report) {
+        BigDecimal seniority = report.seniorityPct() == null ? BigDecimal.ZERO : report.seniorityPct();
+        if (seniority.signum() <= 0 || report.tier() == null) {
+            return report.tier();
+        }
+        BigDecimal uplift = report.tier().base() || report.tier().tierPct() == null
+                ? seniority
+                : report.tier().tierPct().add(seniority);
+        return WorkerTypeTier.uplift(uplift);
+    }
+
     /** Build one work-item row: the plan side (base tier) and the fact side (per-report tier). */
     private static MarginRowDto assembleRow(
             PlanLine line,
@@ -172,7 +187,7 @@ public class MarginMatrixAssembler {
             // null-safe quantity (nz) preserves the prior behaviour penny-for-penny (R4.2): a null
             // unit cost ⇒ null (excluded, R1.6), a null quantity ⇒ a zero fact cost exactly as before.
             BigDecimal derivedTierCost = WorkerCostDerivation.costValue(
-                    report.clientUnitPrice(), report.tier(), baseTier, nz(report.totalQuantity()));
+                    report.clientUnitPrice(), tierWithSeniority(report), baseTier, nz(report.totalQuantity()));
             factRevenue = factRevenue.add(nz(report.revenueValue()));
             factQuantity = factQuantity.add(nz(report.totalQuantity()));
             if (derivedTierCost != null) {

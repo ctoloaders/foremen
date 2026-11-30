@@ -18,3 +18,28 @@ Screen URL: https://dev.foremen.eu/projects/5/marginMatrix
 
 - **Wave 1:** 1 — margin math for a work-group purchase. Starts after the FOR-06-04 link is saved.
 - **Wave 2:** V1 — browser validation, depends on 1.
+
+## Round 2 (2026-11-30)
+
+Screen: `http://localhost:3000/projects/9617/marginMatrix`
+
+- [x] 1. The seniority bonus is part of the project margin only when it was in force at report approval
+  - Triage: observed — fact labour cost is `Base_Cost × (1 + member tier uplift)`. `users.seniority_pct` is ignored (FOR-07-06 R2.5 leaves this matrix unchanged), and the percent can be edited later, so today's value is not the value at approval. Expected — fact labour cost is `Base_Cost × (1 + member tier uplift + seniorityPct)` using the seniority percent that was active when that report was approved. Plan cost stays the base tier and does not add seniority. A report approved while the percent was 0 stays without the bonus even if the percent is raised afterwards. Layer: backend. Suspect: `MarginMatrixService` fact-cost resolution, a snapshot written when a report is approved.
+  - Already-approved reports have no snapshot. Default: they stay without a seniority bonus. A one-time backfill from the current percent is a separate choice.
+  - The tier itself stays the project membership worker type. The user worker type edited on the payroll card is not what this matrix uses.
+  - _Requirements: FOR-06-06 fact labour cost (R1, R4)_
+  - _Depends on: none_
+- [x] V2. Validate Round 2 in the browser
+  - On `/projects/9617/marginMatrix`, an approved report whose worker had a seniority percent at approval increases the fact labour cost by that percent. Raising the percent afterwards does not change that report's cost. A report approved at 0 percent does not gain the bonus.
+  - _Depends on: 1_
+
+## Parallel execution plan (waves) — Round 2
+
+- **Wave 1:** 1 — snapshot seniority at approval and use it in the fact labour cost.
+- **Wave 2:** V2 — browser validation.
+
+## Round 2 — validation results
+
+On `/projects/9617/marginMatrix`, work "Zabezpieczenie na czas prac…" shows plan cost 240.00 and fact cost 396.00 while every approved report has a null seniority snapshot.
+
+Setting `seniority_pct_at_approval = 0.10` on report 310 only raised that report's derived cost from 132 to 144 (10% of the 120 base) and the work fact cost from 396 to 408. Plan cost stayed 240. The snapshot was set back to null, and the matrix returned to 396. Reports approved earlier stay without the bonus.

@@ -42,6 +42,7 @@ import com.foremen.dao.model.ExternalOrderEntity;
 import com.foremen.dao.model.ExternalOrderLineEntity;
 import com.foremen.dao.model.LedgerOrigin;
 import com.foremen.dao.model.LinkKind;
+import com.foremen.dao.model.PaymentChannel;
 import com.foremen.dao.model.LinkStatus;
 import com.foremen.dao.model.PaymentScheduleEntity;
 import com.foremen.dao.model.PayoutStatus;
@@ -459,9 +460,11 @@ public class BankLinkService {
             throw new ForemenApiException(HttpStatus.BAD_REQUEST, OVER_ALLOCATED);
         }
         LocalDate booking = txn.getBookingDate();
+        Long cashAccountId = txn.getAccount() == null ? null : txn.getAccount().getId();
         WorkerPayoutDto payout = workerPayoutService.create(new CreatePayoutRequest(
                 workerId, booking, booking.withDayOfMonth(1), booking.withDayOfMonth(booking.lengthOfMonth()),
-                LinkEffects.payoutChannel(txn.getChannel()), value, "bank-txn:" + txn.getId()));
+                LinkEffects.payoutChannel(txn.getChannel()), value, "bank-txn:" + txn.getId(),
+                LinkEffects.payoutChannel(txn.getChannel()) == PaymentChannel.CASH ? cashAccountId : null));
         LinkRequest req = LinkRequest.of(LinkKind.WORKER_PAYOUT, value).withWorkerPayout(payout.id()).withNote(note);
         Resolved resolved = resolve(txn, req);
         BankTransactionLinkEntity link = persist(txn, resolved, DetectionSource.MANUAL, null, true);

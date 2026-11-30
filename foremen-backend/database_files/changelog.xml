@@ -1060,4 +1060,5 @@
     <include file="database_files/changesets/288-finishing-material-package-volume-default.xml"/>
     <include file="database_files/changesets/289-template-blanks-to-placeholders.xml"/>
     <include file="database_files/changesets/290-client-identity-template-fields.xml"/>
+    <include file="database_files/changesets/291-payroll-cash-account-and-seniority-snapshot.xml"/>
 </databaseChangeLog>

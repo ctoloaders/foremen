@@ -78,7 +78,8 @@ public final class MarginMatrixInputs {
             WorkerTypeTier tier,
             BigDecimal clientUnitPrice,
             BigDecimal totalQuantity,
-            BigDecimal revenueValue) {
+            BigDecimal revenueValue,
+            BigDecimal seniorityPct) {
     }
 
     /**

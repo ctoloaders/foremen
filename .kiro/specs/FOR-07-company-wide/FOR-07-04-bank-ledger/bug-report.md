@@ -122,3 +122,20 @@ Checked on `http://localhost:3000/company/bank-transactions?transactionId=997` (
 
 - 1. Two PLN proformas (226.79 and 1 101.60) sum to **330.64 USD**, not 1 328.39 USD. The row reads "Mniej o 869,36 USD" and "kurs NBP z 19.11.2026". Save stays enabled because the converted sum is under the line. Nothing was saved.
 - 2. "Płatność za proformę" lists only those two proformas and accepts both at once, with the same converted sum and no single amount field. Category, project and account stay single.
+
+## Round 4 (2026-11-30) — withdrawn
+
+Screen: `http://localhost:3000/company/bank-transactions?transactionId=1014`
+
+- [x] 1. A deep-linked cash payroll line stays out of the list when the saved status filter excludes it
+  - Withdrawn before any code change. Transaction 1014 is a linked cash expense, and the saved list filter was status `UNLINKED`, so the empty table was that filter. The drawer on the URL already showed the line. The list behaviour stays.
+  - _Requirements: FOR-07-04 R20.3_
+  - _Depends on: none_
+- [x] V4. Validate Round 4 in the browser
+  - No list change to validate.
+  - _Depends on: 1_
+
+## Parallel execution plan (waves) — Round 4
+
+- **Wave 1:** 1 — withdrawn.
+- **Wave 2:** V4 — no validation.

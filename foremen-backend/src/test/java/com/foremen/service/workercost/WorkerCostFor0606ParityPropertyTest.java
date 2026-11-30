@@ -178,7 +178,8 @@ class WorkerCostFor0606ParityPropertyTest {
                     tier,
                     r.rate(),
                     r.quantity(),
-                    r.revenue()));
+                    r.revenue(),
+                    BigDecimal.ZERO));
         }
         return new Bundle(99L, List.of(plan), approved, List.of(), BASE_TIER, "Bez kategorii");
     }

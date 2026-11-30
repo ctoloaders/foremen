@@ -110,7 +110,7 @@ class AllocationReversiblePropertyTest {
         BigDecimal creditBefore = w.remainingCredit();
 
         Long id = w.service.create(new CreatePayoutRequest(WORKER_ID, null, FROM, REGULAR_TO,
-                PaymentChannel.CASH, override.orElse(null), null)).id();
+                PaymentChannel.BANK_TRANSFER, override.orElse(null), null)).id();
         w.assertPaidAmountConsistent();
         w.service.delete(id);
 
@@ -261,7 +261,7 @@ class AllocationReversiblePropertyTest {
             service = new WorkerPayoutService(payoutDao, allocationDao, userDao, suggestionService,
                     new AllocationWriter(allocationDao, em), calculator, new AdvanceDeriver(),
                     mock(WorkerPayoutServiceMapper.class), dtoMapper, mock(AuditLogDao.class), em,
-                    mock(org.springframework.context.ApplicationEventPublisher.class));
+                    mock(org.springframework.context.ApplicationEventPublisher.class), null);
         }
 
         /** Applies the op; returns {@code true} when the service rejected it with a 409. */
@@ -271,7 +271,7 @@ class AllocationReversiblePropertyTest {
                     case REGULAR -> service.create(new CreatePayoutRequest(WORKER_ID, null, FROM, REGULAR_TO,
                             PaymentChannel.BANK_TRANSFER, op.amount(), null));
                     case ADVANCE -> service.create(new CreatePayoutRequest(WORKER_ID, null, FROM, ADVANCE_TO,
-                            PaymentChannel.CASH, op.amount() == null ? BigDecimal.TEN : op.amount(), null));
+                            PaymentChannel.BANK_TRANSFER, op.amount() == null ? BigDecimal.TEN : op.amount(), null));
                     case PAY -> {
                         WorkerPayoutEntity p = target(op);
                         if (p != null) {

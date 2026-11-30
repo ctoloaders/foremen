@@ -22,6 +22,7 @@ import com.foremen.dao.model.PaymentChannel;
  * @param paymentChannel {@code BANK_TRANSFER} / {@code CASH} (required)
  * @param amount         the cash amount; {@code null} defaults to the computed suggestion
  * @param note           an optional issuer note
+ * @param cashAccountId  the cash register; required when {@code paymentChannel} is {@code CASH}
  */
 public record CreatePayoutRequest(
         Long workerId,
@@ -30,5 +31,11 @@ public record CreatePayoutRequest(
         LocalDate periodTo,
         PaymentChannel paymentChannel,
         BigDecimal amount,
-        String note) {
+        String note,
+        Long cashAccountId) {
+
+    public CreatePayoutRequest(Long workerId, LocalDate payoutDate, LocalDate periodFrom, LocalDate periodTo,
+                               PaymentChannel paymentChannel, BigDecimal amount, String note) {
+        this(workerId, payoutDate, periodFrom, periodTo, paymentChannel, amount, note, null);
+    }
 }

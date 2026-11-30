@@ -297,7 +297,8 @@ public class MarginMatrixService
                     resolved.tier(),
                     report.payrollBase(),
                     report.getTotalQuantity(),
-                    report.getRevenueValue()));
+                    report.getRevenueValue(),
+                    report.getSeniorityPctAtApproval()));
         }
         return rows;
     }

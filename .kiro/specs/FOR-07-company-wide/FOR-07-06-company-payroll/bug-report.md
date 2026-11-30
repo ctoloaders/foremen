@@ -222,3 +222,72 @@ Dev (after deploy of root `d29ccff`, frontend `ba22b13`): test users created thr
 | Page `/company/payroll` (browser) | only the row "QA2 WORKER" ✅ | — |
 
 Cause confirmed: on dev the WORKER role holds `PAYROLL` READ, so before the fix the page listed every worker.
+
+## Round 3 (2026-11-30)
+
+Screens:
+- `http://localhost:3000/company/payroll`
+- `http://localhost:3000/company/payroll/23914?from=2026-11-01&to=2026-11-30`
+
+- [x] 1. Filter the worker list: all, only active, only unpaid, only paid
+  - Triage: observed — `PayrollFilterBar` filters by period and worker only. The table lists every WORKER. Expected — four modes. **All** keeps today's list. **Only active** keeps workers who have a room assignment (`project_schedule_assignments`, or a category bar when the schedule is not adopted yet) whose planned window overlaps the selected period. **Only unpaid** is active and not settled (outstanding balance in the period). **Only paid** is workers settled for the period. Layer: both. Suspect: `PayrollReadModelService`, `PayrollFilterBar.tsx`, `CompanyPayrollPage.tsx`.
+  - _Requirements: FOR-07-06 R10, R15_
+  - _Depends on: none_
+- [x] 2. A cash payout asks which cash account to use
+  - Triage: observed — `CreatePayoutDialog` picks `BANK_TRANSFER` or `CASH`, and `PayoutCashHook` writes the cash entry to the default cash account of the currency. Expected — choosing cash shows the existing cash accounts and the payout stores the chosen one; the cash entry uses that account. A bank transfer does not ask. Layer: both. Suspect: `CreatePayoutDialog.tsx`, `WorkerPayoutEntity`, `PayoutCashHook`.
+  - _Requirements: FOR-07-06 payout channel; FOR-07-04 cash accounts_
+  - _Depends on: none_
+- [x] 3. A payments tab lists each payout: date, worker, paid period, and the bank-link status
+  - Triage: observed — payouts exist (`WorkerPayoutDto` already carries the period and `ledgerEntries`) but the company page has no list of them. Expected — a tab on `/company/payroll`. A row shows the payout date, the worker, and the paid period. Clicking it opens the existing worker card for that period (`/company/payroll/{workerId}?from=&to=`). A bank transfer shows whether a bank line is linked; cash does not. Layer: both. Suspect: `CompanyPayrollPage.tsx`, payout list read model.
+  - _Requirements: FOR-07-06 R15; FOR-07-04 payout ledger links_
+  - _Depends on: 1_
+- [x] 4. The worker card can edit the worker type and the seniority bonus
+  - Triage: observed — those fields are on the admin user form (`users.worker_type_id`, `users.seniority_pct`). The payroll card does not edit them. Expected — on the worker card, edit the same user-level worker type and seniority percent and save them through the user API. This is the company worker, not a per-project membership type. Layer: frontend, reusing the existing user write. Suspect: `WorkerPayrollCard.tsx`.
+  - _Requirements: FOR-07-06 R2, R3_
+  - _Depends on: none_
+- [x] V3. Validate Round 3 in the browser
+  - On `/company/payroll`, each filter mode changes the worker list. A cash payout cannot be saved without a cash account, and the cash entry lands on that account. The payments tab opens the worker card for the paid period and shows the bank-link status for a transfer. The worker card saves a new type and seniority percent.
+  - _Depends on: 1, 2, 3, 4_
+
+## Parallel execution plan (waves) — Round 3
+
+- **Wave 1:** 1, 2, 4 — the list filter, the cash-account choice, and the card edit. Different files.
+- **Wave 2:** 3 — the payments tab shares the company page with the filter.
+- **Wave 3:** V3 — browser validation.
+
+The seniority percent edited in leaf 4 is what a later report approval snapshots for the margin. That margin change is FOR-06-06 Round 2.
+
+## Round 3 — validation results
+
+Checked on `http://localhost:3000/company/payroll` for November 2026, signed in as the admin.
+
+- Filter: All lists every worker. Only active keeps Foremen Biuro and Valera (their adopted assignments on project 2 overlap November). Only unpaid keeps Foremen Biuro (`NO_ACTIVITY`). Only paid keeps Valera (`FULLY_PAID`) after the cash payout below.
+- Cash: choosing Gotówka shows Kasa. Saving without a register stays disabled. Payout 20 (Valera, 1.00 PLN, 2026-11-01–2026-11-30) stored `cash_account_id` 1297. After mark-paid, bank transaction 1014 is −1.00 on account 1297 (`PAYROLL_PAYOUT`).
+- Payments tab: columns date, worker, paid period, bank link. Valera shows Gotówka. Existing bank transfers show Niepowiązane. Clicking Valera opens `/company/payroll/1249?from=2026-11-01&to=2026-11-30`.
+- Card: the type select and seniority percent save on the user. 21% stored as `0.2100`, then restored to the previous `0.2000`.
+
+Local side effects left in place: cash account 1297 "Kasa glowna" (PLN) and paid payout 20.
+
+## Round 4 (2026-11-30)
+
+Screen: `http://localhost:3000/company/payroll/21039?from=2026-11-01&to=2026-11-30`
+
+- [x] 1. A bank-transfer payout on the worker card can be linked to a bank line, and an existing link is visible
+  - Triage: observed — worker 21039 has two `BANK_TRANSFER` payouts (1.00 on 24 Nov, 19.00 on 30 Nov), both `PLANNED`. The row shows the channel and "Oznacz jako wypłaconą" only. `PayoutLedgerLinks` renders nothing until `ledgerEntries` is non-empty, and there is no action that picks a bank line. Expected — from the payout row, choose an unlinked expense bank line and save a `WORKER_PAYOUT` link (the existing link effect marks a planned payout paid). A payout that already has a link shows that line (channel, date, account, amount) and opens `/company/bank-transactions?transactionId=`. Cash payouts already do the second half: payout 20 returns ledger entry 1014. Layer: both. Suspect: `PayrollMonthBlock.tsx`, a payout candidate query next to `BankLedgerQueryService.linkCandidates`, `BankLinkService`.
+  - _Requirements: FOR-07-06 payout channel; FOR-07-04 R16.3, R17.1_
+  - _Depends on: none_
+- [x] V4. Validate Round 4 in the browser
+  - On the worker 21039 card, link the 19.00 bank payout to an expense line, confirm the row shows the line and the payout becomes paid. Open a payout that is already linked and confirm the same line is shown.
+  - _Depends on: 1_
+
+## Parallel execution plan (waves) — Round 4
+
+- **Wave 1:** 1 — the card action and the candidate query.
+- **Wave 2:** V4 — browser validation.
+
+## Round 4 — validation results
+
+Checked on `http://localhost:3000/company/payroll/21039?from=2026-11-01&to=2026-11-30`.
+
+- Both bank-transfer rows offered "Powiąż z operacją". The dialog listed unlinked bank expenses around the payout date (Uber, NFLX, and others). A line smaller than the payout (3.00 against 19.00) is refused with `error.bank.link.overAllocated`.
+- Linking payout 19 to transaction 996 showed `Bank · 19/11/2026 · Plaid IRA (5555) · 19.00` on the row, the status became "Wypłacona", and the link button hid. The link was then removed so that bank line is unlinked again. Removing a payout link does not reverse payment, so payout 19 stays paid.

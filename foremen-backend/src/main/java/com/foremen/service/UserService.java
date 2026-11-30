@@ -496,6 +496,23 @@ public class UserService implements AdminService<
      * @throws ForemenApiException 400 {@code error.user.seniorityPct.invalid} for a WORKER value
      *                             below 0 or above 1
      */
+    /**
+     * Saves the worker type and seniority of one WORKER from the payroll card. A non-worker is
+     * rejected. The seniority fraction must be inside {@code [0, 1]}.
+     */
+    @Transactional
+    public void updateWorkerRate(Long userId, Long workerTypeId, BigDecimal seniorityPct) {
+        UserEntity entity = dao.findById(userId)
+                .orElseThrow(() -> new ForemenApiException(HttpStatus.NOT_FOUND, "error.entity.not.found", userId));
+        if (entity.getRole() == null || !WORKER_ROLE_CODE.equals(entity.getRole().getCode())) {
+            throw new ForemenApiException(HttpStatus.BAD_REQUEST, "error.workerPayout.worker.invalid", userId);
+        }
+        entity.setWorkerType(resolveWorkerType(entity.getRole(), workerTypeId));
+        entity.setSeniorityPct(resolveSeniority(entity.getRole(), seniorityPct));
+        dao.save(entity);
+        entityManager.flush();
+    }
+
     BigDecimal resolveSeniority(RoleEntity role, BigDecimal value) {
         boolean worker = role != null && WORKER_ROLE_CODE.equals(role.getCode());
         if (!worker || value == null) {

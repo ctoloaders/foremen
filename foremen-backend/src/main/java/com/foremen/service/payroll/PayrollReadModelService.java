@@ -24,6 +24,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.foremen.dao.ProjectScheduleAssignmentDao;
+import com.foremen.dao.ProjectScheduleBarDao;
 import com.foremen.dao.UserDao;
 import com.foremen.dao.WorkReportRoomDao;
 import com.foremen.dao.WorkerPayoutAllocationDao;
@@ -51,7 +53,9 @@ import com.foremen.service.payroll.dto.CompanyPayrollProjectRowDto;
 import com.foremen.service.payroll.dto.CompanyPayrollRowDto;
 import com.foremen.service.payroll.dto.PayrollEarnedLineDto;
 import com.foremen.service.payroll.dto.PayrollEarnedProjectDto;
+import com.foremen.service.companyschedule.CrossProjectScheduleProjector;
 import com.foremen.service.payroll.dto.PayrollLineDto;
+import com.foremen.service.payroll.dto.PayrollPayoutListItemDto;
 import com.foremen.service.payroll.dto.PayrollMonthDto;
 import com.foremen.service.payroll.dto.PayrollSumsDto;
 import com.foremen.service.payroll.dto.WorkerPayoutDto;
@@ -115,6 +119,8 @@ public class PayrollReadModelService {
     private final WorkerCostService workerCostService;
     private final AdvanceCreditCalculator advanceCreditCalculator;
     private final WorkerPayoutDtoMapper payoutDtoMapper;
+    private final ProjectScheduleAssignmentDao assignmentDao;
+    private final ProjectScheduleBarDao barDao;
 
     private Clock clock = Clock.systemDefaultZone();
 
@@ -126,7 +132,9 @@ public class PayrollReadModelService {
                                    WorkerPayrollProfileDao payrollProfileDao,
                                    WorkerCostService workerCostService,
                                    AdvanceCreditCalculator advanceCreditCalculator,
-                                   WorkerPayoutDtoMapper payoutDtoMapper) {
+                                   WorkerPayoutDtoMapper payoutDtoMapper,
+                                   ProjectScheduleAssignmentDao assignmentDao,
+                                   ProjectScheduleBarDao barDao) {
         this.userDao = userDao;
         this.workReportRoomDao = workReportRoomDao;
         this.workerPayoutDao = workerPayoutDao;
@@ -136,6 +144,8 @@ public class PayrollReadModelService {
         this.workerCostService = workerCostService;
         this.advanceCreditCalculator = advanceCreditCalculator;
         this.payoutDtoMapper = payoutDtoMapper;
+        this.assignmentDao = assignmentDao;
+        this.barDao = barDao;
     }
 
     /** Test seam for "today" (the current-month hints of the card). */
@@ -159,7 +169,15 @@ public class PayrollReadModelService {
      * @return the table with rows ordered by worker name, then id, and the totals row
      */
     public CompanyPayrollDto companyTable(LocalDate from, LocalDate to, Collection<Long> workerIds) {
+        return companyTable(from, to, workerIds, PayrollListView.ALL);
+    }
+
+    public CompanyPayrollDto companyTable(LocalDate from, LocalDate to, Collection<Long> workerIds,
+                                          PayrollListView view) {
         assertPeriod(from, to);
+        if (view == null) {
+            view = PayrollListView.ALL;
+        }
         // WORKER: the table holds only the caller's own row (bug-report Round 2).
         workerIds = PayrollWorkerScope.narrow(workerIds);
         boolean filtered = workerIds != null && workerIds.stream().anyMatch(Objects::nonNull);
@@ -269,6 +287,14 @@ public class PayrollReadModelService {
                     info.missing(), rowSums, balanceAtTo, status, projectRows));
         }
 
+        if (view != PayrollListView.ALL) {
+            Set<Long> active = view == PayrollListView.PAID
+                    ? Set.of()
+                    : activeWorkerIds(workersById.keySet(), from, to);
+            PayrollListView selected = view;
+            rows.removeIf(row -> !keeps(selected, row, active));
+        }
+
         rows.sort(Comparator.comparing(CompanyPayrollRowDto::workerName,
                         Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
                 .thenComparing(CompanyPayrollRowDto::workerId));
@@ -373,8 +399,35 @@ public class PayrollReadModelService {
         }
 
         BigDecimal credit = advanceCreditCalculator.remaining(workerPayoutDao.findByWorker(workerId));
-        return new WorkerPayrollCardDto(workerId, worker.getName(), info.typeName(), info.seniorityPct(),
-                info.missing(), opening, credit, List.copyOf(blocks));
+        return new WorkerPayrollCardDto(workerId, worker.getName(), info.typeName(), info.workerTypeId(),
+                info.seniorityPct(), info.missing(), opening, credit, List.copyOf(blocks));
+    }
+
+    /** Payouts whose date falls in {@code [from, to]}, newest first. */
+    public List<PayrollPayoutListItemDto> payouts(LocalDate from, LocalDate to) {
+        assertPeriod(from, to);
+        List<WorkerPayoutEntity> found = workerPayoutDao.findByPayoutDateBetween(from, to);
+        List<PayrollPayoutListItemDto> rows = new ArrayList<>();
+        for (WorkerPayoutEntity payout : found) {
+            if (payout.getWorker() == null) {
+                continue;
+            }
+            Long workerId = payout.getWorker().getId();
+            try {
+                PayrollWorkerScope.assertMayRead(workerId);
+            } catch (ForemenApiException ex) {
+                continue;
+            }
+            WorkerPayoutDto dto = payoutDtoMapper.toDto(payout);
+            boolean bankLinked = payout.getPaymentChannel() == com.foremen.dao.model.PaymentChannel.BANK_TRANSFER
+                    && dto.ledgerEntries() != null && !dto.ledgerEntries().isEmpty();
+            rows.add(new PayrollPayoutListItemDto(
+                    payout.getId(), payout.getPayoutDate(), workerId, payout.getWorker().getName(),
+                    payout.getPeriodFrom(), payout.getPeriodTo(), payout.getPaymentChannel(), bankLinked));
+        }
+        rows.sort(Comparator.comparing(PayrollPayoutListItemDto::payoutDate, Comparator.reverseOrder())
+                .thenComparing(PayrollPayoutListItemDto::id, Comparator.nullsLast(Comparator.reverseOrder())));
+        return rows;
     }
 
     // =============================================================================================
@@ -399,7 +452,51 @@ public class PayrollReadModelService {
         }
     }
 
-    private record WorkerInfo(String typeName, BigDecimal seniorityPct, boolean missing) {
+    private record WorkerInfo(String typeName, Long workerTypeId, BigDecimal seniorityPct, boolean missing) {
+    }
+
+    private static boolean keeps(PayrollListView view, CompanyPayrollRowDto row, Set<Long> active) {
+        boolean isActive = active.contains(row.workerId());
+        return switch (view) {
+            case ALL -> true;
+            case ACTIVE -> isActive;
+            case UNPAID -> isActive && row.status() != CompanyPaymentStatus.FULLY_PAID;
+            case PAID -> row.status() == CompanyPaymentStatus.FULLY_PAID;
+        };
+    }
+
+    private Set<Long> activeWorkerIds(Collection<Long> workerIds, LocalDate from, LocalDate to) {
+        if (workerIds == null || workerIds.isEmpty() || assignmentDao == null || barDao == null) {
+            return Set.of();
+        }
+        Set<Long> active = new LinkedHashSet<>();
+        collectActive(active, assignmentDao.adoptedWindows(workerIds), from, to);
+        collectActive(active, barDao.unadoptedWindows(workerIds), from, to);
+        return active;
+    }
+
+    private static void collectActive(Set<Long> active, List<Object[]> windows, LocalDate from, LocalDate to) {
+        if (windows == null) {
+            return;
+        }
+        for (Object[] row : windows) {
+            if (row == null || row.length < 4 || !(row[0] instanceof Long userId)) {
+                continue;
+            }
+            LocalDate anchor = row[1] instanceof LocalDate date ? date : null;
+            int start = row[2] instanceof Number number ? number.intValue() : 0;
+            int duration = row[3] instanceof Number number ? number.intValue() : 0;
+            if (anchor == null || start < 1 || duration < 1) {
+                continue;
+            }
+            LocalDate[] span = CrossProjectScheduleProjector.workerBarDates(anchor, start, duration);
+            if (span[0] == null || span[1] == null) {
+                continue;
+            }
+            if (!span[1].isBefore(from) && !span[0].isAfter(to)) {
+                active.add(userId);
+            }
+        }
     }
 
     /** One query per data kind for all {@code workerIds}, history up to {@code to}. */
@@ -478,7 +575,9 @@ public class PayrollReadModelService {
                 ? batch.baseType
                 : profile == null ? null : profile.workerType();
         BigDecimal seniority = profile == null ? BigDecimal.ZERO : profile.seniorityPct();
-        return new WorkerInfo(type == null ? null : workerTypeName(type, ru), seniority, resolved.baseTierFallback());
+        Long storedTypeId = profile == null || profile.workerType() == null ? null : profile.workerType().getId();
+        return new WorkerInfo(type == null ? null : workerTypeName(type, ru), storedTypeId, seniority,
+                resolved.baseTierFallback());
     }
 
     private static PayrollEarnedLineDto earnedLine(CostedLine cl, boolean ru) {

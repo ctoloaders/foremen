@@ -89,6 +89,11 @@ public class WorkerPayoutEntity extends BaseEntity implements AdvanceCreditSourc
     @Column(name = "payment_channel", nullable = false)
     private PaymentChannel paymentChannel;
 
+    /** The cash register a {@code CASH} payout is paid from. Null for a bank transfer. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "cash_account_id")
+    private BankAccountEntity cashAccount;
+
     /** The {@link PayoutStatus} ({@code PLANNED} / {@code PAID}); {@code PAID} is terminal (R7). */
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)

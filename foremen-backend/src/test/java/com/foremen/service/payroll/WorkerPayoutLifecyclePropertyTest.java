@@ -85,7 +85,7 @@ class WorkerPayoutLifecyclePropertyTest {
         f.stubCandidates(suggested); // gross = suggested, no prior credit
 
         f.service.create(new CreatePayoutRequest(
-                WORKER_ID, null, FROM, REGULAR_TO, PaymentChannel.CASH, /* amount */ null, null));
+                WORKER_ID, null, FROM, REGULAR_TO, PaymentChannel.BANK_TRANSFER, /* amount */ null, null));
 
         WorkerPayoutEntity saved = f.capturedSave();
         assertThat(saved.getSuggestedAmount())
@@ -106,7 +106,7 @@ class WorkerPayoutLifecyclePropertyTest {
         f.stubCandidates(suggested); // gross = suggested, no prior credit
 
         f.service.create(new CreatePayoutRequest(
-                WORKER_ID, null, FROM, REGULAR_TO, PaymentChannel.CASH, override, null));
+                WORKER_ID, null, FROM, REGULAR_TO, PaymentChannel.BANK_TRANSFER, override, null));
 
         WorkerPayoutEntity saved = f.capturedSave();
         assertThat(saved.getSuggestedAmount())
@@ -216,7 +216,7 @@ class WorkerPayoutLifecyclePropertyTest {
                     workerPayoutDao, allocationDao, userDao, suggestionService,
                     new AllocationWriter(allocationDao, entityManager), new AdvanceCreditCalculator(),
                     new AdvanceDeriver(), serviceMapper, dtoMapper, auditLogDao, entityManager,
-                    mock(org.springframework.context.ApplicationEventPublisher.class));
+                    mock(org.springframework.context.ApplicationEventPublisher.class), null);
             lenient().when(allocationDao.findByPayoutId(anyLong())).thenReturn(List.of());
             lenient().when(workerPayoutDao.save(any(WorkerPayoutEntity.class)))
                     .thenAnswer(inv -> inv.getArgument(0));

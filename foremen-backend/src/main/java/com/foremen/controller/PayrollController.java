@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
 
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -24,6 +25,12 @@ import com.foremen.config.security.RequiresPermission;
 import com.foremen.controller.advice.ForemenControllerAdvice;
 import com.foremen.exception.ForemenApiException;
 import com.foremen.exception.dto.ErrorResponse;
+import com.foremen.dao.WorkerTypeDao;
+import com.foremen.dao.model.WorkerTypeEntity;
+import com.foremen.service.UserService;
+import com.foremen.service.bank.cash.CashAccountDto;
+import com.foremen.service.bank.cash.CashLedgerService;
+import com.foremen.service.payroll.PayrollListView;
 import com.foremen.service.payroll.PayoutLineHintService;
 import com.foremen.service.payroll.PayrollLineService;
 import com.foremen.service.payroll.PayrollProfileService;
@@ -34,7 +41,10 @@ import com.foremen.service.payroll.dto.PayoutLineDto;
 import com.foremen.service.payroll.dto.PayrollLineDto;
 import com.foremen.service.payroll.dto.PayrollLineRequest;
 import com.foremen.service.payroll.dto.PayrollProfileDto;
+import com.foremen.service.payroll.dto.PayrollPayoutListItemDto;
 import com.foremen.service.payroll.dto.WorkerPayrollCardDto;
+import com.foremen.service.payroll.dto.WorkerRateRequest;
+import com.foremen.service.payroll.dto.WorkerTypeOptionDto;
 
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -95,6 +105,9 @@ public class PayrollController {
     private final PayrollProfileService profileService;
     private final PayoutLineHintService payoutLineHintService;
     private final ForemenControllerAdvice controllerAdvice;
+    private final CashLedgerService cashLedgerService;
+    private final UserService userService;
+    private final WorkerTypeDao workerTypeDao;
 
     // --- Company table (R10) -------------------------------------------------------------------
 
@@ -111,9 +124,57 @@ public class PayrollController {
     public ResponseEntity<CompanyPayrollDto> company(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-            @RequestParam(required = false) List<Long> workerIds) {
+            @RequestParam(required = false) List<Long> workerIds,
+            @RequestParam(required = false) String view) {
         assertPeriod(from, to);
-        return ResponseEntity.ok(readModelService.companyTable(from, to, workerIds == null ? List.of() : workerIds));
+        return ResponseEntity.ok(readModelService.companyTable(from, to,
+                workerIds == null ? List.of() : workerIds, PayrollListView.parse(view)));
+    }
+
+    /** Payouts in the period for the payments tab. {@code PAYROLL} READ. */
+    @GetMapping("/payouts")
+    @RequiresPermission(resource = PAYROLL_RESOURCE, operation = READ_OPERATION)
+    public ResponseEntity<List<PayrollPayoutListItemDto>> payouts(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        assertPeriod(from, to);
+        return ResponseEntity.ok(readModelService.payouts(from, to));
+    }
+
+    /** Cash registers a cash payout can be paid from. {@code PAYROLL} READ. */
+    @GetMapping("/cash-accounts")
+    @RequiresPermission(resource = PAYROLL_RESOURCE, operation = READ_OPERATION)
+    public ResponseEntity<List<CashAccountDto>> cashAccounts() {
+        return ResponseEntity.ok(cashLedgerService.listAccounts().stream()
+                .filter(account -> !account.archived())
+                .toList());
+    }
+
+    /** Active worker types for the payroll card. {@code PAYROLL} READ. */
+    @GetMapping("/worker-types")
+    @RequiresPermission(resource = PAYROLL_RESOURCE, operation = READ_OPERATION)
+    public ResponseEntity<List<WorkerTypeOptionDto>> workerTypes() {
+        boolean ru = "ru".equalsIgnoreCase(LocaleContextHolder.getLocale().getLanguage());
+        List<WorkerTypeOptionDto> options = new java.util.ArrayList<>();
+        for (WorkerTypeEntity type : workerTypeDao.findActiveOrdered()) {
+            String name = ru ? type.getNameRU() : type.getNamePL();
+            if (name == null || name.isBlank()) {
+                name = ru ? type.getNamePL() : type.getNameRU();
+            }
+            options.add(new WorkerTypeOptionDto(type.getId(), name == null ? type.getCode() : name));
+        }
+        return ResponseEntity.ok(options);
+    }
+
+    /** Saves the worker's type and seniority from the payroll card. {@code PAYROLL} UPDATE. */
+    @PutMapping("/workers/{workerId}/rate")
+    @RequiresPermission(resource = PAYROLL_RESOURCE, operation = UPDATE_OPERATION)
+    public ResponseEntity<Void> updateRate(@PathVariable Long workerId, @RequestBody WorkerRateRequest request) {
+        com.foremen.service.payroll.PayrollWorkerScope.assertMayRead(workerId);
+        userService.updateWorkerRate(workerId,
+                request == null ? null : request.workerTypeId(),
+                request == null ? null : request.seniorityPct());
+        return ResponseEntity.noContent().build();
     }
 
     // --- Worker card (R11) ---------------------------------------------------------------------

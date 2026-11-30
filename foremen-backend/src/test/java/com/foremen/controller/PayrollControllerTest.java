@@ -71,7 +71,7 @@ class PayrollControllerTest {
         payoutLineHintService = mock(PayoutLineHintService.class);
         ForemenControllerAdvice advice = new ForemenControllerAdvice(new MessageResolver(new StaticMessageSource()));
         PayrollController controller = new PayrollController(readModelService, lineService, profileService,
-                payoutLineHintService, advice);
+                payoutLineHintService, advice, null, null, null);
         mockMvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(advice).build();
     }
 
@@ -89,15 +89,19 @@ class PayrollControllerTest {
         assertPair("updateLine", "UPDATE");
         assertPair("deleteLine", "DELETE");
         assertPair("setOpeningBalance", "UPDATE");
+        assertPair("payouts", "READ");
+        assertPair("cashAccounts", "READ");
+        assertPair("workerTypes", "READ");
+        assertPair("updateRate", "UPDATE");
 
-        PayrollController bare = new PayrollController(null, null, null, null, null);
+        PayrollController bare = new PayrollController(null, null, null, null, null, null, null, null);
         List<Method> handlers = Arrays.stream(PayrollController.class.getDeclaredMethods())
                 .filter(m -> !m.isSynthetic() && java.lang.reflect.Modifier.isPublic(m.getModifiers()))
                 .filter(m -> !m.isAnnotationPresent(ExceptionHandler.class))
                 .filter(m -> org.springframework.core.annotation.AnnotatedElementUtils
                         .hasAnnotation(m, RequestMapping.class))
                 .toList();
-        assertThat(handlers).hasSize(8);
+        assertThat(handlers).hasSize(12);
         for (Method m : handlers) {
             assertThat(resolver.classifyCompleteness(new HandlerMethod(bare, m)))
                     .as("handler %s must be COMPLETE", m.getName())
@@ -108,7 +112,8 @@ class PayrollControllerTest {
     private void assertPair(String methodName, String operation) {
         Method method = Arrays.stream(PayrollController.class.getDeclaredMethods())
                 .filter(m -> m.getName().equals(methodName)).findFirst().orElseThrow();
-        assertThat(resolver.resolve(new HandlerMethod(new PayrollController(null, null, null, null, null), method)))
+        assertThat(resolver.resolve(new HandlerMethod(
+                new PayrollController(null, null, null, null, null, null, null, null), method)))
                 .as(methodName)
                 .isEqualTo(new PermissionResolver.ResolvedPair("PAYROLL", operation));
     }
@@ -132,7 +137,7 @@ class PayrollControllerTest {
     void workerIdsBinding() throws Exception {
         LocalDate from = LocalDate.of(2026, 7, 1);
         LocalDate to = LocalDate.of(2026, 7, 31);
-        when(readModelService.companyTable(any(), any(), any()))
+        when(readModelService.companyTable(any(), any(), any(), any()))
                 .thenReturn(new CompanyPayrollDto(from, to, List.of(), null));
         mockMvc.perform(get("/api/payroll/company").param("from", "2026-07-01").param("to", "2026-07-31")
                         .param("workerIds", "3,4"))
@@ -140,7 +145,8 @@ class PayrollControllerTest {
         mockMvc.perform(get("/api/payroll/company").param("from", "2026-07-01").param("to", "2026-07-31")
                         .param("workerIds", "3").param("workerIds", "4"))
                 .andExpect(status().isOk());
-        verify(readModelService, org.mockito.Mockito.times(2)).companyTable(from, to, List.of(3L, 4L));
+        verify(readModelService, org.mockito.Mockito.times(2)).companyTable(from, to, List.of(3L, 4L),
+                com.foremen.service.payroll.PayrollListView.ALL);
     }
 
     // --- FOR-07-04 (R16.3) — payout ledgerEntries reach the card JSON -------------------------
@@ -155,7 +161,7 @@ class PayrollControllerTest {
         PayrollMonthDto month = new PayrollMonthDto(null, List.of(), List.of(), BigDecimal.ZERO,
                 List.of(payout), new BigDecimal("400.00"), BigDecimal.ZERO, BigDecimal.ZERO, List.of());
         when(readModelService.workerCard(5L, LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 31)))
-                .thenReturn(new WorkerPayrollCardDto(5L, "Worker", null, null, false, BigDecimal.ZERO,
+                .thenReturn(new WorkerPayrollCardDto(5L, "Worker", null, null, null, false, BigDecimal.ZERO,
                         BigDecimal.ZERO, List.of(month)));
 
         mockMvc.perform(get("/api/payroll/workers/5/card").param("from", "2026-07-01").param("to", "2026-07-31"))

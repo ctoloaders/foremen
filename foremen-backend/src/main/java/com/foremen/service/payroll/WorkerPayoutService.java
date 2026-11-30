@@ -21,9 +21,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.foremen.dao.AdminDao;
+import com.foremen.dao.BankAccountDao;
 import com.foremen.dao.UserDao;
 import com.foremen.dao.WorkerPayoutAllocationDao;
 import com.foremen.dao.WorkerPayoutDao;
+import com.foremen.dao.model.BankAccountEntity;
+import com.foremen.dao.model.BankAccountType;
 import com.foremen.dao.model.PaymentChannel;
 import com.foremen.dao.model.PayoutStatus;
 import com.foremen.dao.model.ProjectEntity;
@@ -100,6 +103,8 @@ public class WorkerPayoutService
     static final String WORKER_INVALID = "error.workerPayout.worker.invalid";
     static final String STATUS_ILLEGAL_TRANSITION = "error.workerPayout.status.illegalTransition";
     static final String ADVANCE_ALREADY_APPLIED = "error.workerPayout.advance.alreadyApplied";
+    static final String CASH_ACCOUNT_REQUIRED = "error.payroll.cashAccount.required";
+    static final String CASH_ACCOUNT_INVALID = "error.payroll.cashAccount.invalid";
 
     /** Payroll is single-currency; the currency carried by {@link WorkerPayoutPaidEvent} (FOR-07-04 R27.4). */
     public static final String PAYOUT_CURRENCY = "PLN";
@@ -119,6 +124,7 @@ public class WorkerPayoutService
     private final AuditLogDao auditLogDao;
     private final EntityManager entityManager;
     private final ApplicationEventPublisher eventPublisher;
+    private final BankAccountDao bankAccountDao;
 
     public WorkerPayoutService(WorkerPayoutDao workerPayoutDao,
                                WorkerPayoutAllocationDao allocationDao,
@@ -131,8 +137,10 @@ public class WorkerPayoutService
                                WorkerPayoutDtoMapper dtoMapper,
                                AuditLogDao auditLogDao,
                                EntityManager entityManager,
-                               ApplicationEventPublisher eventPublisher) {
+                               ApplicationEventPublisher eventPublisher,
+                               BankAccountDao bankAccountDao) {
         this.eventPublisher = eventPublisher;
+        this.bankAccountDao = bankAccountDao;
         this.workerPayoutDao = workerPayoutDao;
         this.allocationDao = allocationDao;
         this.userDao = userDao;
@@ -211,6 +219,7 @@ public class WorkerPayoutService
         if (req.amount() != null && req.amount().signum() < 0) {
             throw new ForemenApiException(HttpStatus.UNPROCESSABLE_ENTITY, AMOUNT_INVALID);
         }
+        BankAccountEntity cashAccount = cashAccount(req);
         Long workerId = req.workerId();
         UserEntity worker = assertWorker(workerId);
 
@@ -246,6 +255,7 @@ public class WorkerPayoutService
         payout.setPeriodFrom(from);
         payout.setPeriodTo(to);
         payout.setPaymentChannel(req.paymentChannel());
+        payout.setCashAccount(cashAccount);
         payout.setStatus(PayoutStatus.PLANNED);
         payout.setAdvance(advance);
         payout.setSuggestedAmount(suggested);
@@ -271,6 +281,21 @@ public class WorkerPayoutService
 
         saveAudit(null, saved, "CREATE");
         return dtoMapper.toDto(saved);
+    }
+
+    private BankAccountEntity cashAccount(CreatePayoutRequest req) {
+        if (req.paymentChannel() != PaymentChannel.CASH) {
+            return null;
+        }
+        if (req.cashAccountId() == null) {
+            throw new ForemenApiException(HttpStatus.UNPROCESSABLE_ENTITY, CASH_ACCOUNT_REQUIRED);
+        }
+        BankAccountEntity account = bankAccountDao == null
+                ? null : bankAccountDao.findById(req.cashAccountId()).orElse(null);
+        if (account == null || account.getType() != BankAccountType.CASH || account.isArchived()) {
+            throw new ForemenApiException(HttpStatus.UNPROCESSABLE_ENTITY, CASH_ACCOUNT_INVALID);
+        }
+        return account;
     }
 
     // --- Mark paid (R6.1) -----------------------------------------------------------------------

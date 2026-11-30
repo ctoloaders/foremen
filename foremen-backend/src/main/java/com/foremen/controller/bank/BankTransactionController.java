@@ -211,10 +211,22 @@ public class BankTransactionController {
         return ResponseEntity.ok(queryService.linkTargets(id, kind, q, projectId, paymentStatus));
     }
 
-    /** Ranked ledger lines that could pay a procurement document (R28.1 "Find bank transaction"). */
+    /**
+     * Ranked ledger lines for one target. {@code procurementDocumentId} is the procurement picker
+     * (R28.1). {@code workerPayoutId} is the payroll-card picker: unlinked expense bank lines around
+     * the payout date. Exactly one of the two is required.
+     */
     @GetMapping("/transactions/link-candidates")
     @RequiresPermission(resource = RESOURCE, operation = READ)
-    public ResponseEntity<List<LineCandidate>> linkCandidates(@RequestParam Long procurementDocumentId) {
+    public ResponseEntity<List<LineCandidate>> linkCandidates(
+            @RequestParam(required = false) Long procurementDocumentId,
+            @RequestParam(required = false) Long workerPayoutId) {
+        if (workerPayoutId != null && procurementDocumentId != null) {
+            throw new ForemenApiException(HttpStatus.BAD_REQUEST, BankLinkService.TARGET_REQUIRED);
+        }
+        if (workerPayoutId != null) {
+            return ResponseEntity.ok(queryService.payoutLinkCandidates(workerPayoutId));
+        }
         return ResponseEntity.ok(queryService.linkCandidates(procurementDocumentId));
     }
 
