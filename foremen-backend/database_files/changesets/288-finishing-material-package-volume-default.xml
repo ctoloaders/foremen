@@ -6,11 +6,20 @@
         http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
     <!--
-        finishing_materials.package_volume is NOT NULL and had no default. An import that
-        does not send the column then fails. One is the package size of a single unit.
+        package_volume is the package size used by the estimate. The create-table
+        changeset never added the column; databases that already have it only need
+        the default of 1. One is the package size of a single unit.
+        validCheckSum keeps databases that already applied the default-only form.
     -->
     <changeSet id="288-finishing-material-package-volume-default" author="foremen">
-        <addDefaultValue tableName="finishing_materials" columnName="package_volume" defaultValueNumeric="1"/>
+        <validCheckSum>9:983a2bbe54c803c6b03cd849677780d5</validCheckSum>
+        <sql>
+            ALTER TABLE finishing_materials
+                ADD COLUMN IF NOT EXISTS package_volume NUMERIC(12,4);
+            UPDATE finishing_materials SET package_volume = 1 WHERE package_volume IS NULL;
+            ALTER TABLE finishing_materials ALTER COLUMN package_volume SET DEFAULT 1;
+            ALTER TABLE finishing_materials ALTER COLUMN package_volume SET NOT NULL;
+        </sql>
     </changeSet>
 
 </databaseChangeLog>
