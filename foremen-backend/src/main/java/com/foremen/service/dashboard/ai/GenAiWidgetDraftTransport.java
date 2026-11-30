@@ -1,6 +1,8 @@
 package com.foremen.service.dashboard.ai;
 
 import com.foremen.config.dashboard.DashboardAiProperties;
+import com.foremen.service.ai.AiFeatureCode;
+import com.foremen.service.ai.AiRuntimeConfig;
 import com.foremen.service.ai.GeminiClientFactory;
 import com.foremen.service.dashboard.ai.WidgetDraftException.Reason;
 import com.google.genai.Client;
@@ -23,17 +25,23 @@ public class GenAiWidgetDraftTransport implements WidgetDraftTransport {
     private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(GenAiWidgetDraftTransport.class);
 
     private final DashboardAiProperties properties;
+    private final AiRuntimeConfig ai;
     private volatile Client client;
     private final Object lock = new Object();
 
     public GenAiWidgetDraftTransport(DashboardAiProperties properties) {
+        this(properties, AiRuntimeConfig.passthrough());
+    }
+
+    public GenAiWidgetDraftTransport(DashboardAiProperties properties, AiRuntimeConfig ai) {
         this.properties = properties;
+        this.ai = ai == null ? AiRuntimeConfig.passthrough() : ai;
     }
 
     @Override
     public String generate(String systemInstruction, String userText, Map<String, Object> responseSchema,
                            Duration timeout) {
-        String model = properties.llm().model();
+        String model = ai.model(AiFeatureCode.DASHBOARD_WIDGET, properties.llm().model());
         if (model == null || model.isBlank()) {
             throw new WidgetDraftException(Reason.DISABLED, "foremen.dashboard.ai.llm.model is not configured");
         }

@@ -18,6 +18,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -27,6 +28,8 @@ import org.springframework.web.multipart.MultipartFile;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.foremen.config.estimateai.EstimateAiProperties;
+import com.foremen.service.ai.AiFeatureCode;
+import com.foremen.service.ai.AiRuntimeConfig;
 import com.foremen.dao.model.FinishingMaterialEntity;
 import com.foremen.dao.model.MaterialCategoryEntity;
 import com.foremen.dao.model.MaterialEntity;
@@ -57,14 +60,32 @@ public class ProjectMaterialAiService {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final int PAGE_SIZE = 20;
 
+    /**
+     * The editable product-search instruction. {@code {query}} and {@code {page}} are filled per call.
+     * The page-extract prompt stays in code.
+     */
+    public static final String SEARCH_INSTRUCTION =
+            "Use web search. Return a JSON array of up to 20 product pages matching: {query}. "
+                    + "Each object is {title,url,snippet,manufacturer,price,seller}. "
+                    + "url must be a page from the search results. price is text with the currency. Page "
+                    + "{page} (0 is the first page). JSON only.";
+
     private final EntityManager entityManager;
     private final EstimateAiProperties estimateAi;
     private final ImageStorage images;
+    private AiRuntimeConfig aiConfig = AiRuntimeConfig.passthrough();
 
     public ProjectMaterialAiService(EntityManager entityManager, EstimateAiProperties estimateAi, ImageStorage images) {
         this.entityManager = entityManager;
         this.estimateAi = estimateAi;
         this.images = images;
+    }
+
+    @Autowired(required = false)
+    void setAiRuntimeConfig(AiRuntimeConfig aiConfig) {
+        if (aiConfig != null) {
+            this.aiConfig = aiConfig;
+        }
     }
 
     public record Hit(String title, String url, String snippet, String imageUrl, String manufacturer,
@@ -85,10 +106,11 @@ public class ProjectMaterialAiService {
         if (query == null || query.isBlank()) {
             return new SearchPage(page, List.of());
         }
-        Answer answer = ask("Use web search. Return a JSON array of up to 20 product pages matching: "
-                + query + ". Each object is {title,url,snippet,manufacturer,price,seller}. "
-                + "url must be a page from the search results. price is text with the currency. Page "
-                + Math.max(page, 0) + " (0 is the first page). JSON only.", true);
+        int pageNo = Math.max(page, 0);
+        String prompt = aiConfig.instruction(AiFeatureCode.MATERIAL_ANALOG, SEARCH_INSTRUCTION)
+                .replace("{query}", query)
+                .replace("{page}", Integer.toString(pageNo));
+        Answer answer = ask(prompt, true);
         List<Hit> described = new ArrayList<>();
         try {
             JsonNode node = JSON.readTree(extractJson(answer.text()));
@@ -373,8 +395,9 @@ public class ProjectMaterialAiService {
             if (webSearch) {
                 config.tools(List.of(Tool.builder().googleSearch(GoogleSearch.builder().build()).build()));
             }
+            String fallback = llm.model() == null || llm.model().isBlank() ? "gemini-2.5-flash" : llm.model();
             GenerateContentResponse response = client.models.generateContent(
-                    llm.model() == null || llm.model().isBlank() ? "gemini-2.5-flash" : llm.model(),
+                    aiConfig.model(AiFeatureCode.MATERIAL_ANALOG, fallback),
                     prompt, config.build());
             return new Answer(response.text() == null ? "[]" : response.text(), sources(response));
         } catch (Exception ex) {

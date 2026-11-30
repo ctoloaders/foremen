@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.util.Locale;
 import java.util.Optional;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.core.io.Resource;
@@ -13,6 +14,8 @@ import org.springframework.stereotype.Service;
 import com.foremen.config.persistence.LocaleAttributeConverter;
 import com.foremen.config.translation.TranslationConfiguredCondition;
 import com.foremen.config.translation.TranslationProperties;
+import com.foremen.service.ai.AiFeatureCode;
+import com.foremen.service.ai.AiRuntimeConfig;
 import com.google.auth.oauth2.GoogleCredentials;
 import com.google.genai.Client;
 import com.google.genai.types.GenerateContentResponse;
@@ -44,7 +47,18 @@ import lombok.extern.slf4j.Slf4j;
 @Conditional(TranslationConfiguredCondition.class)
 public class GeminiMessageTranslationService implements MessageTranslationService {
 
+    /**
+     * The editable translation instruction. Placeholders {@code {source}}, {@code {sourceTag}},
+     * {@code {target}} and {@code {targetTag}} are filled per call. The message is appended after it.
+     */
+    public static final String TRANSLATE_INSTRUCTION = """
+            You are a professional translator for a construction-management application. \
+            Translate the message below from {source} ({sourceTag}) into {target} ({targetTag}). \
+            Preserve meaning, tone, numbers, and any formatting. \
+            Output ONLY the translated text, with no quotes, labels, or commentary.""";
+
     private final TranslationProperties properties;
+    private AiRuntimeConfig aiConfig = AiRuntimeConfig.passthrough();
 
     /** Lazily-built Gemini client (not built in a {@code @PostConstruct} so a bad credential is a
      * handled per-call failure, not a startup failure). */
@@ -53,6 +67,13 @@ public class GeminiMessageTranslationService implements MessageTranslationServic
 
     public GeminiMessageTranslationService(TranslationProperties properties) {
         this.properties = properties;
+    }
+
+    @Autowired(required = false)
+    void setAiRuntimeConfig(AiRuntimeConfig aiConfig) {
+        if (aiConfig != null) {
+            this.aiConfig = aiConfig;
+        }
     }
 
     /**
@@ -123,12 +144,12 @@ public class GeminiMessageTranslationService implements MessageTranslationServic
 
     /** A strict translate prompt: output only the translation, no commentary or quotes. */
     private String buildTranslatePrompt(String text, Locale source, Locale target) {
-        return "You are a professional translator for a construction-management application. "
-                + "Translate the message below from " + languageName(source) + " (" + languageTag(source)
-                + ") into " + languageName(target) + " (" + languageTag(target) + "). "
-                + "Preserve meaning, tone, numbers, and any formatting. "
-                + "Output ONLY the translated text, with no quotes, labels, or commentary.\n\n"
-                + "MESSAGE:\n" + text;
+        String instruction = aiConfig.instruction(AiFeatureCode.TRANSLATION, TRANSLATE_INSTRUCTION)
+                .replace("{source}", languageName(source))
+                .replace("{sourceTag}", languageTag(source))
+                .replace("{target}", languageName(target))
+                .replace("{targetTag}", languageTag(target));
+        return instruction + "\n\nMESSAGE:\n" + text;
     }
 
     /**
@@ -183,7 +204,7 @@ public class GeminiMessageTranslationService implements MessageTranslationServic
     }
 
     private String resolveModel() {
-        String model = properties.model();
+        String model = aiConfig.model(AiFeatureCode.TRANSLATION, properties.model());
         if (model == null || model.isBlank()) {
             throw new IllegalStateException("foremen.translation.model is not configured");
         }

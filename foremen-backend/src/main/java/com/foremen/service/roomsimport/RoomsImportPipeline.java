@@ -20,9 +20,12 @@ import java.util.concurrent.Future;
 
 import javax.imageio.ImageIO;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import com.foremen.config.roomsimport.RoomsImportProperties;
+import com.foremen.service.ai.AiFeatureCode;
+import com.foremen.service.ai.AiRuntimeConfig;
 import com.foremen.controller.model.RoomCreateRequest;
 import com.foremen.dao.model.OpeningType;
 import com.foremen.dao.model.RoomGeometry;
@@ -102,6 +105,7 @@ public class RoomsImportPipeline {
     private final DraftValidator validator;
     private final RoomCropper cropper;
     private final RoomsImportProperties properties;
+    private AiRuntimeConfig aiConfig = AiRuntimeConfig.passthrough();
     private final PlausibilityCorrector corrector;
     private final UnitConverter converter = new UnitConverter();
 
@@ -130,6 +134,13 @@ public class RoomsImportPipeline {
         this.validator = validator;
         this.cropper = cropper;
         this.properties = properties;
+    }
+
+    @Autowired(required = false)
+    void setAiRuntimeConfig(AiRuntimeConfig aiConfig) {
+        if (aiConfig != null) {
+            this.aiConfig = aiConfig;
+        }
     }
 
     /**
@@ -187,7 +198,7 @@ public class RoomsImportPipeline {
         }
         ImportResult result = new ImportResult(List.copyOf(validated), List.copyOf(projectWarnings),
                 inputs.stream().map(ExtractedInput::toInfo).toList(),
-                new ModelInfo(properties.llm().model()));
+                new ModelInfo(aiConfig.model(AiFeatureCode.ROOMS_IMPORT, properties.llm().model())));
         log.info("Rooms import job {}: validated, {} room(s), {} ms", jobId, validated.size(),
                 System.currentTimeMillis() - t0);
         return result;

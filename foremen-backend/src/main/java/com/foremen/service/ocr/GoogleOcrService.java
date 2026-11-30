@@ -21,11 +21,14 @@ import javax.imageio.stream.ImageInputStream;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.rendering.ImageType;
 import org.apache.pdfbox.rendering.PDFRenderer;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.w3c.dom.Node;
 
 import com.foremen.config.ocr.OcrProperties;
+import com.foremen.service.ai.AiFeatureCode;
+import com.foremen.service.ai.AiRuntimeConfig;
 import com.foremen.service.ai.GeminiClientFactory;
 import com.google.auth.oauth2.GoogleCredentials;
 import com.google.cloud.vision.v1.AnnotateImageRequest;
@@ -92,6 +95,7 @@ public class GoogleOcrService implements OcrService {
     private static final float PDF_RENDER_DPI = 200f;
 
     private final OcrProperties properties;
+    private AiRuntimeConfig aiConfig = AiRuntimeConfig.passthrough();
 
     /** Lazily-built clients (see class javadoc for why they are not built in {@code @PostConstruct}). */
     private volatile ImageAnnotatorClient visionClient;
@@ -102,6 +106,13 @@ public class GoogleOcrService implements OcrService {
 
     public GoogleOcrService(OcrProperties properties) {
         this.properties = properties;
+    }
+
+    @Autowired(required = false)
+    void setAiRuntimeConfig(AiRuntimeConfig aiConfig) {
+        if (aiConfig != null) {
+            this.aiConfig = aiConfig;
+        }
     }
 
     @Override
@@ -150,7 +161,8 @@ public class GoogleOcrService implements OcrService {
             // 4. LLM per-line parse (pure helper over the model response).
             notifyStage(progress, OcrStageListener.OcrStage.PARSING);
             String parseResponse = generateText(
-                    OcrHelpers.PER_LINE_PARSE_PROMPT + "\n\nOCR TEXT:\n" + concatenated);
+                    aiConfig.instruction(AiFeatureCode.OCR, OcrHelpers.PER_LINE_PARSE_PROMPT)
+                            + "\n\nOCR TEXT:\n" + concatenated);
             OcrParse parse = OcrHelpers.parsePerLineResponse(parseResponse);
             if (parse == null || parse.lines().isEmpty()) {
                 throw new OcrFailedException("the parse produced no lines");
@@ -349,7 +361,7 @@ public class GoogleOcrService implements OcrService {
     }
 
     private String resolveModel() {
-        String model = properties.llm().model();
+        String model = aiConfig.model(AiFeatureCode.OCR, properties.llm().model());
         if (model == null || model.isBlank()) {
             throw new OcrFailedException("foremen.ocr.llm.model is not configured");
         }

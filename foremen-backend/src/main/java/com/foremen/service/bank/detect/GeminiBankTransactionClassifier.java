@@ -16,6 +16,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.foremen.service.ai.AiFeatureCode;
+import com.foremen.service.ai.AiRuntimeConfig;
 import com.google.auth.oauth2.GoogleCredentials;
 import com.google.genai.Client;
 import com.google.genai.types.Content;
@@ -47,7 +49,7 @@ import lombok.extern.slf4j.Slf4j;
 public class GeminiBankTransactionClassifier implements BankTransactionClassifier {
 
     /** System instruction (design §"AI classifier"). */
-    static final String INSTRUCTIONS = """
+    public static final String INSTRUCTIONS = """
             You classify one company bank transaction of a Polish renovation company.
             Choose exactly one kind allowed for the direction:
              EXPENSE: WORKER_PAYOUT, PROCUREMENT, OTHER_EXPENSE, INTERNAL_TRANSFER
@@ -70,6 +72,7 @@ public class GeminiBankTransactionClassifier implements BankTransactionClassifie
 
     private final BankAiProperties properties;
     private final ModelCall modelCall;
+    private AiRuntimeConfig aiConfig = AiRuntimeConfig.passthrough();
 
     private volatile Client genAiClient;
     private final Object genAiLock = new Object();
@@ -78,6 +81,13 @@ public class GeminiBankTransactionClassifier implements BankTransactionClassifie
     public GeminiBankTransactionClassifier(BankAiProperties properties) {
         this.properties = properties;
         this.modelCall = this::callGemini;
+    }
+
+    @Autowired(required = false)
+    void setAiRuntimeConfig(AiRuntimeConfig aiConfig) {
+        if (aiConfig != null) {
+            this.aiConfig = aiConfig;
+        }
     }
 
     /** Test constructor with a stubbed model call. */
@@ -92,7 +102,9 @@ public class GeminiBankTransactionClassifier implements BankTransactionClassifie
             return Optional.empty();
         }
         try {
-            String response = modelCall.generate(resolveModel(), INSTRUCTIONS, buildUserMessage(input));
+            String response = modelCall.generate(resolveModel(),
+                    aiConfig.instruction(AiFeatureCode.BANK_CLASSIFIER, INSTRUCTIONS),
+                    buildUserMessage(input));
             if (response == null || response.isBlank()) {
                 log.warn("Bank AI classifier returned a blank response");
                 return Optional.empty();
@@ -195,7 +207,7 @@ public class GeminiBankTransactionClassifier implements BankTransactionClassifie
     }
 
     private String resolveModel() {
-        String model = properties.model();
+        String model = aiConfig.model(AiFeatureCode.BANK_CLASSIFIER, properties.model());
         if (model == null || model.isBlank()) {
             throw new IllegalStateException("foremen.bank-ledger.ai.model is not configured");
         }

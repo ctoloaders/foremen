@@ -4,6 +4,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.foremen.config.roomsimport.RoomsImportProperties;
+import com.foremen.service.ai.AiFeatureCode;
+import com.foremen.service.ai.AiRuntimeConfig;
 import com.foremen.service.roomsimport.ai.RoomsVisionException.Reason;
 import com.foremen.service.roomsimport.extract.PageImage;
 import java.time.Duration;
@@ -35,17 +37,23 @@ public class GeminiRoomsVisionClient implements RoomsVisionClient {
 
     private final GeminiJsonTransport transport;
     private final Duration callTimeout;
+    private final AiRuntimeConfig ai;
     private final ObjectMapper mapper = new ObjectMapper()
             .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
     @Autowired
-    public GeminiRoomsVisionClient(RoomsImportProperties properties) {
-        this(new GenAiJsonTransport(properties), DEFAULT_CALL_TIMEOUT);
+    public GeminiRoomsVisionClient(RoomsImportProperties properties, AiRuntimeConfig ai) {
+        this(new GenAiJsonTransport(properties, ai), DEFAULT_CALL_TIMEOUT, ai);
     }
 
     GeminiRoomsVisionClient(GeminiJsonTransport transport, Duration callTimeout) {
+        this(transport, callTimeout, AiRuntimeConfig.passthrough());
+    }
+
+    private GeminiRoomsVisionClient(GeminiJsonTransport transport, Duration callTimeout, AiRuntimeConfig ai) {
         this.transport = transport;
         this.callTimeout = callTimeout;
+        this.ai = ai == null ? AiRuntimeConfig.passthrough() : ai;
     }
 
     @Override
@@ -55,7 +63,8 @@ public class GeminiRoomsVisionClient implements RoomsVisionClient {
 
     @Override
     public DetectResponse detectRooms(DetectRequest request) {
-        return call("detect", RoomsImportPrompts.DETECT_SYSTEM, RoomsImportPrompts.detectUser(request),
+        return call("detect", ai.instruction(AiFeatureCode.ROOMS_IMPORT, RoomsImportPrompts.DETECT_SYSTEM),
+                RoomsImportPrompts.detectUser(request),
                 request.images(), RoomsVisionSchemas.detect(), DetectResponse.class,
                 RoomsVisionResponseValidator::validate);
     }

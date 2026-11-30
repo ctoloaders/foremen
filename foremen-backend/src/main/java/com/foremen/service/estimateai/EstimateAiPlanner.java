@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -14,6 +15,8 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.foremen.config.estimateai.EstimateAiProperties;
+import com.foremen.service.ai.AiFeatureCode;
+import com.foremen.service.ai.AiRuntimeConfig;
 import com.foremen.service.estimateai.CatalogContextBuilder.Batch;
 import com.foremen.service.estimateai.CatalogContextBuilder.CategoryView;
 import com.foremen.service.estimateai.PlanCatalog.CatalogWork;
@@ -48,10 +51,18 @@ public class EstimateAiPlanner {
 
     private final EstimatePlanClient client;
     private final EstimateAiProperties properties;
+    private AiRuntimeConfig aiConfig = AiRuntimeConfig.passthrough();
 
     public EstimateAiPlanner(EstimatePlanClient client, EstimateAiProperties properties) {
         this.client = client;
         this.properties = properties;
+    }
+
+    @Autowired(required = false)
+    void setAiRuntimeConfig(AiRuntimeConfig aiConfig) {
+        if (aiConfig != null) {
+            this.aiConfig = aiConfig;
+        }
     }
 
     /**
@@ -74,7 +85,10 @@ public class EstimateAiPlanner {
         if (!client.isEnabled()) {
             throw new EstimateAiException(Reason.DISABLED, "Estimate AI is disabled");
         }
-        EstimateAiPrompts.Prompt system = EstimateAiPrompts.system();
+        EstimateAiPrompts.Prompt loaded = EstimateAiPrompts.system();
+        String systemText = aiConfig.instruction(AiFeatureCode.ESTIMATE_PLAN, loaded.text());
+        EstimateAiPrompts.Prompt system = new EstimateAiPrompts.Prompt(
+                systemText.equals(loaded.text()) ? loaded.version() : "custom", systemText);
         String userBlock = delimitUserInstruction(userPrompt);
         List<Long> roomIds = (rooms == null ? List.<RoomFacts>of() : rooms).stream().map(RoomFacts::id).toList();
         List<Batch> batches = CatalogContextBuilder.build(categories, properties.maxCatalogChars());

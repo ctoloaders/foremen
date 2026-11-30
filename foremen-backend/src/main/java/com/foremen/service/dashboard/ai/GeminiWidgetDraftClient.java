@@ -4,6 +4,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.foremen.config.dashboard.DashboardAiProperties;
+import com.foremen.service.ai.AiFeatureCode;
+import com.foremen.service.ai.AiRuntimeConfig;
 import com.foremen.service.dashboard.GridMath;
 import com.foremen.service.dashboard.ai.WidgetDraftException.Reason;
 import com.foremen.service.dashboard.config.WidgetConfig.Localized;
@@ -40,18 +42,26 @@ public class GeminiWidgetDraftClient implements WidgetDraftClient {
     private final WidgetDraftTransport transport;
     private final WidgetConfigValidator validator;
     private final Duration callTimeout;
+    private final AiRuntimeConfig ai;
     private final ObjectMapper mapper = new ObjectMapper();
 
     @Autowired
-    public GeminiWidgetDraftClient(DashboardAiProperties properties, WidgetConfigValidator validator) {
-        this(new GenAiWidgetDraftTransport(properties), validator, DEFAULT_CALL_TIMEOUT);
+    public GeminiWidgetDraftClient(DashboardAiProperties properties, WidgetConfigValidator validator,
+                                   AiRuntimeConfig ai) {
+        this(new GenAiWidgetDraftTransport(properties, ai), validator, DEFAULT_CALL_TIMEOUT, ai);
     }
 
     GeminiWidgetDraftClient(WidgetDraftTransport transport, WidgetConfigValidator validator,
                             Duration callTimeout) {
+        this(transport, validator, callTimeout, AiRuntimeConfig.passthrough());
+    }
+
+    private GeminiWidgetDraftClient(WidgetDraftTransport transport, WidgetConfigValidator validator,
+                                    Duration callTimeout, AiRuntimeConfig ai) {
         this.transport = transport;
         this.validator = validator;
         this.callTimeout = callTimeout;
+        this.ai = ai == null ? AiRuntimeConfig.passthrough() : ai;
     }
 
     @Override
@@ -68,7 +78,9 @@ public class GeminiWidgetDraftClient implements WidgetDraftClient {
         List<Violation> violations = List.of();
         for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
             long started = System.nanoTime();
-            String json = transport.generate(WidgetDraftPrompts.SYSTEM, prompt, schema, callTimeout);
+            String json = transport.generate(
+                    ai.instruction(AiFeatureCode.DASHBOARD_WIDGET, WidgetDraftPrompts.SYSTEM),
+                    prompt, schema, callTimeout);
             long ms = (System.nanoTime() - started) / 1_000_000;
             DraftResponse parsed = null;
             violations = List.of();

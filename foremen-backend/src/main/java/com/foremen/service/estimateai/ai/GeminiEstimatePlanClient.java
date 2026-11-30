@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.foremen.config.estimateai.EstimateAiProperties;
+import com.foremen.service.ai.AiRuntimeConfig;
 import com.foremen.service.estimateai.ai.EstimateAiException.Reason;
 
 /**
@@ -24,8 +25,8 @@ public class GeminiEstimatePlanClient implements EstimatePlanClient {
     private final ObjectMapper mapper = new ObjectMapper();
 
     @Autowired
-    public GeminiEstimatePlanClient(EstimateAiProperties properties) {
-        this(new GenAiPlanJsonTransport(properties), properties);
+    public GeminiEstimatePlanClient(EstimateAiProperties properties, AiRuntimeConfig ai) {
+        this(new GenAiPlanJsonTransport(properties, ai), properties);
     }
 
     GeminiEstimatePlanClient(PlanJsonTransport transport, EstimateAiProperties properties) {

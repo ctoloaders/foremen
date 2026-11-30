@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -21,6 +22,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.foremen.config.estimateai.EstimateAiProperties;
+import com.foremen.service.ai.AiFeatureCode;
+import com.foremen.service.ai.AiRuntimeConfig;
 import com.foremen.dao.OfferAiChatMessageDao;
 import com.foremen.dao.OfferDao;
 import com.foremen.dao.model.OfferAiChatMessageEntity;
@@ -131,6 +134,7 @@ public class OfferAiChatService {
     private final EntityManager entityManager;
     private final ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
     private final Map<Long, Semaphore> permits = new ConcurrentHashMap<>();
+    private AiRuntimeConfig aiConfig = AiRuntimeConfig.passthrough();
 
     public OfferAiChatService(OfferDao offerDao, OfferAiChatMessageDao messageDao, OfferService offerService,
                               EstimateScratchService scratch, OfferChatToolRegistry registry,
@@ -149,6 +153,13 @@ public class OfferAiChatService {
         this.lockGuard = lockGuard;
         this.transactionManager = transactionManager;
         this.entityManager = entityManager;
+    }
+
+    @Autowired(required = false)
+    void setAiRuntimeConfig(AiRuntimeConfig aiConfig) {
+        if (aiConfig != null) {
+            this.aiConfig = aiConfig;
+        }
     }
 
     // ------------------------------------------------------------------ history
@@ -201,7 +212,7 @@ public class OfferAiChatService {
         EditBuffer buffer = new EditBuffer();
         ToolContext ctx = new ToolContext(caller.role(), pre.projectId(), offerId, null, pre.snapshot(), buffer);
         List<ChatTurn> history = recentHistory(offerId, cfg.historyTurns());
-        String system = EstimateAiPrompts.chatSystem().text();
+        String system = aiConfig.instruction(AiFeatureCode.ESTIMATE_CHAT, EstimateAiPrompts.chatSystem().text());
         String snapshotText = SnapshotTextRenderer.render(pre.snapshot(), snapshotWorkCodes(pre.snapshot()),
                 null, SnapshotTextRenderer.DEFAULT_MAX_CHARS);
         List<ToolResult> results = new ArrayList<>();

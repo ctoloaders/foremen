@@ -11,6 +11,8 @@ import org.springframework.stereotype.Component;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.foremen.config.estimateai.EstimateAiProperties;
+import com.foremen.service.ai.AiFeatureCode;
+import com.foremen.service.ai.AiRuntimeConfig;
 import com.foremen.service.ai.GeminiClientFactory;
 import com.foremen.service.estimateai.ai.EstimateAiException.Reason;
 import com.google.genai.Client;
@@ -39,13 +41,15 @@ public class GeminiOfferChatClient implements OfferChatClient {
     private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(GeminiOfferChatClient.class);
 
     private final EstimateAiProperties properties;
+    private final AiRuntimeConfig ai;
     private final ObjectMapper mapper = new ObjectMapper();
     private volatile Client client;
     private final Object lock = new Object();
 
     @Autowired
-    public GeminiOfferChatClient(EstimateAiProperties properties) {
+    public GeminiOfferChatClient(EstimateAiProperties properties, AiRuntimeConfig ai) {
         this.properties = properties;
+        this.ai = ai == null ? AiRuntimeConfig.passthrough() : ai;
     }
 
     @Override
@@ -56,7 +60,7 @@ public class GeminiOfferChatClient implements OfferChatClient {
     @Override
     public ChatResponse chat(ChatRequest request) {
         EstimateAiProperties.Llm llm = properties.llm();
-        String model = llm.model();
+        String model = ai.model(AiFeatureCode.ESTIMATE_CHAT, llm.model());
         if (model == null || model.isBlank()) {
             throw new EstimateAiException(Reason.DISABLED, "foremen.estimate-ai.llm.model is not configured");
         }

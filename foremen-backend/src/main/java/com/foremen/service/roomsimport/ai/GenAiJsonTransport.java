@@ -1,6 +1,8 @@
 package com.foremen.service.roomsimport.ai;
 
 import com.foremen.config.roomsimport.RoomsImportProperties;
+import com.foremen.service.ai.AiFeatureCode;
+import com.foremen.service.ai.AiRuntimeConfig;
 import com.foremen.service.ai.GeminiClientFactory;
 import com.foremen.service.roomsimport.extract.PageImage;
 import com.google.genai.Client;
@@ -22,17 +24,23 @@ import java.util.Map;
 public class GenAiJsonTransport implements GeminiJsonTransport {
 
     private final RoomsImportProperties properties;
+    private final AiRuntimeConfig ai;
     private volatile Client client;
     private final Object lock = new Object();
 
     public GenAiJsonTransport(RoomsImportProperties properties) {
+        this(properties, AiRuntimeConfig.passthrough());
+    }
+
+    public GenAiJsonTransport(RoomsImportProperties properties, AiRuntimeConfig ai) {
         this.properties = properties;
+        this.ai = ai == null ? AiRuntimeConfig.passthrough() : ai;
     }
 
     @Override
     public String generate(String systemInstruction, String userText, List<PageImage> images,
                            Map<String, Object> responseSchema, Duration timeout) {
-        String model = properties.llm().model();
+        String model = ai.model(AiFeatureCode.ROOMS_IMPORT, properties.llm().model());
         if (model == null || model.isBlank()) {
             throw new RoomsVisionException(RoomsVisionException.Reason.DISABLED,
                     "foremen.rooms-import.llm.model is not configured");
