@@ -432,3 +432,43 @@ Screen URL: `https://dev.foremen.eu/projects/5/estimate` (labour adjustment) and
 ## Round 5 — decisions and validation results (2026-11-19)
 
 Items 3 and 4 (offer versioning, read-only offer view) moved to the "Batch 2" section of `additional-tasks.md` in this folder. Item 1 (labour adjustment reset): fixed with `@DynamicUpdate` on `EstimateLineEntity`; an integration test reproduces the race and passes; not tried with two browsers (`[~]`). Item 2 (% icon): the estimate page shows the "adjust labour price by percent" icon buttons (PASS). Item 5: the tab is named "Oferty" in the project tabs (seen in the browser); material selection removed from `OfferTab` (vitest 156 pass), not opened in the browser (`[~]`).
+
+## Round 6 (2026-12-01)
+
+Screen URL: https://dev.foremen.eu/projects/32/pricing and https://dev.foremen.eu/projects/32/estimate
+
+- [~] 1. Pricing tab: work code is missing
+  - Triage: observed: offer lines show no work code; expected: code column shown. Layer: both (check offer line DTO). Suspect: `features/project-offer/components/OfferTab.tsx`, offer line DTO/snapshot.
+  - _Depends on: none_
+  - Code done, awaiting browser validation: work code now in `RowView.code` (read-time lookup from `WorkItemEntity`, so old snapshots get it) and mapped to the matrix code column.
+- [~] 2. Pricing tab: room order is broken
+  - Triage: observed: rooms are not in the project's room order; expected: same order as the rooms and estimate tabs. Layer: both. Suspect: offer snapshot room ordering and OfferTab grouping.
+  - _Depends on: none_
+  - Code done, awaiting browser validation: snapshot rooms ordered by the project room order (`sortOrder`, then id) at build and at read time.
+- [ ] 3. Pricing tab: "client" (the report line is cut off)
+  - Triage: The report line is incomplete. Needs clarification from the user before triage. Not scheduled.
+  - _Depends on: none_
+- [~] 4. Estimate: when the offer is cleared, remove the AI flag
+  - Triage: observed: AI marker remains after the offer is cleared; expected: flag reset. Layer: backend plus frontend badge. Suspect: offer clear action in the offer service.
+  - _Depends on: none_
+  - Code done, awaiting browser validation: clearing the estimate drops `aiSummary` on save, and a rebuilt offer without summary and AI marks resets `aiGenerated`/`aiReport`.
+- [~] 5. Estimate: explicit "Create new offer" button with a warning about what happens to the old offer when there are changes not reflected in offers
+  - Triage: observed: no explicit action; expected: button with a confirmation dialog stating the fate of the previous offer when estimate changes are not in any offer. Layer: both. i18n PL and RU.
+  - _Depends on: none_
+  - Code done, awaiting browser validation: "Create new offer" button on the estimate header and on `OfferTab`, dialog `mode="new"` with a warning that existing offers stay unchanged and do not reflect estimate changes (PL/RU).
+- [~] 6. Notification to the client was not sent when the offer was sent (maybe because the actor was ADMIN)
+  - Triage: observed: no in-app notification for the client; expected: client notified with a deep link to the offer, including when the sender is ADMIN. Layer: backend. Suspect: offer send flow and recipient resolution via the generic notification service.
+  - _Depends on: none_
+  - Code done, awaiting browser validation: `OfferSentEvent` from `OfferService.send`; `OfferNotificationEmitter.onOfferSent` notifies project CLIENT members (`notification.offer.sent`, deep link `/projects/{id}/pricing`), independent of the sender role.
+- [~] 7. Notification to the manager was not sent
+  - Triage: observed: no notification for the manager; expected: project manager notified. Layer: backend. Same area as the previous bug. Open question: exact trigger and recipient role.
+  - _Depends on: none_
+  - Code done, awaiting browser validation: assumption: trigger = offer sent, recipients = project MANAGER members (`notification.offer.sentManager`), same listener.
+- [ ] V6. Validate Round 6 in browser
+  - Bring up the local stack, reproduce each fixed bug at the URL, confirm fixed.
+  - _Depends on: 1, 2, 3, 4, 5, 6, 7_
+
+## Parallel execution plan (waves) — Round 6
+
+- **Wave 1 (parallel):** 1, 2, 3, 4, 5, 6, 7
+- **Wave 2:** V6
