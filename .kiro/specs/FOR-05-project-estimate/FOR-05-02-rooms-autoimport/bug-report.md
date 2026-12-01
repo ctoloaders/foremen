@@ -95,3 +95,29 @@ Screen URL: `https://dev.foremen.eu/projects/<id>/rooms` (Generate rooms → AI 
 ## Dev validation (2026-11-27, after deploy of root `3f2cf7b` and frontend `7012e3f`)
 
 - The rooms import now runs through the estimate dialog (`GenerateRoomsDialog`, `mode = ESTIMATE`). On dev, test project 31: the start returned 202, no "AI service unavailable" message, the job reached `COMPLETED` and created 2 rooms from the text description (see FOR-05-04 dev validation). ✅
+
+## Round 4 (2026-11-30)
+
+Screen: local Docker backend startup log (no UI page). Observed at boot, thread `main`, `2026-11-30 15:46:57`.
+
+- [x] 1. Expired rooms-import jobs fail cleanup with no transaction for flush
+  - Triage: observed — `RoomsImportSweepService` warns `Failed to clean up expired rooms import job 2/6/4 (continuing): No EntityManager with actual transaction available for current thread - cannot reliably process 'flush' call`. Expected (Requirement 2.4) — terminal jobs past `expires_at` are deleted with their stored inputs and draft media. Layer: backend. Suspect: `RoomsImportSweepService.deleteExpiredJobs` loads the job and then calls `RoomsImportJobDao.deleteByJobId`, which is `@Modifying(flushAutomatically = true)`. The sweep itself is not transactional, and `onStartup` calls `sweep()` on `this`, so the shared EntityManager flushes with no transaction. The same delete inside `RoomsImportService.discard` is `@Transactional` and does not hit this. Stuck-job timeout goes through `RoomsImportJobTerminator.fail` (`REQUIRES_NEW`) and did not warn.
+  - _Requirements: 2.4, 16.3_
+  - _Depends on: none_
+- [x] 2. Orphan-object sweep fails because the local Google login expired
+  - Triage: observed — `Rooms import sweep (orphan objects) failed, skipping this run` then `POST https://oauth2.googleapis.com/token` returns `400` `invalid_grant` / `invalid_rapt`. Expected — listing `rooms-import/{jobId}/` either succeeds with the configured storage credentials or is skipped without looking like an application fault. Layer: local credentials, not application code. `deleteOrphanObjects` calls `storage.listAll()`, which refreshes the application-default token; that token needs reauthentication (`gcloud auth application-default login`). The sweep already catches the failure and continues startup. Same `invalid_rapt` was noted in Round 2 validation. No code change unless a quieter log is wanted.
+  - _Requirements: 16.3, 24.7_
+  - _Depends on: none_
+- [x] V4. Validate Round 4 from the backend startup log
+  - Rebuild and start the backend. Confirm the flush warning for jobs 2, 6 and 4 is gone and those expired rows are removed. The orphan-object `invalid_rapt` line stays until the local Google login is refreshed; after refresh, that warning is gone too.
+  - _Depends on: 1, 2_
+
+## Parallel execution plan (waves) — Round 4
+
+- **Wave 1:** 1 — transactional expired-job delete. 2 is a credential refresh, no shared file with 1.
+- **Wave 2:** V4 — startup-log validation; depends on 1 and 2.
+
+## Round 4 — validation results (2026-11-30)
+
+- **#1** `RoomsImportSweepService` deletes an expired job inside a `TransactionTemplate`, because the startup listener calls `sweep()` on the same instance and a method-level transaction would not start. Unit test `RoomsImportSweepServiceTest`: 7 tests, 0 failures. After inserting expired job 10 on project 9617, a backend restart logged `Rooms import sweep: removed 1 expired job(s)` and the row was gone. The flush warning did not appear.
+- **#2** Local application-default credentials were refreshed and copied to `.secrets/adc.json`. The same startup log has no `invalid_grant` / `invalid_rapt` and no orphan-object failure after the expired-job line, which is the step that lists the bucket.

@@ -92,3 +92,33 @@ Screen URL: https://dev.foremen.eu/projects/5/positionApprovals
 - **Wave 1:** 1 — photos. 2 — schedule-start column and sort. Different files.
 - **Wave 2:** 3 — AI search, parse, project material, and seller reuse. Do not start this leaf in parallel with 1 if both edit the material card.
 - **Wave 3:** V2 — browser validation, depends on every leaf.
+
+## Round 3 (2026-11-30)
+
+Screen: project position approval (`/projects/{id}/positionApprovals`), shown on the client call.
+
+- [x] 1. The price the client is asked to decide is the last proposed price, not the original
+  - Triage: observed after choosing an analog — the history still shows the original price. Expected: the price on the proposal and in the decision history is the price of the latest proposal. Layer: both. Suspect: the position approval proposal payload and the history list on the position card.
+  - _Requirements: the approval round stores the price the client is asked to accept_
+  - _Depends on: none_
+- [x] 2. An analog taken from a shop page prices the client at netto + 8% VAT and our purchase at 23% VAT
+  - Triage: observed the imported shop price is gross, the client price did not gain 8% VAT, and the purchase side showed 0%. Expected: the page gross is converted to netto, the client price is that netto plus 8% VAT, and the purchase price carries 23% VAT so the margin between them is visible. Layer: backend pricing on analog import, shown on the position card. Suspect: the analog import price mapping.
+  - _Requirements: client-visible price versus purchase price; margin is the difference_
+  - _Depends on: none_
+- [ ] 3. A proposal can add delivery and related goods before the client decides
+  - Triage: feature-sized. The call asked to offer paid delivery and related goods together with the analog, because the shop price often excludes them. Not a one-line price fix. New amounts on the proposal, visible to the client, included in the price they accept.
+  - _Requirements: the price the client accepts is the full price they will pay_
+  - _Depends on: 2_
+- [~] V3. Validate Round 3 in the browser — leaves 1 and 2 validated; leaf 3 (delivery and related goods) remains.
+  - Propose an analog from a real product page. The card and the history show that analog's price, the client price is netto + 8%, the purchase price includes 23%, and the margin is not zero. Delivery and related goods only if leaf 3 is in scope.
+  - _Depends on: 1, 2, 3_
+
+## Parallel execution plan (waves) — Round 3
+
+- **Wave 1:** 1 — last proposed price. 2 — VAT split. Different fields of the same proposal; do them in this order if they share the price mapper, otherwise together.
+- **Wave 2:** 3 — delivery and related goods, after the price rule in 2.
+- **Wave 3:** V3 — browser validation. Leaf 3 (delivery and related goods) was not approved and stays open.
+
+### Round 3 — validation results
+
+Leaves 1 and 2 only. On project 2 position 5236 the stored sale and purchase were both 859.90. A temporary analog at net 100 / purchase 123 made the staff row show `100,00`, `123,00`, and margin `-23,0%` instead of the original 859.90. The round was withdrawn; the position is `ACCEPTED` at 859.90 again. The propose-analog dialog shows "Zakup zawiera VAT 23%" and "Cena dla klienta (netto + 8% VAT)". `pricesFromShopBrutto(123)` is net 100, purchase 123, client gross 108. Leaf 3 was not in this pass.

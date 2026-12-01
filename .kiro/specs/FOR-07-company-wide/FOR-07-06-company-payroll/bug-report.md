@@ -291,3 +291,24 @@ Checked on `http://localhost:3000/company/payroll/21039?from=2026-11-01&to=2026-
 
 - Both bank-transfer rows offered "Powiąż z operacją". The dialog listed unlinked bank expenses around the payout date (Uber, NFLX, and others). A line smaller than the payout (3.00 against 19.00) is refused with `error.bank.link.overAllocated`.
 - Linking payout 19 to transaction 996 showed `Bank · 19/11/2026 · Plaid IRA (5555) · 19.00` on the row, the status became "Wypłacona", and the link button hid. The link was then removed so that bank line is unlinked again. Removing a payout link does not reverse payment, so payout 19 stays paid.
+
+## Round 5 (2026-11-30)
+
+Screen: `https://dev.foremen.eu/company/payroll` and the worker card, shown on the client call.
+
+- [x] 1. A benefit the company pays for the worker increases what the worker owes
+  - Triage: observed a 5 000 payout and a 200 Multisport line left a balance of −4 800 (the line was treated as earnings, so `balance = previous + earned + additional − paid`). Expected: the company paid the 200 for the worker, so he owes 5 200. The benefit is a deduction, not income. Layer: backend balance (`PayrollMonthDto.balance = previousBalance + total − paid`, `total` includes additional lines) and the line form so a company-paid benefit is entered as money the worker owes. Layer: both.
+  - _Requirements: additional lines and the carried balance (FOR-07-06 worker card)_
+  - _Depends on: none_
+- [x] V5. Validate Round 5 in the browser
+  - On a worker with no reported work, record a 5 000 payout and a 200 company-paid Multisport. The balance is −5 200.
+  - _Depends on: 1_
+
+## Parallel execution plan (waves) — Round 5
+
+- **Wave 1:** 1 — benefit sign in the balance.
+- **Wave 2:** V5 — browser validation.
+
+### Round 5 — validation results
+
+Worker card `http://localhost:3000/company/payroll/1249` for November 2026. Before: paid 1.00, balance −1.00. "Opłacone przez firmę" + Multisport 200 saved as −200.00 and the balance became −201.00. The line was then deleted; the balance returned to −1.00.

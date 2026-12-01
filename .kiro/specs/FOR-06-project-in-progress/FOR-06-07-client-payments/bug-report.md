@@ -24,3 +24,20 @@ Screen URL: https://dev.foremen.eu/projects/5/clientPayments
 - **Wave 1:** 1 — draft schedule from a chosen unaccepted offer, with the warning.
 - **Wave 2:** 2 — explicit confirm accepts the offer and regenerates the schedule. Same dialog as 1.
 - **Wave 3:** V1 — browser validation, depends on 1 and 2.
+
+## Round 2 (2026-11-30)
+
+Screen: client payments (`/projects/{id}/clientPayments`). Source: the client call.
+
+- [ ] 1. Signing the contract creates the client payment schedule from that contract's tranches
+  - Triage: feature-sized. The call rejected typing the schedule by hand. Expected: when the contract is signed, the schedule is created from the offer total and the tranche pattern of that contract. A package contract and a works-only contract use different patterns. The percentages are already enterable; the missing part is the pattern per contract type. Do not implement until those patterns are written down — the call explicitly left them for a separate meeting.
+  - _Requirements: the schedule is the contract's payment plan, based on the offer total_
+  - _Depends on: none_
+- [ ] V2. Validate Round 2 in the browser
+  - Sign a contract of each type and confirm the published schedule matches that type's tranches and the offer total, without using the manual generator.
+  - _Depends on: 1_
+
+## Parallel execution plan (waves) — Round 2
+
+- **Wave 1:** 1 — only after the tranche patterns are provided.
+- **Wave 2:** V2 — browser validation.

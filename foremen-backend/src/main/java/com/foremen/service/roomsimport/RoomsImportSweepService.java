@@ -6,6 +6,7 @@ import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -13,6 +14,8 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.foremen.config.roomsimport.RoomsImportProperties;
 import com.foremen.dao.RoomsImportJobDao;
@@ -52,6 +55,8 @@ public class RoomsImportSweepService {
     private final RoomsImportStorage storage;
     private final RoomsImportProperties properties;
     private final com.foremen.config.estimateai.EstimateAiProperties estimateProperties;
+    /** Null in unit tests, which call the DAO through a mock and never flush a persistence context. */
+    private final TransactionTemplate transactions;
 
     public RoomsImportSweepService(RoomsImportJobDao jobDao, RoomsImportJobMapper mapper,
                                    RoomsImportJobTerminator terminator, RoomsImportStorage storage,
@@ -60,17 +65,26 @@ public class RoomsImportSweepService {
                 new com.foremen.config.estimateai.EstimateAiProperties(false, null, 0, 0, null, null, null));
     }
 
-    @org.springframework.beans.factory.annotation.Autowired
     public RoomsImportSweepService(RoomsImportJobDao jobDao, RoomsImportJobMapper mapper,
                                    RoomsImportJobTerminator terminator, RoomsImportStorage storage,
                                    RoomsImportProperties properties,
                                    com.foremen.config.estimateai.EstimateAiProperties estimateProperties) {
+        this(jobDao, mapper, terminator, storage, properties, estimateProperties, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public RoomsImportSweepService(RoomsImportJobDao jobDao, RoomsImportJobMapper mapper,
+                                   RoomsImportJobTerminator terminator, RoomsImportStorage storage,
+                                   RoomsImportProperties properties,
+                                   com.foremen.config.estimateai.EstimateAiProperties estimateProperties,
+                                   PlatformTransactionManager transactionManager) {
         this.estimateProperties = estimateProperties;
         this.jobDao = jobDao;
         this.mapper = mapper;
         this.terminator = terminator;
         this.storage = storage;
         this.properties = properties;
+        this.transactions = transactionManager == null ? null : new TransactionTemplate(transactionManager);
     }
 
     /** Restart recovery: fail whatever the previous process left running beyond the timeout. */
@@ -132,11 +146,16 @@ public class RoomsImportSweepService {
         int deleted = 0;
         for (Long id : expired) {
             try {
-                RoomsImportJobEntity job = jobDao.findById(id).orElse(null);
-                var keys = job == null ? java.util.Set.<String>of() : mapper.objectKeys(job);
-                if (jobDao.deleteByJobId(id) > 0) {
+                // deleteByJobId flushes the persistence context. The startup listener calls sweep()
+                // on this instance, so a method-level transaction would not start. The template
+                // binds an EntityManager before that flush.
+                ExpiredRemoval removal = transactions == null
+                        ? removeExpiredJob(id)
+                        : transactions.execute(status -> removeExpiredJob(id));
+                if (removal != null && removal.removed()) {
                     deleted++;
                 }
+                Set<String> keys = removal == null ? Set.of() : removal.keys();
                 storage.deleteNow(keys);
                 storage.deleteJobPrefix(id);
             } catch (RuntimeException e) {
@@ -147,6 +166,16 @@ public class RoomsImportSweepService {
             log.info("Rooms import sweep: removed {} expired job(s)", deleted);
         }
         return deleted;
+    }
+
+    /** Loads the job's object keys and deletes the row. Must run inside a transaction. */
+    private ExpiredRemoval removeExpiredJob(Long id) {
+        RoomsImportJobEntity job = jobDao.findById(id).orElse(null);
+        Set<String> keys = job == null ? Set.of() : mapper.objectKeys(job);
+        return new ExpiredRemoval(jobDao.deleteByJobId(id) > 0, keys);
+    }
+
+    private record ExpiredRemoval(boolean removed, Set<String> keys) {
     }
 
     /** @return the number of orphan objects deleted */

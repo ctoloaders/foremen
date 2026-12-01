@@ -135,8 +135,11 @@ public class EstimateMatrixAssembler {
 
         List<WorkItemEntity> sortedWorks = new ArrayList<>();
         workItemDao.findAll().forEach(sortedWorks::add);
+        // Code order, not category-then-id. Groups stay (one per category); walking the works in
+        // code order inserts each group at its smallest code and appends that group's rows in
+        // code order. A work with no code sorts last, then by id.
         sortedWorks.sort(Comparator
-                .comparing(EstimateMatrixAssembler::categoryOrder, Comparator.nullsLast(Comparator.naturalOrder()))
+                .comparing(WorkItemEntity::getCode, WorkCodeOrder::compare)
                 .thenComparing(WorkItemEntity::getId, Comparator.nullsLast(Comparator.naturalOrder())));
 
         // Batch-load every work's declared consumptions ONCE (perf: was one DAO call per material
@@ -209,7 +212,7 @@ public class EstimateMatrixAssembler {
                     rowPackageFold.volume(), rowPackageFold.toMoney(),
                     unit != null ? unit.getCode() : null,
                     unit != null ? localizedName(ru, unit.getNameRU(), unit.getNamePL()) : null,
-                    effectiveUnitPrice, baseUnitPrice));
+                    effectiveUnitPrice, baseUnitPrice, work.getCode()));
         }
 
         List<WorkTypeGroupDto> groupDtos = new ArrayList<>(groups.size());
@@ -686,11 +689,6 @@ public class EstimateMatrixAssembler {
         }
         ids.sort(Comparator.naturalOrder());
         return ids;
-    }
-
-    private static Integer categoryOrder(WorkItemEntity work) {
-        WorkCategoryEntity category = work.getWorkCategory();
-        return category != null ? category.getOrderNo() : null;
     }
 
     // --- localization -----------------------------------------------------------------------

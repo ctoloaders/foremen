@@ -33,6 +33,8 @@ import java.util.List;
  *                      {@code WorkPrice.netPrice}; {@code null} when unpriced. Equals {@link #unitPrice}
  *                      until a scoped percentage-adjust overrides the effective price — the frontend
  *                      renders a discount/surcharge badge whenever {@code unitPrice != baseUnitPrice}
+ * @param workItemCode  the catalog work code (e.g. {@code 1.10}); {@code null} when the work has none.
+ *                      The matrix shows it as the first column and orders rows by it
  */
 public record WorkRowDto(
         Long workItemId,
@@ -44,12 +46,14 @@ public record WorkRowDto(
         String unitCode,
         String unitName,
         java.math.BigDecimal unitPrice,
-        java.math.BigDecimal baseUnitPrice) {
+        java.math.BigDecimal baseUnitPrice,
+        String workItemCode) {
 
     /** A row without unit / unit-price information (the pre-Round-5 shape, used by tests). */
     public WorkRowDto(Long workItemId, String workItemName, List<Long> roomTypeIds, List<CellDto> cells,
                       java.math.BigDecimal packageVolume, MoneyRange packageMoney) {
-        this(workItemId, workItemName, roomTypeIds, cells, packageVolume, packageMoney, null, null, null, null);
+        this(workItemId, workItemName, roomTypeIds, cells, packageVolume, packageMoney,
+                null, null, null, null, null);
     }
 
     /** The pre-Round-8 shape (effective price only, no separate base), used by older tests. */
@@ -57,6 +61,15 @@ public record WorkRowDto(
                       java.math.BigDecimal packageVolume, MoneyRange packageMoney,
                       String unitCode, String unitName, java.math.BigDecimal unitPrice) {
         this(workItemId, workItemName, roomTypeIds, cells, packageVolume, packageMoney,
-                unitCode, unitName, unitPrice, unitPrice);
+                unitCode, unitName, unitPrice, unitPrice, null);
+    }
+
+    /** The pre-Round-10 shape (no work code), used by older tests and the worker mask's price wipe. */
+    public WorkRowDto(Long workItemId, String workItemName, List<Long> roomTypeIds, List<CellDto> cells,
+                      java.math.BigDecimal packageVolume, MoneyRange packageMoney,
+                      String unitCode, String unitName,
+                      java.math.BigDecimal unitPrice, java.math.BigDecimal baseUnitPrice) {
+        this(workItemId, workItemName, roomTypeIds, cells, packageVolume, packageMoney,
+                unitCode, unitName, unitPrice, baseUnitPrice, null);
     }
 }

@@ -29,3 +29,20 @@ Local stack, admin on ACTIVE project 9617 (local database has no project 5). Two
 - "Zatwierdź wszystkie" approved the remaining report (353 → APPROVED) and closed the dialog; the pending band disappeared.
 - Expanded category row shows "Zatwierdź" / "Odrzuć" only on the submitted line. Approving from that row set report 354 to APPROVED and removed the buttons. Approved and rejected lines have no actions.
 - Role gate in the browser was the admin path (`canReview` on an ACTIVE project). `WorkReportServiceTest` covers an ACTIVE project MANAGER approving and a WORKER being refused. A separate WORKER login was not repeated in the browser.
+
+## Round 2 (2026-11-30)
+
+Screen: plan/actual (`/projects/{id}/planActual`). Source: the client call.
+
+- [ ] 1. From a reported overrun, send the extra quantity into the open annex for the manager
+  - Triage: feature-sized. Observed request: the foreman sees 10 planned and 12 done, agrees it with the client, reports the planned 10, and the extra 2 is proposed to the manager as additional work on the open annex (the manager then sends that annex to the client). This crosses work reports and FOR-06-08 amendments. It is not a styling fix on the gantt.
+  - _Requirements: unassigned annex work is visible on plan/actual; the annex is where extra work is collected (FOR-06-08)_
+  - _Depends on: none_
+- [ ] V2. Validate Round 2 in the browser
+  - On an active project, report a quantity above the plan and confirm the extra quantity appears as a line on the project's open annex, not as silently approved extra work.
+  - _Depends on: 1_
+
+## Parallel execution plan (waves) — Round 2
+
+- **Wave 1:** 1 — the overrun action. Needs the amendment API from FOR-06-08.
+- **Wave 2:** V2 — browser validation.

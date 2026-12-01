@@ -56,3 +56,29 @@ Screen URL: `https://dev.foremen.eu/projects/5/amendments` (`AmendmentsPanel.tsx
 - **Wave 1:** 1 — price resolution (backend + form).
 - **Wave 2:** 2 — rows editor in the same form, builds on 1.
 - **Wave 3:** V1.
+
+## Round 2 (2026-11-30)
+
+Screen: the open-annex wizard on a project (`/projects/{id}/amendments`), shown on the client call. Source: the call, not a pasted URL.
+
+- [x] 1. A volume change must price itself and only offer works that are already in the estimate
+  - Triage: observed while adding a volume change — the unit price stays empty ("надо тоже цену подставить"), and the work list is not limited to works that are actually on the estimate. Expected: the picker lists only works that already have an estimate line; the catalog unit price fills in the same way an additional work does; the line stores that price with the quantity delta. Layer: both. Suspect: `VolumeChangeForm.tsx`, `AmendmentService` volume-change path.
+  - _Requirements: 3 (VOLUME_CHANGE), the Round 1 catalog-price rule_
+  - _Depends on: none_
+- [x] 2. A volume change shows the planned quantity, the new quantity, and whether it grows or shrinks
+  - Triage: observed the form asks only for a delta, so the author has to look the planned quantity up elsewhere. Expected: the form shows the current estimate quantity for the chosen work and room, the quantity being set, and the signed difference (increase or decrease). Layer: both. Suspect: `VolumeChangeForm.tsx`; the read model must return the current room quantity.
+  - _Requirements: 3 (VOLUME_CHANGE stores a delta against the existing line)_
+  - _Depends on: 1_
+- [x] V2. Validate Round 2 in the browser
+  - On an open annex, change the volume of a work that is on the estimate: the price is filled, a work that is not on the estimate cannot be picked, and the planned quantity, the new quantity, and the sign of the change are visible before save.
+  - _Depends on: 1, 2_
+
+## Parallel execution plan (waves) — Round 2
+
+- **Wave 1:** 1 — estimate-only works and the filled price.
+- **Wave 2:** 2 — planned versus new quantity, same form as 1.
+- **Wave 3:** V2 — browser validation.
+
+### Round 2 — validation results
+
+Local project 2, `http://localhost:3000/projects/2/amendments`, change type "Zmiana ilości". The work list is the estimate (77 works, codes such as `1.01`), not the catalog. Choosing `1.01` filled the unit price `9.95` and limited rooms to those that have the work. Room "Rodziców" showed planned quantity 27; a delta of −2 showed the new quantity 25 and "Zmniejszenie". The line was not saved. `AmendmentServiceTest` passed, including the rejection when the work is not on the estimate.

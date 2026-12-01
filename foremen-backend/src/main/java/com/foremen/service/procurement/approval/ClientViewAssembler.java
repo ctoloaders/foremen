@@ -81,8 +81,14 @@ public class ClientViewAssembler {
                                  Map<Long, List<ClientOptionSource>> optionsByRound, boolean pl) {
         List<ClientOptionDto> options = new ArrayList<>();
         for (ClientOptionSource o : optionsByRound.getOrDefault(r.roundId(), List.of())) {
+            BigDecimal vat = p.saleVatRatePercent();
+            // The price the client sees for an analog is the shop gross restated at 8% VAT,
+            // whatever sale VAT the position had before.
+            if (r.kind() == ApprovalRoundKind.ANALOG) {
+                vat = new BigDecimal("8");
+            }
             ClientMoneyDto money = r.kind() == ApprovalRoundKind.PACKAGE_CHOICE
-                    ? null : money(o.unitSalePrice(), p.saleVatRatePercent(), p.quantity());
+                    ? null : money(o.unitSalePrice(), vat, p.quantity());
             options.add(new ClientOptionDto(o.optionId(),
                     item(o.materialId(), o.model(), o.sku(), o.producerNameRu(), o.producerNamePl(), o.link(),
                             o.photo(), pl),

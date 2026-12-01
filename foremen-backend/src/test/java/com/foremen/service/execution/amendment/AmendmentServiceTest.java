@@ -274,6 +274,19 @@ class AmendmentServiceTest {
             assertThat(line.getDeltaQuantity()).isEqualByComparingTo("-3.000");
             assertThat(line.getExtraUnitPrice()).isEqualByComparingTo("15.00");
         }
+
+        @Test
+        @DisplayName("VOLUME_CHANGE for a work that is not on the estimate is rejected")
+        void volumeChangeRequiresEstimateLine() {
+            stubEligible();
+            EstimateAmendmentEntity open = openAmendment();
+            when(amendmentDao.findByProjectIdAndStatus(PROJECT_ID, AmendmentStatus.OPEN))
+                    .thenReturn(Optional.of(open));
+
+            assertApiError(
+                    () -> service.addLine(PROJECT_ID, volumeChange(WORK_ITEM_ID, ROOM_ID, "-3.000", "15.00")),
+                    HttpStatus.BAD_REQUEST, "error.amendment.volumeNotOnEstimate");
+        }
     }
 
     // =======================================================================

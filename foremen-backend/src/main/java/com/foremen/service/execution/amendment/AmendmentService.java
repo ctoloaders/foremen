@@ -75,6 +75,8 @@ public class AmendmentService
     static final String NOT_ELIGIBLE = "error.amendment.notEligible";
     static final String PRICE_INVALID = "error.amendment.priceInvalid";
     static final String VOLUME_NEGATIVE = AmendmentMergeResolver.VOLUME_NEGATIVE;
+    /** A volume change must target a work that already has a quantity on the estimate. */
+    static final String VOLUME_NOT_ON_ESTIMATE = "error.amendment.volumeNotOnEstimate";
     static final String VALIDATION_WORK_ITEM = "error.amendment.validation.workItem";
     static final String VALIDATION_ROOM = "error.amendment.validation.room";
     static final String VALIDATION_QUANTITY = "error.amendment.validation.quantity";
@@ -453,6 +455,10 @@ public class AmendmentService
                 BigDecimal baseline =
                         resolveBaselineQuantity(projectId, request.workItemId(), request.roomId());
                 delta.setBaselineQuantity(baseline);
+                // A volume change is only for a work that is already on this room's estimate.
+                if (baseline.signum() == 0) {
+                    throw new ForemenApiException(HttpStatus.BAD_REQUEST, VOLUME_NOT_ON_ESTIMATE);
+                }
                 // The resulting volume (baseline + delta) must not go negative (R3.6).
                 if (baseline.add(request.deltaQuantity()).signum() < 0) {
                     throw new ForemenApiException(HttpStatus.BAD_REQUEST, VOLUME_NEGATIVE);

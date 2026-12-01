@@ -784,3 +784,47 @@ matrix, so users are not affected.
 
 Round 8 task 5 (requirements and test-cases for the override) is now covered by requirements 20-22
 and the Rounds 7-9 test-case section. Result: 5 of 5 checks passed. Round 9 closed.
+
+## Round 10 (2026-11-30)
+
+Screen URL: `https://dev.foremen.eu/projects/30/estimate` (local check: the same estimate tab).
+
+- [x] 1. Add the work code as the first column, and always sort by that code
+  - Triage: observed — the matrix's first column is the work name (`estimate.matrix.workColumn` in `WorksRoomsMatrix.tsx`). Rows are ordered by work-category order, then work-item id (`EstimateMatrixAssembler`, comparator on `categoryOrder` then `WorkItemEntity.getId`). The catalog code (`work_items.code`, e.g. `1.01`) is not on `WorkRowDto` and is not shown. Expected — a code column before the work name, and the grid always ordered by that code from smaller to larger. The order is numeric by segment, so `1.1`, `1.2`, `1.3` … `1.9`, `1.10`, `1.11` (a text sort would put `1.10` before `1.2`). A missing code sorts last, then by id. Work-category groups stay (Requirement 2); rows inside a group follow the code order, and the groups themselves follow the smallest code in the group so the whole grid reads in code order.
+  - Layer: both. Backend: append `workItemCode` on `WorkRowDto` through an extra constructor so existing `new WorkRowDto(...)` call sites keep compiling; set it in `EstimateMatrixAssembler` and copy it in `EstimateMatrixWorkerMask`; replace the id tie-break with a dotted numeric code comparator. Frontend: first column in `WorksRoomsMatrix` / `WorkTypeGroupSection` (group header colspan +1), sticky at the left, work-name column stays second. Header label in `pl.json` and `ru.json`.
+  - _Requirements: 1.1, 2.1_
+  - _Depends on: none_
+- [x] V10. Validate Round 10 in the browser
+  - Open the estimate tab. The first column is the work code. Expanding a group shows `1.9` before `1.10` and `1.11`. Groups follow the same order.
+  - _Depends on: 1_
+
+## Parallel execution plan (waves) — Round 10
+
+- **Wave 1:** 1 — code column and numeric code sort (backend DTO and frontend grid are one change).
+- **Wave 2:** V10 — browser validation; depends on 1.
+
+## Round 10 — validation results (2026-11-30)
+
+Local project 30 does not exist. Checked `http://localhost:3000/projects/2/estimate` as ADMIN.
+
+- The first header is `Kod`, then `Robota`. Expanding group 1 shows codes `1.01` … `1.09`, `1.10`, `1.11`, `1.12`.
+- Group headers run 1 through 13. Group 9 (codes `9.xx`) comes before group 10 (`10.xx`), which a text sort would reverse.
+- API `GET /api/estimates/project/2/matrix` returns the same order, including `1.09` before `1.10`.
+- `WorkCodeOrderTest` covers the reported sequence `1.1`, `1.2`, `1.9`, `1.10`, `1.11`. Frontend `WorksRoomsMatrix.test.tsx`: 35 passed.
+
+## Round 11 (2026-11-30)
+
+Screen: the estimate (`/projects/{id}/estimate`). Source: the client call. Artur compared a manual estimate in the app with the spreadsheet for the Taylora project.
+
+- [ ] 1. The estimate total adds the delivery charge the spreadsheet adds
+  - Triage: the two totals matched except the app does not add delivery. Artur named it as 2%. He will send the exact rule; until that note arrives, do not guess the base (works, materials, or the whole offer) or whether 2% is fixed. Layer: backend total plus the estimate header. Suspect: the estimate/offer total, not the work-code column from Round 10.
+  - _Requirements: 14 (header totals)_
+  - _Depends on: none_
+- [ ] V11. Validate Round 11 in the browser
+  - Rebuild the Taylora estimate. The app total equals the spreadsheet total, including the delivery charge Artur documents.
+  - _Depends on: 1_
+
+## Parallel execution plan (waves) — Round 11
+
+- **Wave 1:** 1 — only after Artur's delivery rule is attached.
+- **Wave 2:** V11 — browser validation.

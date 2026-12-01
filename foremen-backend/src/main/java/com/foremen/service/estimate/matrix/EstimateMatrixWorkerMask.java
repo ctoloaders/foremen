@@ -53,7 +53,7 @@ public final class EstimateMatrixWorkerMask {
         }
         List<CellDto> cells = r.cells() == null ? null : r.cells().stream().map(EstimateMatrixWorkerMask::cell).toList();
         return new WorkRowDto(r.workItemId(), r.workItemName(), r.roomTypeIds(), cells, r.packageVolume(),
-                r.packageMoney(), r.unitCode(), r.unitName(), null, null);
+                r.packageMoney(), r.unitCode(), r.unitName(), null, null, r.workItemCode());
     }
 
     private static CellDto cell(CellDto c) {
