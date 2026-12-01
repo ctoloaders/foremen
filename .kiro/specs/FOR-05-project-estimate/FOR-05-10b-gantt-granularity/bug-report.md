@@ -72,3 +72,25 @@ Stack: local Docker rebuilt. Screen: `http://localhost:3000/projects/2/scheduleD
   tests green).
 
 Result: 1 fixed / 0 failed.
+
+## Round 2 (2026-12-01)
+
+Screen URL: https://dev.foremen.eu/projects/32/scheduleDesign
+
+- [~] 1. Display dates properly: date header as in month mode
+  - Code done, awaiting browser validation: month band is now the top header in both zooms; day zoom = month / ISO week number / day number (`TimelineHeader.tsx`, shared `lib/monthColumns.ts`).
+  - Triage: observed: dates rendered badly; expected: the header matches the month mode. In day mode: top header = month, next header = week number, last header = day number. Layer: frontend. Suspect: `features/project-schedule`.
+  - _Depends on: none_
+- [~] 2. Add work granularity (as in plan-fact)
+  - Code done, awaiting browser validation: Categories / Works segmented control in `ScheduleToolbar` (Works expands every row to its works). The FOR-06-02 plan-fact Gantt has no granularity control in code, so the control follows the existing Week/Day toggle style. Confirm this is the intended meaning.
+  - Triage: observed: no granularity control; expected: same control as the FOR-06-02 plan-fact Gantt. Layer: frontend (reuse). Same area as bug 1.
+  - _Depends on: 1_
+- [ ] V2. Validate Round 2 in browser
+  - Bring up the local stack, reproduce each fixed bug at the URL, confirm fixed.
+  - _Depends on: 1, 2_
+
+## Parallel execution plan (waves) — Round 2
+
+- **Wave 1 (parallel):** 1
+- **Wave 2:** 2
+- **Wave 3:** V2
