@@ -64,7 +64,20 @@ public record MaterialLineDto(
         ConsumptionBasis consumptionBasis,
         boolean appliedFromPackage,
         String chosenProductPackageName,
-        boolean chosenPackageDiffersFromApplied) {
+        boolean chosenPackageDiffersFromApplied,
+        boolean manualQuantity) {
+
+    /** Compatibility constructor for callers that predate the FOR-05-14 {@code manualQuantity} flag. */
+    public MaterialLineDto(
+            Long id, ConsumptionBranch branch, Long typeId, String typeName, BigDecimal norm,
+            BigDecimal rangeMin, BigDecimal rangeMax, Long concreteMaterialId, String concreteMaterialName,
+            BigDecimal concreteNet, String normUnit, BigDecimal quantity, boolean quantityOverridden,
+            ConsumptionBasis consumptionBasis, boolean appliedFromPackage, String chosenProductPackageName,
+            boolean chosenPackageDiffersFromApplied) {
+        this(id, branch, typeId, typeName, norm, rangeMin, rangeMax, concreteMaterialId, concreteMaterialName,
+                concreteNet, normUnit, quantity, quantityOverridden, consumptionBasis, appliedFromPackage,
+                chosenProductPackageName, chosenPackageDiffersFromApplied, false);
+    }
 
     /** Whether this line has a chosen concrete product (⇒ its contribution is a point, R6.4). */
     public boolean isConcrete() {

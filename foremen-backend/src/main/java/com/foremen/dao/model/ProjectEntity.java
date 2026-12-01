@@ -62,6 +62,15 @@ public class ProjectEntity extends BaseEntity {
     private VatRateEntity vatRate;
 
     /**
+     * FOR-05-14 R1.4: the work executor named in the project's contract documents; {@code null} until
+     * chosen. Written only by {@code ProjectWorkExecutorService}; absent from the service models, so
+     * the generic project update neither reads nor overwrites it.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "work_executor_id")
+    private WorkExecutorEntity workExecutor;
+
+    /**
      * FOR-05-04 (additional tasks): whether an offer package is applied to the project's estimate.
      * With a package the estimate total is package price per m2 x apartment area + extra works
      * beyond the package; without one it is the price-list calculation. Set / cleared only by the

@@ -96,6 +96,8 @@ class EstimateWorkSetsIntegrationTest {
     @Autowired
     private RoomsSaveService roomsSaveService;
     @Autowired
+    private EstimateRoomExclusionService exclusionService;
+    @Autowired
     private CurrencyDao currencyDao;
     @Autowired
     private EstimateLineDao estimateLineDao;
@@ -126,6 +128,8 @@ class EstimateWorkSetsIntegrationTest {
     void cleanUp() {
         tx().executeWithoutResult(status -> {
             String p = "%" + runId + "%";
+            entityManager.createQuery("delete from EstimateLineRoomExclusionEntity x where x.estimate.project.id in "
+                    + "(select pr.id from ProjectEntity pr where pr.name like :p)").setParameter("p", p).executeUpdate();
             entityManager.createQuery("delete from EstimateLineRoomMaterialEntity m where m.roomQty.line.estimate.project.id in "
                     + "(select pr.id from ProjectEntity pr where pr.name like :p)").setParameter("p", p).executeUpdate();
             entityManager.createQuery("delete from EstimateLineRoomQtyEntity rq where rq.line.estimate.project.id in "
@@ -379,6 +383,42 @@ class EstimateWorkSetsIntegrationTest {
         Long newRoomId = createRoom(f).created().get(0);
 
         assertThat(workIdsInRoom(f.projectId, newRoomId)).isEmpty();
+    }
+
+    // --- FOR-05-14: excluded works after a room change ------------------------------------
+
+    @Test
+    @DisplayName("FOR-05-14: room creation flags the added line; an excluded work is not re-added; undo brings it back")
+    void exclusionSurvivesRoomChangeAndUndoRestores() {
+        Fixture f = createFixture(true);
+        standardSetService.create(new StandardWorkSetItemServiceExtendedModel(null, f.roomTypeId, f.workA));
+        standardSetService.create(new StandardWorkSetItemServiceExtendedModel(null, f.roomTypeId, f.workB));
+        Long newRoomId = createRoom(f).created().get(0);
+        assertThat(workIdsInRoom(f.projectId, newRoomId)).containsExactlyInAnyOrder(f.workA, f.workB);
+        assertThat(exclusionService.state(f.projectId).changedWorkItemIds()).contains(f.workA, f.workB);
+
+        exclusionService.acknowledge(f.projectId, f.workA);
+        assertThat(exclusionService.state(f.projectId).changedWorkItemIds()).containsExactly(f.workB);
+
+        exclusionService.exclude(f.projectId, f.workA, newRoomId);
+        assertThat(workIdsInRoom(f.projectId, newRoomId)).containsExactly(f.workB);
+        assertThat(exclusionService.state(f.projectId).exclusions()).hasSize(1);
+
+        // a later room change re-applies the standard set: the excluded work must stay out
+        tx().executeWithoutResult(status -> {
+            var estimate = estimateService.getOrCreateEntityForProject(f.projectId);
+            assignmentService.applyStandardWorkSet(estimate, roomDao.findById(newRoomId).orElseThrow());
+        });
+        assertThat(workIdsInRoom(f.projectId, newRoomId)).containsExactly(f.workB);
+
+        exclusionService.undo(f.projectId, f.workA, newRoomId);
+        assertThat(workIdsInRoom(f.projectId, newRoomId)).containsExactlyInAnyOrder(f.workA, f.workB);
+        assertThat(exclusionService.state(f.projectId).exclusions()).isEmpty();
+
+        Long audits = tx().execute(status -> entityManager.createQuery(
+                "select count(a) from AuditLogEntity a where a.entityClass = :c", Long.class)
+                .setParameter("c", EstimateRoomExclusionService.AUDIT_ENTITY_CLASS).getSingleResult());
+        assertThat(audits).isGreaterThanOrEqualTo(2L);
     }
 
     private RoomsSaveService.Result createRoom(Fixture f) {

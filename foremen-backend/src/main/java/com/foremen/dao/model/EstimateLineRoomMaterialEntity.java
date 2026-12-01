@@ -119,6 +119,15 @@ public class EstimateLineRoomMaterialEntity extends BaseEntity {
     private boolean qtyOverridden = false;
 
     /**
+     * FOR-05-14 (Requirement 6.5): the quantity was set by the estimator by hand. Unlike
+     * {@link #qtyOverridden}, which package merging also uses for its own split lines, this flag marks
+     * only user-entered values. Recalculation (room change, package merge/reset) never overwrites a
+     * line with this flag; clearing it returns the line to the derived quantity.
+     */
+    @Column(name = "manual_quantity", nullable = false)
+    private boolean manualQuantity = false;
+
+    /**
      * The copied consumption BASIS (FOR-05-05 amendment #4) so the frozen estimate is self-contained:
      * {@code PER_UNIT} ⇒ physical quantity {@code norm × Volume}; {@code PER_ROOM} ⇒ {@code norm}
      * (once per assigned room, independent of Volume). Copied from the work's

@@ -394,7 +394,8 @@ public class EstimateMatrixAssembler {
                 basis,
                 material.isAppliedFromPackage(),
                 chosenProductPackageName,
-                chosenPackageDiffersFromApplied);
+                chosenPackageDiffersFromApplied,
+                material.isManualQuantity());
     }
 
     /**

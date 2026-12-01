@@ -45,5 +45,7 @@ public record ProjectReadDto(
         /** FOR-05-04: an offer package is applied to the project estimate. */
         boolean packageApplied,
         /** FOR-05-04: the applied offer package id, or null. */
-        Long offerPackageId
+        Long offerPackageId,
+        /** FOR-05-14 R1.4: the linked work executor id, or null. */
+        Long workExecutorId
 ) {}

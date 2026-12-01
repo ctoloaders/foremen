@@ -243,6 +243,24 @@ class SignableDocumentFreezeImmutabilityTest {
     }
 
     // ------------------------------------------------------------------------------------------
+    // FOR-05-14 R1.5 — a contract cannot go to signing while the project has no work executor
+    // ------------------------------------------------------------------------------------------
+
+    @Test
+    @DisplayName("requestSignatures: CONTRACT_* document of a project without work executor is rejected 422 error.document.executor.required")
+    void requestSignaturesRejectedWithoutWorkExecutor() {
+        SignableDocumentEntity doc = document(DocumentStatus.DRAFT);
+        when(documentDao.findById(DOCUMENT_ID)).thenReturn(Optional.of(doc));
+        RequestSignaturesInput in = new RequestSignaturesInput(
+                null, null, List.of(new RequestSignaturesInput.SignerInput(null, "CLIENT")));
+
+        assertApiError(() -> service.requestSignatures(DOCUMENT_ID, in),
+                HttpStatus.UNPROCESSABLE_ENTITY, "error.document.executor.required");
+        assertNothingPersisted();
+        assertThat(doc.getStatus()).isEqualTo(DocumentStatus.DRAFT);
+    }
+
+    // ------------------------------------------------------------------------------------------
     // R1.5 / R1.6 / R3.6 — fillFormFields() is permitted only in PENDING_SIGNATURES
     // ------------------------------------------------------------------------------------------
 

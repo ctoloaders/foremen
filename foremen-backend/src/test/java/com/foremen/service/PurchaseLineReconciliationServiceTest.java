@@ -193,6 +193,39 @@ class PurchaseLineReconciliationServiceTest {
         assertThat(result.matchStatus()).isEqualTo(MatchStatus.MANUAL_UNMATCHED);
     }
 
+    // --- FOR-05-14 7.2: match candidates for the company screen --------------------------------
+
+    @Test
+    void matchCandidatesReturnsPlannedMaterialsOfTheLinesProject() {
+        @SuppressWarnings("unchecked")
+        jakarta.persistence.TypedQuery<com.foremen.dao.model.WorkItemEntity> worksQuery =
+                org.mockito.Mockito.mock(jakarta.persistence.TypedQuery.class);
+        when(entityManager.createQuery(org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.eq(com.foremen.dao.model.WorkItemEntity.class)))
+                .thenReturn(worksQuery);
+        when(worksQuery.setParameter(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(worksQuery);
+        when(worksQuery.getResultList()).thenReturn(List.of());
+
+        var result = service.matchCandidates(LINE_ID);
+
+        assertThat(result.projectId()).isEqualTo(PROJECT_ID);
+        assertThat(result.materials()).hasSize(1);
+        assertThat(result.materials().get(0).materialId()).isEqualTo(ON_ESTIMATE_MATERIAL_ID);
+        assertThat(result.materials().get(0).name()).isEqualTo("Цемент");
+    }
+
+    @Test
+    void matchCandidatesForCompanyDocumentWithoutProjectIsEmpty() {
+        line.getDocument().setProject(null);
+
+        var result = service.matchCandidates(LINE_ID);
+
+        assertThat(result.projectId()).isNull();
+        assertThat(result.materials()).isEmpty();
+        assertThat(result.workTargets()).isEmpty();
+    }
+
     // --- classify unknown / inactive category (R3.4) -------------------------------------------
 
     @Test

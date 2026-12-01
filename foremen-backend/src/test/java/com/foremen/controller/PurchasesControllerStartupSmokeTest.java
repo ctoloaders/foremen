@@ -102,6 +102,13 @@ class PurchasesControllerStartupSmokeTest {
     }
 
     @Test
+    @DisplayName("GET /{id}/match-candidates → (PURCHASES, READ)")
+    void matchCandidatesIsPurchasesRead() {
+        assertResolvesTo(handlerFor("matchCandidates", Long.class), PURCHASES, READ);
+        assertComplete(handlerFor("matchCandidates", Long.class));
+    }
+
+    @Test
     @DisplayName("PUT /{id}/match (re-link) → (PURCHASES, UPDATE)")
     void relinkIsPurchasesUpdate() {
         assertResolvesTo(handlerFor("relink", Long.class, RelinkRequestModel.class), PURCHASES, UPDATE);

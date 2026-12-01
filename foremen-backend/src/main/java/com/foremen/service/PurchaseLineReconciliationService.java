@@ -384,6 +384,32 @@ public class PurchaseLineReconciliationService
         return targets;
     }
 
+    /**
+     * FOR-05-14 (Requirement 7.2): the matching targets of the line's project for the company
+     * procurement screen. Read-only: applies the project-access guard but not the ACTIVE-stage gate
+     * (the save does). A company document without a project yields empty lists.
+     */
+    @Transactional(readOnly = true)
+    public com.foremen.service.model.MatchCandidatesModel matchCandidates(Long lineId) {
+        assertProjectAccess(lineId);
+        ProcurementLineEntity line = lineDao.findById(lineId)
+                .orElseThrow(() -> new ForemenApiException(HttpStatus.NOT_FOUND, NOT_FOUND_MESSAGE, lineId));
+        Long projectId = projectIdOf(line);
+        if (projectId == null) {
+            return new com.foremen.service.model.MatchCandidatesModel(null, List.of(), List.of());
+        }
+        List<com.foremen.service.model.MatchCandidatesModel.Material> materials = new ArrayList<>();
+        for (PlannedMaterial candidate : candidateProvider.candidatesFor(projectId)) {
+            if (candidate == null || candidate.materialId() == null) {
+                continue;
+            }
+            materials.add(new com.foremen.service.model.MatchCandidatesModel.Material(
+                    candidate.materialId(), primaryName(candidate),
+                    candidate.manufacturer(), candidate.category()));
+        }
+        return new com.foremen.service.model.MatchCandidatesModel(projectId, materials, workTargets(projectId));
+    }
+
     // --- Clear classification (R3.2) -----------------------------------------------------------
 
     /**

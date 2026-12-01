@@ -37,6 +37,7 @@ import com.foremen.dao.model.BankConnectionEntity;
 import com.foremen.dao.model.CompanyProfileEntity;
 import com.foremen.dao.model.HolderMatch;
 import com.foremen.exception.ForemenApiException;
+import com.foremen.service.WorkExecutorBankAccountLinker;
 import com.foremen.service.bank.connector.HolderInfo;
 import com.foremen.service.bank.connector.NormalizedAccount;
 import com.foremen.service.bank.ingest.IbanNormalizer;
@@ -95,6 +96,13 @@ public class BankAccountService {
     private final BankLedgerAudit audit;
     private final double nameSimilarity;
     private Clock clock = Clock.systemUTC();
+    /** Optional (absent in plain unit tests): relinks work executor accounts after a synchronization. */
+    private WorkExecutorBankAccountLinker executorLinker;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setExecutorLinker(WorkExecutorBankAccountLinker executorLinker) {
+        this.executorLinker = executorLinker;
+    }
 
     public BankAccountService(BankAccountDao accountDao,
                               BankConnectionDao connectionDao,
@@ -252,6 +260,10 @@ public class BankAccountService {
                 accountDao.save(account);
                 closed.add(account.getId());
             }
+        }
+        if (executorLinker != null) {
+            // FOR-05-14 R1.10: integration accounts were created or synchronized, so recompute the links.
+            executorLinker.relinkAll();
         }
         return new UpsertResult(results, closed, skipped);
     }

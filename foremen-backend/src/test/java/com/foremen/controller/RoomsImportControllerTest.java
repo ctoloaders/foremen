@@ -133,6 +133,7 @@ class RoomsImportControllerTest {
     void abacMapping() {
         assertThat(RoomsImportController.class.getAnnotation(PermissionResource.class).value()).isEqualTo("ROOMS");
         assertPair("start", "CREATE");
+        assertPair("startSingleRoom", "CREATE");
         assertPair("current", "READ");
         assertPair("get", "READ");
         assertPair("cancel", "CREATE");
@@ -144,7 +145,7 @@ class RoomsImportControllerTest {
                 .filter(m -> org.springframework.core.annotation.AnnotatedElementUtils
                         .hasAnnotation(m, RequestMapping.class))
                 .toList();
-        assertThat(handlers).hasSize(6);
+        assertThat(handlers).hasSize(7);
         for (Method m : handlers) {
             assertThat(resolver.classifyCompleteness(new HandlerMethod(bare, m)))
                     .as("handler %s must be COMPLETE", m.getName())

@@ -59,8 +59,16 @@ public class RoomsImportService {
         /** The FOR-05-02 behaviour. */
         public static final StartOptions ROOMS_ONLY = new StartOptions("ROOMS_ONLY", false, null);
 
+        /** FOR-05-14: recognition of exactly one room. */
+        public static final StartOptions SINGLE_ROOM =
+                new StartOptions(RoomsImportRequested.MODE_SINGLE_ROOM, false, null);
+
         public boolean isEstimate() {
             return RoomsImportRequested.MODE_ESTIMATE.equals(mode);
+        }
+
+        public boolean isSingleRoom() {
+            return RoomsImportRequested.MODE_SINGLE_ROOM.equals(mode);
         }
     }
 
@@ -142,7 +150,8 @@ public class RoomsImportService {
         job.setProject(entityManager.getReference(ProjectEntity.class, projectId));
         job.setCreator(entityManager.getReference(UserEntity.class, createdById));
         job.setStatus(RoomsImportStatus.QUEUED);
-        job.setMode(opts.isEstimate() ? RoomsImportRequested.MODE_ESTIMATE : "ROOMS_ONLY");
+        job.setMode(opts.isEstimate() ? RoomsImportRequested.MODE_ESTIMATE
+                : opts.isSingleRoom() ? RoomsImportRequested.MODE_SINGLE_ROOM : "ROOMS_ONLY");
         job.setUseExistingRooms(opts.isEstimate() && opts.useExistingRooms());
         job.setPackageCode(opts.isEstimate() ? blankToNull(opts.packageCode()) : null);
         job.setPromptText(prompt == null || prompt.isBlank() ? null : prompt);
@@ -169,7 +178,9 @@ public class RoomsImportService {
         }
         eventPublisher.publishEvent(opts.isEstimate()
                 ? new RoomsImportRequested(job.getId(), RoomsImportRequested.MODE_ESTIMATE)
-                : new RoomsImportRequested(job.getId())); // ROOMS_ONLY: the FOR-05-02 event, unchanged
+                : opts.isSingleRoom()
+                        ? new RoomsImportRequested(job.getId(), RoomsImportRequested.MODE_SINGLE_ROOM)
+                        : new RoomsImportRequested(job.getId())); // ROOMS_ONLY: the FOR-05-02 event, unchanged
         return new StartResult(job.getId(), job.getStatus());
     }
 

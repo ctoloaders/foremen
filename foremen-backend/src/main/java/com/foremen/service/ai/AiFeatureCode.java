@@ -8,6 +8,7 @@ public final class AiFeatureCode {
 
     public static final String OCR = "OCR";
     public static final String ROOMS_IMPORT = "ROOMS_IMPORT";
+    public static final String ROOMS_IMPORT_SINGLE = "ROOMS_IMPORT_SINGLE";
     public static final String ESTIMATE_PLAN = "ESTIMATE_PLAN";
     public static final String ESTIMATE_CHAT = "ESTIMATE_CHAT";
     public static final String MATERIAL_ANALOG = "MATERIAL_ANALOG";

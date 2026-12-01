@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+        FOR-05-14 (Requirement 3.8, 3.9): pending result of a room re-import. One draft per room; the room
+        changes only when the user confirms, a cancel deletes the row. The recognized values are kept as a
+        JSON document (a RoomCreateRequest), the geometry is part of it.
+    -->
+    <changeSet id="360-create-room-reimport-drafts" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="room_reimport_drafts"/>
+            </not>
+        </preConditions>
+        <createTable tableName="room_reimport_drafts">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="room_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="job_id" type="BIGINT"/>
+            <column name="recognized" type="jsonb">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_date" type="TIMESTAMP" defaultValueComputed="NOW()">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_by" type="VARCHAR(255)"/>
+            <column name="updated_date" type="TIMESTAMP"/>
+            <column name="updated_by" type="VARCHAR(255)"/>
+        </createTable>
+        <addForeignKeyConstraint constraintName="fk_rrd_room" baseTableName="room_reimport_drafts"
+                                 baseColumnNames="room_id" referencedTableName="rooms"
+                                 referencedColumnNames="id" onDelete="CASCADE"/>
+        <addUniqueConstraint tableName="room_reimport_drafts" columnNames="room_id"
+                             constraintName="uq_rrd_room"/>
+        <rollback><dropTable tableName="room_reimport_drafts"/></rollback>
+    </changeSet>
+</databaseChangeLog>

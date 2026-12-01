@@ -131,6 +131,12 @@ public class SignableDocumentService
     /** 422 when a request-signatures call supplies no signers — a document needs >= 1 (R4.2). */
     static final String SIGNERS_REQUIRED_MESSAGE = "error.document.signers.required";
 
+    /** 422 when a contract document is sent to signing and its project has no work executor (FOR-05-14 R1.5). */
+    static final String EXECUTOR_REQUIRED_MESSAGE = "error.document.executor.required";
+
+    /** Type-code prefix of contract documents (matches {@code ProjectActivationSignal}). */
+    private static final String CONTRACT_TYPE_PREFIX = "CONTRACT_";
+
     /** 409 when a signer edit targets a signature that is not {@code PENDING} (already signed/declined). */
     static final String SIGNATURE_NOT_PENDING_MESSAGE = "error.document.signature.not.pending";
 
@@ -477,6 +483,9 @@ public class SignableDocumentService
         if (signers == null || signers.isEmpty()) {
             throw new ForemenApiException(HttpStatus.UNPROCESSABLE_ENTITY, SIGNERS_REQUIRED_MESSAGE);
         }
+
+        // FOR-05-14 R1.5: a contract document needs a linked work executor before it goes to signing.
+        assertExecutorLinkedForContract(doc);
 
         // R1.3: validate the transition on the pure machine BEFORE any mutation; it throws 409 on a
         // non-DRAFT document, leaving the document unchanged.
@@ -975,13 +984,39 @@ public class SignableDocumentService
         }
     }
 
-    /** Updates an existing form field by key (null value clears it); unknown keys are ignored (R3.6). */
+    /**
+     * Sets a form field by key (null value clears it). A key the document does not hold yet is
+     * created, so a blank marker in the template body ({@code [[field:key]]}) can be filled after
+     * the freeze (R3.6).
+     */
     private void applyFormFieldValue(SignableDocumentEntity doc, String key, String value) {
         for (DocumentFormFieldEntity field : doc.getFormFields()) {
             if (field != null && key.equals(field.getKey())) {
                 field.setValue(value);
                 return;
             }
+        }
+        if (value == null || value.isBlank()) {
+            return;
+        }
+        DocumentFormFieldEntity created = new DocumentFormFieldEntity();
+        created.setDocument(doc);
+        created.setKey(key);
+        created.setValue(value);
+        doc.getFormFields().add(created);
+    }
+
+    /**
+     * FOR-05-14 R1.5: rejects (422 {@code error.document.executor.required}) sending a
+     * {@code CONTRACT_*} document to signing while its project has no work executor.
+     */
+    private void assertExecutorLinkedForContract(SignableDocumentEntity doc) {
+        String typeCode = doc.getDocumentType() != null ? doc.getDocumentType().getCode() : null;
+        if (typeCode == null || !typeCode.startsWith(CONTRACT_TYPE_PREFIX)) {
+            return;
+        }
+        if (doc.getProject() == null || doc.getProject().getWorkExecutor() == null) {
+            throw new ForemenApiException(HttpStatus.UNPROCESSABLE_ENTITY, EXECUTOR_REQUIRED_MESSAGE);
         }
     }
 

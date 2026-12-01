@@ -1,0 +1,117 @@
+package com.foremen.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.util.List;
+import java.util.Optional;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+
+import com.foremen.dao.ProjectDao;
+import com.foremen.dao.ProjectMemberDao;
+import com.foremen.dao.WorkExecutorDao;
+import com.foremen.dao.model.AssignmentStatus;
+import com.foremen.dao.model.ProjectEntity;
+import com.foremen.dao.model.ProjectMemberEntity;
+import com.foremen.dao.model.RoleEntity;
+import com.foremen.dao.model.WorkExecutorEntity;
+import com.foremen.exception.ForemenApiException;
+import com.foremen.service.bank.link.BankLedgerAudit;
+
+/** Unit tests for {@link ProjectWorkExecutorService} (FOR-05-14 R1.4, R1.7). */
+class ProjectWorkExecutorServiceTest {
+
+    private ProjectDao projectDao;
+    private ProjectMemberDao memberDao;
+    private WorkExecutorDao executorDao;
+    private BankLedgerAudit audit;
+    private ProjectWorkExecutorService service;
+    private ProjectEntity project;
+    private WorkExecutorEntity executor;
+
+    @BeforeEach
+    void setUp() {
+        projectDao = mock(ProjectDao.class);
+        memberDao = mock(ProjectMemberDao.class);
+        executorDao = mock(WorkExecutorDao.class);
+        audit = mock(BankLedgerAudit.class);
+        service = new ProjectWorkExecutorService(projectDao, memberDao, executorDao, audit);
+        project = new ProjectEntity();
+        executor = new WorkExecutorEntity();
+        executor.setId(3L);
+        when(projectDao.findById(7L)).thenReturn(Optional.of(project));
+        when(executorDao.findById(3L)).thenReturn(Optional.of(executor));
+    }
+
+    @AfterEach
+    void clear() {
+        SecurityContextHolder.clearContext();
+    }
+
+    private static void login(String name, String role) {
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                name, "n/a", List.of(new SimpleGrantedAuthority("ROLE_" + role))));
+    }
+
+    @Test
+    void adminLinksAndClearsTheExecutor() {
+        login("1", "ADMIN");
+
+        assertThat(service.set(7L, 3L)).isEqualTo(3L);
+        assertThat(project.getWorkExecutor()).isSameAs(executor);
+        verify(audit).write(eq(ProjectEntity.class), eq(7L), eq("UPDATE"), any(), any());
+
+        assertThat(service.set(7L, null)).isNull();
+        assertThat(project.getWorkExecutor()).isNull();
+    }
+
+    @Test
+    void activeManagerMemberMayLink() {
+        login("5", "MANAGER");
+        ProjectMemberEntity m = new ProjectMemberEntity();
+        RoleEntity role = new RoleEntity();
+        role.setCode("MANAGER");
+        m.setProjectRole(role);
+        m.setAssignmentStatus(AssignmentStatus.ACTIVE);
+        when(memberDao.findByUserIdAndProjectId(5L, 7L)).thenReturn(Optional.of(m));
+
+        assertThat(service.set(7L, 3L)).isEqualTo(3L);
+    }
+
+    @Test
+    void nonMemberIsForbiddenAndNothingChanges() {
+        login("9", "MANAGER");
+        when(memberDao.findByUserIdAndProjectId(9L, 7L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.set(7L, 3L))
+                .isInstanceOfSatisfying(ForemenApiException.class, e -> {
+                    assertThat(e.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(e.getMessageCode()).isEqualTo("error.project.workExecutor.forbidden");
+                });
+        assertThat(project.getWorkExecutor()).isNull();
+        verify(projectDao, never()).save(any());
+    }
+
+    @Test
+    void unknownExecutorIs404() {
+        login("1", "ADMIN");
+        when(executorDao.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.set(7L, 99L))
+                .isInstanceOfSatisfying(ForemenApiException.class,
+                        e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.NOT_FOUND));
+    }
+}

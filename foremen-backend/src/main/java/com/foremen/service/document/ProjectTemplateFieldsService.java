@@ -67,6 +67,7 @@ public class ProjectTemplateFieldsService {
     private final UserDao userDao;
     private final AuditLogDao auditLogDao;
     private final ProjectTemplateViewService templateViewService;
+    private final com.foremen.service.client.ClientProfileService clientProfileService;
 
     /**
      * Applies {@code fields} (property path → JSON value) and writes one audit row on the project.
@@ -131,6 +132,18 @@ public class ProjectTemplateFieldsService {
         }
         if (fields.containsKey("schedule.closeDate")) {
             project.setEndDate(date(fields.get("schedule.closeDate"), "schedule.closeDate"));
+        }
+
+        // FOR-05-14 R2.6: values entered at signing are written back to the client's profile in the
+        // same transaction; the profile service also audits and publishes the notification event.
+        if (client != null && (fields.containsKey("client.name") || fields.containsKey("client.lastName")
+                || fields.containsKey("client.email") || fields.containsKey("client.address"))) {
+            clientProfileService.writeBack(client,
+                    fields.containsKey("client.name") || fields.containsKey("client.lastName")
+                            ? client.getName() : null,
+                    fields.containsKey("client.email") ? client.getEmail() : null,
+                    fields.containsKey("client.address") ? text(fields.get("client.address"), "client.address")
+                            : null);
         }
 
         Map<String, Object> after = new LinkedHashMap<>();

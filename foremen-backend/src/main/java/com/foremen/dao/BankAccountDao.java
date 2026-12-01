@@ -26,6 +26,12 @@ public interface BankAccountDao extends AdminDao<BankAccountEntity, Long> {
     /** Accounts with the given normalized IBAN (internal-transfer detection). */
     List<BankAccountEntity> findByIban(String iban);
 
+    /** BANK accounts that carry an IBAN or an account number, oldest first (executor account linker). */
+    @Query("SELECT a FROM BankAccountEntity a "
+            + "WHERE a.type = com.foremen.dao.model.BankAccountType.BANK "
+            + "AND (a.iban IS NOT NULL OR a.accountNumber IS NOT NULL) ORDER BY a.id ASC")
+    List<BankAccountEntity> findBankAccountsWithNumber();
+
     /** Accounts of a type, oldest first (e.g. all CASH registers). */
     List<BankAccountEntity> findByTypeOrderByIdAsc(BankAccountType type);
 

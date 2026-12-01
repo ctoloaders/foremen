@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+        FOR-05-14 (Requirement 5): works the estimator removed after a room change. An exclusion
+        is keyed by (estimate, work item, room) rather than by estimate line, because a line is
+        dropped when its last room is removed and the exclusion must outlive it. Room-change
+        recalculation never re-adds an excluded (work, room) pair.
+        Also adds estimate_lines.changed_by_room_update, set when a room change added or changed the line.
+    -->
+    <changeSet id="305-create-estimate-line-room-exclusions" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><tableExists tableName="estimate_line_room_exclusions"/></not>
+        </preConditions>
+        <createTable tableName="estimate_line_room_exclusions">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="estimate_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="work_item_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="room_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_date" type="TIMESTAMP" defaultValueComputed="NOW()">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_by" type="VARCHAR(255)"/>
+            <column name="updated_date" type="TIMESTAMP"/>
+            <column name="updated_by" type="VARCHAR(255)"/>
+        </createTable>
+        <addForeignKeyConstraint constraintName="fk_elre_estimate" baseTableName="estimate_line_room_exclusions"
+                                 baseColumnNames="estimate_id" referencedTableName="estimates"
+                                 referencedColumnNames="id" onDelete="CASCADE"/>
+        <addForeignKeyConstraint constraintName="fk_elre_work_item" baseTableName="estimate_line_room_exclusions"
+                                 baseColumnNames="work_item_id" referencedTableName="work_items"
+                                 referencedColumnNames="id" onDelete="CASCADE"/>
+        <addForeignKeyConstraint constraintName="fk_elre_room" baseTableName="estimate_line_room_exclusions"
+                                 baseColumnNames="room_id" referencedTableName="rooms"
+                                 referencedColumnNames="id" onDelete="CASCADE"/>
+        <addUniqueConstraint constraintName="uq_elre_estimate_work_room" tableName="estimate_line_room_exclusions"
+                             columnNames="estimate_id, work_item_id, room_id"/>
+        <createIndex indexName="idx_elre_estimate" tableName="estimate_line_room_exclusions">
+            <column name="estimate_id"/>
+        </createIndex>
+        <rollback><dropTable tableName="estimate_line_room_exclusions"/></rollback>
+    </changeSet>
+    <changeSet id="305-add-estimate-lines-changed-by-room-update" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="estimate_lines" columnName="changed_by_room_update"/></not>
+        </preConditions>
+        <addColumn tableName="estimate_lines">
+            <column name="changed_by_room_update" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback><dropColumn tableName="estimate_lines" columnName="changed_by_room_update"/></rollback>
+    </changeSet>
+</databaseChangeLog>

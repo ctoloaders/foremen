@@ -47,6 +47,8 @@ class ProjectTemplateFieldsServiceTest {
     private AuditLogDao auditLogDao;
     @Mock
     private ProjectTemplateViewService templateViewService;
+    @Mock
+    private com.foremen.service.client.ClientProfileService clientProfileService;
 
     private ProjectTemplateFieldsService service;
     private final ObjectMapper json = new ObjectMapper();
@@ -54,7 +56,7 @@ class ProjectTemplateFieldsServiceTest {
     @BeforeEach
     void setUp() {
         service = new ProjectTemplateFieldsService(
-                projectDao, projectMemberDao, userDao, auditLogDao, templateViewService);
+                projectDao, projectMemberDao, userDao, auditLogDao, templateViewService, clientProfileService);
     }
 
     @Test
@@ -81,6 +83,8 @@ class ProjectTemplateFieldsServiceTest {
         assertThat(client.getName()).isEqualTo("Anna Nowak");
         assertThat(client.getEmail()).isEqualTo("anna@example.com");
         assertThat(project.getStartDate()).isEqualTo(LocalDate.of(2026, 3, 1));
+        // R2.6: name and e-mail are written back to the client profile; the address was not entered.
+        verify(clientProfileService).writeBack(client, "Anna Nowak", "anna@example.com", null);
 
         ArgumentCaptor<AuditLogEntity> captor = ArgumentCaptor.forClass(AuditLogEntity.class);
         verify(auditLogDao).save(captor.capture());

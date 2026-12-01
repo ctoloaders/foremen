@@ -2,11 +2,13 @@ package com.foremen.service.signing.merge;
 
 import java.util.List;
 
+import com.foremen.dao.model.ClientProfileEntity;
 import com.foremen.dao.model.CompanyProfileEntity;
 import com.foremen.dao.model.ProjectEntity;
 import com.foremen.dao.model.RoomEntity;
 import com.foremen.dao.model.SignableDocumentEntity;
 import com.foremen.dao.model.UserEntity;
+import com.foremen.dao.model.WorkExecutorEntity;
 
 /**
  * FOR-05-08 (Requirements 3.3, 3.8, 14.4; design §Components {@code TemplateMergeEngine +
@@ -28,8 +30,11 @@ import com.foremen.dao.model.UserEntity;
  *   <li>{@link #rooms} — the project rooms (usable area → {@code PropertyResolver});</li>
  *   <li>{@link #representative} — the executor representative, the project {@code MANAGER} /
  *       {@code FOREMAN} ({@code RepresentativeResolver}); {@code null} ⇒ unresolved;</li>
- *   <li>{@link #companyProfile} — the executor ({@code Wykonawca}) requisites
- *       ({@code CompanyRequisitesResolver}); {@code null} ⇒ its tokens are unresolved.</li>
+ *   <li>{@link #companyProfile} — the company requisites that are not part of the work executor
+ *       ({@code CompanyRequisitesResolver}); {@code null} ⇒ its tokens are unresolved;</li>
+ *   <li>{@link #workExecutor} — the project's linked work executor (FOR-05-14 R1.6); source of
+ *       {@code executor.companyName}, {@code executor.companyAddress} and {@code executor.nip};
+ *       {@code null} ⇒ those tokens are unresolved.</li>
  * </ul>
  *
  * <p>The context is a plain carrier assembled by the service layer (task 5.2 / the signing service);
@@ -46,7 +51,10 @@ import com.foremen.dao.model.UserEntity;
  * @param approvedOfferNetTotal the approved offer net total as a display string, or {@code null}
  * @param rooms                the project rooms; never {@code null}, may be empty
  * @param representative       the executor representative (MANAGER/FOREMAN), or {@code null}
- * @param companyProfile       the executor requisites, or {@code null}
+ * @param companyProfile       the company requisites, or {@code null}
+ * @param workExecutor         the project's work executor, or {@code null}
+ * @param clientProfile        the primary client's profile (FOR-05-14 R2.5), or {@code null}; its values
+ *                             take precedence over the user row for {@code client.*} tokens
  */
 public record MergeContext(
         SignableDocumentEntity document,
@@ -55,7 +63,9 @@ public record MergeContext(
         String approvedOfferNetTotal,
         List<RoomEntity> rooms,
         UserEntity representative,
-        CompanyProfileEntity companyProfile) {
+        CompanyProfileEntity companyProfile,
+        WorkExecutorEntity workExecutor,
+        ClientProfileEntity clientProfile) {
 
     public MergeContext {
         if (document == null) {
@@ -96,6 +106,8 @@ public record MergeContext(
         private List<RoomEntity> rooms = List.of();
         private UserEntity representative;
         private CompanyProfileEntity companyProfile;
+        private WorkExecutorEntity workExecutor;
+        private ClientProfileEntity clientProfile;
 
         private Builder() {
         }
@@ -135,6 +147,16 @@ public record MergeContext(
             return this;
         }
 
+        public Builder workExecutor(WorkExecutorEntity workExecutor) {
+            this.workExecutor = workExecutor;
+            return this;
+        }
+
+        public Builder clientProfile(ClientProfileEntity clientProfile) {
+            this.clientProfile = clientProfile;
+            return this;
+        }
+
         public MergeContext build() {
             return new MergeContext(
                     document,
@@ -143,7 +165,9 @@ public record MergeContext(
                     approvedOfferNetTotal,
                     rooms,
                     representative,
-                    companyProfile);
+                    companyProfile,
+                    workExecutor,
+                    clientProfile);
         }
     }
 }

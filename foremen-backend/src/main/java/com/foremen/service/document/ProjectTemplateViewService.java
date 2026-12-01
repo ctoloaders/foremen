@@ -45,6 +45,7 @@ public class ProjectTemplateViewService {
      */
     static final List<String> SUPPORTED_TOKENS = List.of(
             "client.name", "client.lastName", "client.email", "client.address",
+            "client.nip", "client.phone",
             "executor.companyName", "executor.companyAddress",
             "executor.nip", "executor.regon",
             "executor.companyRepresentativeName",

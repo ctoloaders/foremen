@@ -106,6 +106,14 @@ public class EstimateLineEntity extends BaseEntity {
     @Column(name = "unit_price_override")
     private BigDecimal unitPriceOverride;
 
+    /**
+     * FOR-05-14 (Requirement 5.1): {@code true} when a room change added this line or changed its
+     * quantity; cleared when the estimator acknowledges it. Backed by
+     * {@code estimate_lines.changed_by_room_update} (changeset 305).
+     */
+    @Column(name = "changed_by_room_update", nullable = false)
+    private boolean changedByRoomUpdate = false;
+
     /** DERIVED = sum of {@code EstimateLineRoomQty.quantity}; never hand-entered (R2.6). */
     @Column(name = "quantity", nullable = false)
     private BigDecimal quantity = BigDecimal.ZERO;

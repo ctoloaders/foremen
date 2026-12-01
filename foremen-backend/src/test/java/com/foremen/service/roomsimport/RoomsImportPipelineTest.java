@@ -147,6 +147,44 @@ class RoomsImportPipelineTest {
         assertThat(client.measureCalls.get()).isEqualTo(3);
     }
 
+    // --- Single-room import (FOR-05-14, Requirements 3.2, 3.3, 3.6) --------------------------
+
+    private void singleRoomJob(String prompt) {
+        when(loader.load(JOB)).thenReturn(java.util.Optional.of(new JobContext(JOB, PROJECT, 3L, prompt,
+                List.of(), RoomsImportRequested.MODE_SINGLE_ROOM)));
+    }
+
+    @Test
+    void singleRoom_oneRoomFound_returnsItAndSendsInstructionWithUserPrompt() {
+        singleRoomJob("STUB:MM_UNITS extra hint");
+        List<String> prompts = new java.util.ArrayList<>();
+        RoomsVisionClient capturing = new DelegatingClient(client) {
+            @Override
+            public DetectResponse detectRooms(DetectRequest request) {
+                prompts.add(request.userPrompt());
+                return super.detectRooms(request);
+            }
+        };
+
+        ImportResult result = pipeline(capturing, 1).run(JOB);
+
+        assertThat(result.rooms()).hasSize(1);
+        assertThat(prompts).hasSize(1);
+        assertThat(prompts.get(0)).startsWith(
+                com.foremen.service.roomsimport.ai.RoomsImportPrompts.SINGLE_ROOM_INSTRUCTION)
+                .endsWith("STUB:MM_UNITS extra hint");
+    }
+
+    @Test
+    void singleRoom_severalRoomsFound_failsWithoutDraft() {
+        singleRoomJob("STUB:THREE_ROOMS");
+
+        assertThatThrownBy(() -> pipeline(client, 1).run(JOB))
+                .isInstanceOfSatisfying(RoomsImportFailureException.class,
+                        e -> assertThat(e.getReason()).isEqualTo(RoomsImportErrors.FAILED_SINGLE_ROOM_MANY));
+        assertThat(client.measureCalls.get()).isZero();
+    }
+
     // --- Units and plausibility (Requirement 25) --------------------------------------------
 
     @Test

@@ -1062,4 +1062,25 @@
     <include file="database_files/changesets/290-client-identity-template-fields.xml"/>
     <include file="database_files/changesets/291-payroll-cash-account-and-seniority-snapshot.xml"/>
     <include file="database_files/changesets/292-ai-feature-configs.xml"/>
+    <!-- FOR-05-08 Round 7: MANAGER/FOREMAN read the template list for the create-document dialog. -->
+    <include file="database_files/changesets/293-grant-document-templates-read.xml"/>
+    <!-- FOR-05-14: works excluded after a room change, and the changed-by-room-update line flag. -->
+    <include file="database_files/changesets/305-estimate-line-room-exclusions.xml"/>
+    <!-- FOR-05-14 R1: work executor directory, bank accounts and WORK_EXECUTORS resource. -->
+    <include file="database_files/changesets/310-create-work-executors.xml"/>
+    <include file="database_files/changesets/311-seed-work-executors-resource.xml"/>
+    <!-- FOR-05-14: client profiles (table, backfill, CLIENT_PROFILES resource). -->
+    <include file="database_files/changesets/320-create-client-profiles.xml"/>
+    <include file="database_files/changesets/321-backfill-client-profiles.xml"/>
+    <include file="database_files/changesets/322-seed-client-profiles-resource.xml"/>
+    <!-- FOR-05-14 R6: manual_quantity flag on estimate_line_room_materials. -->
+    <include file="database_files/changesets/330-estimate-line-room-material-manual-quantity.xml"/>
+    <!-- FOR-05-14 R1.4: projects.work_executor_id. -->
+    <include file="database_files/changesets/340-project-work-executor.xml"/>
+    <!-- FOR-05-14 R1.9: executor bank account link to the bank-integration account. -->
+    <include file="database_files/changesets/350-work-executor-bank-account-link.xml"/>
+    <!-- FOR-05-14 R3.8: pending re-import draft of a room. -->
+    <include file="database_files/changesets/360-create-room-reimport-drafts.xml"/>
+    <!-- FOR-05-14 R1.4: MANAGER READ grant on WORK_EXECUTORS for the project executor selector. -->
+    <include file="database_files/changesets/380-grant-work-executors-read-manager.xml"/>
 </databaseChangeLog>

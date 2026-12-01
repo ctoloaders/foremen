@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!-- FOR-05-14 R1.4: optional reference from a project to the work executor named in its contract documents. -->
+    <changeSet id="340-add-projects-work-executor-id" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="projects" columnName="work_executor_id"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="projects">
+            <column name="work_executor_id" type="BIGINT"/>
+        </addColumn>
+        <addForeignKeyConstraint baseTableName="projects" baseColumnNames="work_executor_id"
+                                 constraintName="fk_projects_work_executor"
+                                 referencedTableName="work_executors" referencedColumnNames="id"/>
+        <createIndex tableName="projects" indexName="idx_projects_work_executor_id">
+            <column name="work_executor_id"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

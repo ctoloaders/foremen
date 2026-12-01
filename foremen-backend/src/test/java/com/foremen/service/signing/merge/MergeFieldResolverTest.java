@@ -112,7 +112,18 @@ class MergeFieldResolverTest {
                 .rooms(List.of(room(new BigDecimal("30.00")), room(new BigDecimal("42.50"))))
                 .representative(representative())
                 .companyProfile(companyProfile())
+                .workExecutor(workExecutor())
                 .build();
+    }
+
+    /** FOR-05-14 R1.6: the project's linked work executor (source of executor name / address / NIP). */
+    private static com.foremen.dao.model.WorkExecutorEntity workExecutor() {
+        com.foremen.dao.model.WorkExecutorEntity executor = new com.foremen.dao.model.WorkExecutorEntity();
+        executor.setLegalName("Wykonawca Sp. z o.o.");
+        executor.setDisplayName("Wykonawca");
+        executor.setNip("5260250995");
+        executor.setAddress("ul. Wykonawcza 5, 00-001 Warszawa");
+        return executor;
     }
 
     /** The minimum valid context: only the (bare) document is set; every other field is empty/null. */
@@ -372,15 +383,15 @@ class MergeFieldResolverTest {
         }
 
         @Test
-        @DisplayName("resolves every requisite from a populated company profile")
+        @DisplayName("resolves name, address, NIP from the work executor and the rest from the company profile")
         void resolvesPopulated() {
             MergeContext ctx = fullContext();
             assertThat(resolver.resolve(CompanyRequisitesResolver.TOKEN_NAME, ctx))
-                    .isEqualTo("Foremen Sp. z o.o.");
+                    .isEqualTo("Wykonawca Sp. z o.o.");
             assertThat(resolver.resolve(CompanyRequisitesResolver.TOKEN_ADDRESS, ctx))
-                    .isEqualTo("ul. Przykładowa 10, 00-002 Warszawa");
+                    .isEqualTo("ul. Wykonawcza 5, 00-001 Warszawa");
             assertThat(resolver.resolve(CompanyRequisitesResolver.TOKEN_NIP, ctx))
-                    .isEqualTo("1234567890");
+                    .isEqualTo("5260250995");
             assertThat(resolver.resolve(CompanyRequisitesResolver.TOKEN_REGON, ctx))
                     .isEqualTo("987654321");
             assertThat(resolver.resolve(CompanyRequisitesResolver.TOKEN_REPRESENTATIVE_NAME, ctx))
@@ -407,6 +418,19 @@ class MergeFieldResolverTest {
         }
 
         @Test
+        @DisplayName("executor tokens stay unresolved without a work executor even when a company profile exists")
+        void executorTokensNeedWorkExecutor() {
+            MergeContext ctx = MergeContext.builder()
+                    .document(bareDocument())
+                    .companyProfile(companyProfile())
+                    .build();
+            assertThat(resolver.resolve(CompanyRequisitesResolver.TOKEN_NAME, ctx)).isNull();
+            assertThat(resolver.resolve(CompanyRequisitesResolver.TOKEN_ADDRESS, ctx)).isNull();
+            assertThat(resolver.resolve(CompanyRequisitesResolver.TOKEN_NIP, ctx)).isNull();
+            assertThat(resolver.resolve(CompanyRequisitesResolver.TOKEN_REGON, ctx)).isEqualTo("987654321");
+        }
+
+        @Test
         @DisplayName("resolves null for optional requisites that are left blank")
         void unresolvedForBlankOptionalFields() {
             CompanyProfileEntity partial = new CompanyProfileEntity();
@@ -417,9 +441,10 @@ class MergeFieldResolverTest {
             MergeContext ctx = MergeContext.builder()
                     .document(bareDocument())
                     .companyProfile(partial)
+                    .workExecutor(workExecutor())
                     .build();
             assertThat(resolver.resolve(CompanyRequisitesResolver.TOKEN_NAME, ctx))
-                    .isEqualTo("Foremen Sp. z o.o.");
+                    .isEqualTo("Wykonawca Sp. z o.o.");
             assertThat(resolver.resolve(CompanyRequisitesResolver.TOKEN_REGON, ctx)).isNull();
             assertThat(resolver.resolve(CompanyRequisitesResolver.TOKEN_REPRESENTATIVE_NAME, ctx))
                     .isNull();

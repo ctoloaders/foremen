@@ -20,6 +20,9 @@ public final class RoomsImportErrors {
     public static final String FAILED_LLM_UNAVAILABLE = "error.roomsimport.failed.llm_unavailable";
     public static final String FAILED_NO_READABLE_INPUT = "error.roomsimport.failed.no_readable_input";
     public static final String FAILED_PDF_PAGES = "error.roomsimport.failed.pdf_pages";
+    public static final String FAILED_SINGLE_ROOM_NONE = "error.roomsimport.failed.single_room_none";
+    public static final String FAILED_SINGLE_ROOM_MANY = "error.roomsimport.failed.single_room_many";
+    public static final String SINGLE_ROOM_FILE = "error.roomsimport.single_room.file";
     public static final String FAILED_INTERNAL = "error.roomsimport.failed.internal";
 
     /** Key namespace of a job: {@code rooms-import/{jobId}}. */

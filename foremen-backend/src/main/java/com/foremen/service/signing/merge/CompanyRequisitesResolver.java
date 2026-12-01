@@ -5,10 +5,14 @@ import java.util.Set;
 import org.springframework.stereotype.Component;
 
 import com.foremen.dao.model.CompanyProfileEntity;
+import com.foremen.dao.model.WorkExecutorEntity;
 
 /**
  * FOR-05-08 (Requirement 3.3): resolves the executor ({@code Wykonawca}) requisites placeholder
- * group from the single admin-managed {@link CompanyProfileEntity} (design §Components resolver table
+ * group. {@code companyName}, {@code companyAddress} and {@code nip} are read from the project's
+ * linked {@link WorkExecutorEntity} (FOR-05-14 R1.6, table below shows the original company-profile
+ * sources of the remaining tokens); the rest come from the single admin-managed
+ * {@link CompanyProfileEntity} (design §Components resolver table
  * row {@code CompanyRequisitesResolver}; design key decision 7 / Open Question 1).
  *
  * <p>Templates name these fields as properties of the executor group on the print container:
@@ -57,14 +61,24 @@ public class CompanyRequisitesResolver implements MergeFieldResolver {
 
     @Override
     public String resolve(String token, MergeContext ctx) {
+        // FOR-05-14 R1.6: name, address and NIP come from the project's linked work executor. Without
+        // one they stay unresolved; there is no fallback to the company profile.
+        if (TOKEN_NAME.equals(token) || TOKEN_ADDRESS.equals(token) || TOKEN_NIP.equals(token)) {
+            WorkExecutorEntity executor = ctx.workExecutor();
+            if (executor == null) {
+                return null;
+            }
+            return switch (token) {
+                case TOKEN_NAME -> blankToNull(executor.getLegalName());
+                case TOKEN_ADDRESS -> blankToNull(executor.getAddress());
+                default -> blankToNull(executor.getNip());
+            };
+        }
         CompanyProfileEntity company = ctx.companyProfile();
         if (company == null) {
             return null;
         }
         return switch (token) {
-            case TOKEN_NAME -> blankToNull(company.getFullName());
-            case TOKEN_ADDRESS -> blankToNull(company.getRegisteredAddress());
-            case TOKEN_NIP -> blankToNull(company.getNip());
             case TOKEN_REGON -> blankToNull(company.getRegon());
             case TOKEN_REPRESENTATIVE_NAME -> blankToNull(company.getRepresentativeName());
             case TOKEN_REPRESENTATIVE_ROLE -> blankToNull(company.getRepresentativeRole());

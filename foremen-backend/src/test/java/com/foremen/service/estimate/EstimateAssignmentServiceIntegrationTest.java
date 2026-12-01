@@ -1345,6 +1345,81 @@ class EstimateAssignmentServiceIntegrationTest {
                 .isEqualByComparingTo(derived);
     }
 
+    private EstimateLineRoomMaterialEntity constructionLine(Fixture f) {
+        return tx().execute(status -> {
+            EstimateLineRoomQtyEntity rq = loadRoomQty(f.projectId, f.workItemId, f.roomId);
+            return rq.getMaterials().stream()
+                    .filter(m -> m.getBranch() == ConsumptionBranch.construction)
+                    .findFirst().orElse(null);
+        });
+    }
+
+    @Test
+    @DisplayName("FOR-05-14 R6.4/6.5/6.7/6.9: change sets the manual flag, a negative value is rejected, "
+            + "clear returns the derived quantity")
+    void forMaterialQuantityChangeAndClear() {
+        Fixture f = createFixture();
+        assignmentService.assign(f.projectId, f.workItemId, f.roomId, null);
+
+        assignmentService.changeMaterialQuantity(f.projectId, f.workItemId, f.roomId,
+                ConsumptionBranch.construction, f.constructionTypeId, new BigDecimal("4.5"));
+        EstimateLineRoomMaterialEntity line = constructionLine(f);
+        assertThat(line.isManualQuantity()).isTrue();
+        assertThat(line.getManualQty()).isEqualByComparingTo("4.5");
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> assignmentService.changeMaterialQuantity(
+                f.projectId, f.workItemId, f.roomId,
+                ConsumptionBranch.construction, f.constructionTypeId, new BigDecimal("-1")))
+                .isInstanceOfSatisfying(com.foremen.exception.ForemenApiException.class,
+                        e -> assertThat(e.getStatus().value()).isEqualTo(400));
+
+        int cleared = assignmentService.clearManualQuantity(f.projectId, f.workItemId, f.roomId,
+                ConsumptionBranch.construction, f.constructionTypeId);
+        assertThat(cleared).isEqualTo(1);
+        line = constructionLine(f);
+        assertThat(line.isManualQuantity()).isFalse();
+        assertThat(line.isQtyOverridden()).isFalse();
+        assertThat(line.getManualQty()).isNull();
+    }
+
+    @Test
+    @DisplayName("FOR-05-14 R6.2/6.4/6.6: room-wide delete removes the material, restore re-creates it "
+            + "from the work's consumption")
+    void forMaterialRoomWideDeleteAndRestore() {
+        Fixture f = createFixture();
+        assignmentService.assign(f.projectId, f.workItemId, f.roomId, null);
+
+        int removed = assignmentService.deleteMaterial(f.projectId, null, f.roomId,
+                ConsumptionBranch.construction, f.constructionTypeId);
+        assertThat(removed).isEqualTo(1);
+        assertThat(constructionLine(f)).isNull();
+
+        int restored = assignmentService.restoreMaterial(f.projectId, f.workItemId, f.roomId,
+                ConsumptionBranch.construction, f.constructionTypeId, new BigDecimal("2"));
+        assertThat(restored).isEqualTo(1);
+        EstimateLineRoomMaterialEntity line = constructionLine(f);
+        assertThat(line).isNotNull();
+        assertThat(line.getNormQty()).isEqualByComparingTo("1.5");
+        assertThat(line.isManualQuantity()).isTrue();
+        assertThat(line.getManualQty()).isEqualByComparingTo("2");
+    }
+
+    @Test
+    @DisplayName("FOR-05-14 R6.5/6.10: a manual quantity survives a package reset")
+    void forManualQuantitySurvivesPackageReset() {
+        Fixture f = createFixture();
+        assignmentService.assign(f.projectId, f.workItemId, f.roomId, null);
+        assignmentService.changeMaterialQuantity(f.projectId, f.workItemId, f.roomId,
+                ConsumptionBranch.construction, f.constructionTypeId, new BigDecimal("9"));
+
+        assignmentService.saveAndAssemble(f.projectId, List.of(
+                EstimateAssignmentService.StagedEdit.mergePackageMaterials(null)));
+
+        EstimateLineRoomMaterialEntity line = constructionLine(f);
+        assertThat(line.isManualQuantity()).isTrue();
+        assertThat(line.getManualQty()).isEqualByComparingTo("9");
+    }
+
     @Test
     @DisplayName("amendment #4: a PER_ROOM construction consumption yields physical qty = norm "
             + "(not norm × Volume), so the assembled line.quantity is the norm and the money band is "

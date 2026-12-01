@@ -64,6 +64,16 @@ public class UserService implements AdminService<
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private org.springframework.context.ApplicationEventPublisher eventPublisher;
 
+    /** FOR-05-14 (R2.1) - optional, field-injected; creates the client profile of a CLIENT user. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.foremen.service.client.ClientProfileService clientProfileService;
+
+    private void ensureClientProfile(UserEntity user) {
+        if (clientProfileService != null) {
+            clientProfileService.ensureForUser(user);
+        }
+    }
+
     private void publishUserCreated(Long userId) {
         if (eventPublisher != null && userId != null) {
             eventPublisher.publishEvent(new com.foremen.service.dashboard.UserCreatedEvent(userId));
@@ -193,6 +203,8 @@ public class UserService implements AdminService<
         entity.setSeniorityPct(resolveSeniority(entity.getRole(), model.seniorityPct()));
         dao.save(entity);
         entityManager.flush();
+        // FOR-05-14 (R2.1) - a user who receives the CLIENT role gets a client profile.
+        ensureClientProfile(entity);
         UserServiceExtendedModel result = mapper.toServiceExtendedModel(entity);
         projectAccessCache.invalidate(id);
         return result;
@@ -209,6 +221,8 @@ public class UserService implements AdminService<
     @Override
     public void afterCreate(UserEntity user) {
         inviteService.issueInvite(user);
+        // FOR-05-14 (R2.1) - a CLIENT user gets a client profile on creation.
+        ensureClientProfile(user);
     }
 
     // --- Client registration (reuses the invite create path) ---

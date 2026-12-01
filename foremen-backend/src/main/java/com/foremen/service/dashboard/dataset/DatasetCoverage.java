@@ -41,6 +41,8 @@ public final class DatasetCoverage {
             Map.entry("WORK_RELATED_WORKS", "link table of the work catalog (work to related work), no own business data (FOR-04-11)"),
             Map.entry("STANDARD_WORK_SETS", "configuration: which catalog works belong to the standard set of a room type, no own business data (FOR-04-11)"),
             Map.entry("DASHBOARD_WIDGETS", "widget definitions are dashboard configuration, not business data"),
+            Map.entry("WORK_EXECUTORS", "reference directory of contract executors (legal data, bank accounts), no dashboard value (FOR-05-14 R1.8)"),
+            Map.entry("CLIENT_PROFILES", "personal data of clients (NIP, address, phone, e-mail), never exposed to dashboards or the AI assistant (FOR-05-14 R2.8)"),
             Map.entry("AI_SETTINGS", "AI model and instruction configuration, not business data"));
 
     public static Set<String> excludedCodes() {

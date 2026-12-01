@@ -158,6 +158,15 @@ public class EstimateAssignmentService
         this.workSetResolver = workSetResolver;
     }
 
+    /**
+     * FOR-05-14 (Requirement 5.3): works the estimator excluded per room. Setter-injected so the
+     * constructor stays untouched; {@code null} (unit tests) means "nothing is excluded".
+     */
+    private com.foremen.dao.EstimateLineRoomExclusionDao exclusionDao;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setExclusionDao(com.foremen.dao.EstimateLineRoomExclusionDao exclusionDao) {
+        this.exclusionDao = exclusionDao;
+    }
     public EstimateAssignmentService(
             EstimateLineRoomMaterialDao estimateLineRoomMaterialDao,
             EstimateLineRoomMaterialServiceMapper estimateLineRoomMaterialServiceMapper,
@@ -994,6 +1003,7 @@ public class EstimateAssignmentService
         }
         material.setManualQty(edit.quantity());
         material.setQtyOverridden(true);
+        material.setManualQuantity(true);
         estimateLineRoomMaterialDao.save(material);
     }
 
@@ -1014,6 +1024,7 @@ public class EstimateAssignmentService
         }
         material.setQtyOverridden(false);
         material.setManualQty(null);
+        material.setManualQuantity(false);
         estimateLineRoomMaterialDao.save(material);
     }
 
@@ -1231,6 +1242,186 @@ public class EstimateAssignmentService
 
         estimateRecomputeService.recomputeEstimate(estimate);
         entityManager.flush();
+    }
+
+    // --- FOR-05-14 R6: material quantity correction on the work x room level -------------------
+
+    /**
+     * Changes the quantity of the material {@code (branch, typeId)} of one {@code (work, room)} cell
+     * (6.4, 6.9) and flags it as a manual value (6.5), so recalculation no longer overwrites it.
+     *
+     * @throws ForemenApiException 400 {@code error.validation} for a missing or negative quantity;
+     *                             404 when the cell or the material line does not exist
+     */
+    @Transactional
+    public EstimateLineRoomMaterialEntity changeMaterialQuantity(
+            Long projectId, Long workItemId, Long roomId, ConsumptionBranch branch, Long typeId,
+            BigDecimal quantity) {
+        if (quantity == null || quantity.signum() < 0) {
+            throw new ForemenApiException(HttpStatus.BAD_REQUEST, "error.validation", "quantity", quantity);
+        }
+        EstimateEntity estimate = resolveDraftEstimate(projectId);
+        EstimateLineRoomQtyEntity roomQty = requireCell(estimate, workItemId, roomId);
+        EstimateLineRoomMaterialEntity material = findMaterialLine(roomQty, branch, typeId);
+        if (material == null) {
+            throw new ForemenApiException(HttpStatus.NOT_FOUND, ENTITY_NOT_FOUND_MESSAGE, "typeId", typeId);
+        }
+        applyManualQuantity(material, quantity);
+        estimateRecomputeService.recomputeEstimate(estimate);
+        entityManager.flush();
+        return material;
+    }
+
+    /**
+     * Deletes the material {@code (branch, typeId)} (6.2, 6.4). With a {@code workItemId} only that
+     * {@code (work, room)} cell is affected; with {@code workItemId == null} the material is removed
+     * from every work of {@code roomId} that contains it (room-wide delete). Returns the number of
+     * removed material lines.
+     */
+    @Transactional
+    public int deleteMaterial(
+            Long projectId, Long workItemId, Long roomId, ConsumptionBranch branch, Long typeId) {
+        EstimateEntity estimate = resolveDraftEstimate(projectId);
+        resolveRoomInProject(roomId, projectId);
+        int removed = 0;
+        for (EstimateLineRoomQtyEntity roomQty : cellsOfRoom(estimate, workItemId, roomId)) {
+            if (findMaterialLine(roomQty, branch, typeId) != null) {
+                doRemoveMaterialLine(roomQty, branch, typeId);
+                removed++;
+            }
+        }
+        if (workItemId != null && removed == 0) {
+            requireCell(estimate, workItemId, roomId); // 404 for a missing cell, silent no-op otherwise
+        }
+        estimateRecomputeService.recomputeEstimate(estimate);
+        entityManager.flush();
+        return removed;
+    }
+
+    /**
+     * Restores a deleted material (6.6): re-creates the line from the work's declared consumption
+     * ({@code norm}, basis, price band), in one {@code (work, room)} cell or, with
+     * {@code workItemId == null}, in every cell of the room whose work declares that consumption.
+     * Nothing about the deletion is stored, so a material the work does not declare cannot be restored.
+     * A non-null {@code quantity} is applied as a manual value (6.9). Returns the number of cells where
+     * the line exists after the call and was created by it.
+     */
+    @Transactional
+    public int restoreMaterial(
+            Long projectId, Long workItemId, Long roomId, ConsumptionBranch branch, Long typeId,
+            BigDecimal quantity) {
+        if (quantity != null && quantity.signum() < 0) {
+            throw new ForemenApiException(HttpStatus.BAD_REQUEST, "error.validation", "quantity", quantity);
+        }
+        EstimateEntity estimate = resolveDraftEstimate(projectId);
+        resolveRoomInProject(roomId, projectId);
+        int restored = 0;
+        List<EstimateLineRoomQtyEntity> cells = cellsOfRoom(estimate, workItemId, roomId);
+        if (workItemId != null && cells.isEmpty()) {
+            throw new ForemenApiException(HttpStatus.NOT_FOUND, ENTITY_NOT_FOUND_MESSAGE, "workItemId", workItemId);
+        }
+        for (EstimateLineRoomQtyEntity roomQty : cells) {
+            if (findMaterialLine(roomQty, branch, typeId) != null
+                    || !consumptionDeclared(roomQty.getLine().getWorkItem(), branch, typeId)) {
+                continue;
+            }
+            EstimateLineRoomMaterialEntity material = doAddMaterialLine(roomQty, branch, typeId);
+            if (quantity != null) {
+                applyManualQuantity(material, quantity);
+            }
+            restored++;
+        }
+        if (workItemId != null && restored == 0 && findMaterialLine(cells.get(0), branch, typeId) == null) {
+            // the work does not declare this material, so there is nothing to restore
+            throw new ForemenApiException(HttpStatus.NOT_FOUND, ENTITY_NOT_FOUND_MESSAGE, "typeId", typeId);
+        }
+        estimateRecomputeService.recomputeEstimate(estimate);
+        entityManager.flush();
+        return restored;
+    }
+
+    /**
+     * Clears the manual-value flag (6.7): the line returns to its derived quantity (norm x volume or
+     * norm, per basis) from the next recalculation on. With {@code workItemId == null} every cell of
+     * the room that holds the material is cleared. Returns the number of cleared lines.
+     */
+    @Transactional
+    public int clearManualQuantity(
+            Long projectId, Long workItemId, Long roomId, ConsumptionBranch branch, Long typeId) {
+        EstimateEntity estimate = resolveDraftEstimate(projectId);
+        resolveRoomInProject(roomId, projectId);
+        int cleared = 0;
+        for (EstimateLineRoomQtyEntity roomQty : cellsOfRoom(estimate, workItemId, roomId)) {
+            EstimateLineRoomMaterialEntity material = findMaterialLine(roomQty, branch, typeId);
+            if (material != null && material.isManualQuantity()) {
+                material.setManualQuantity(false);
+                material.setQtyOverridden(false);
+                material.setManualQty(null);
+                estimateLineRoomMaterialDao.save(material);
+                cleared++;
+            }
+        }
+        estimateRecomputeService.recomputeEstimate(estimate);
+        entityManager.flush();
+        return cleared;
+    }
+
+    private void applyManualQuantity(EstimateLineRoomMaterialEntity material, BigDecimal quantity) {
+        material.setManualQty(quantity);
+        material.setQtyOverridden(true);
+        material.setManualQuantity(true);
+        estimateLineRoomMaterialDao.save(material);
+    }
+
+    private EstimateLineRoomQtyEntity requireCell(EstimateEntity estimate, Long workItemId, Long roomId) {
+        EstimateLineRoomQtyEntity roomQty = resolveStagedCell(estimate, workItemId, roomId);
+        if (roomQty == null) {
+            throw new ForemenApiException(HttpStatus.NOT_FOUND, ENTITY_NOT_FOUND_MESSAGE, "workItemId", workItemId);
+        }
+        return roomQty;
+    }
+
+    private RoomEntity resolveRoomInProject(Long roomId, Long projectId) {
+        RoomEntity room = resolveRoom(roomId);
+        assertRoomInProject(room, projectId);
+        return room;
+    }
+
+    /** The cells of {@code roomId}: the one of {@code workItemId}, or all of them when it is null. */
+    private List<EstimateLineRoomQtyEntity> cellsOfRoom(EstimateEntity estimate, Long workItemId, Long roomId) {
+        List<EstimateLineRoomQtyEntity> cells = new ArrayList<>();
+        for (EstimateLineEntity line : estimate.getLines()) {
+            if (line.getWorkItem() == null
+                    || (workItemId != null && !workItemId.equals(line.getWorkItem().getId()))) {
+                continue;
+            }
+            EstimateLineRoomQtyEntity roomQty = findRoomQty(line, roomId);
+            if (roomQty != null) {
+                cells.add(roomQty);
+            }
+        }
+        return cells;
+    }
+
+    /** Whether {@code work} declares a consumption of {@code (branch, typeId)}. */
+    private boolean consumptionDeclared(WorkItemEntity work, ConsumptionBranch branch, Long typeId) {
+        if (work == null || branch == null || typeId == null) {
+            return false;
+        }
+        for (WorkMaterialConsumptionEntity consumption : consumptionsOfWork(work.getId())) {
+            if (consumption.getBranch() != branch) {
+                continue;
+            }
+            Long declared = branch == ConsumptionBranch.construction
+                    ? (consumption.getConstructionMaterialType() != null
+                            ? consumption.getConstructionMaterialType().getId() : null)
+                    : (consumption.getFinishingMaterialType() != null
+                            ? consumption.getFinishingMaterialType().getId() : null);
+            if (typeId.equals(declared)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // --- material-edit primitives (shared by the public entry points + staged replay) -------
@@ -1496,7 +1687,57 @@ public class EstimateAssignmentService
                 // FOR-05-04 (R21.7): the recomputed number is no longer the AI's; overridden cells keep theirs.
                 clearAiMeta(roomQty);
                 estimateLineRoomQtyDao.save(roomQty);
+                markChangedByRoomUpdate(line);
             }
+        }
+    }
+
+    /**
+     * FOR-05-14 (Requirement 5.3): the {@code workItemId:roomId} keys the estimator excluded; room-change
+     * recalculation must not add these pairs. Empty when the estimate is unsaved or no exclusions exist.
+     */
+    private Set<String> excludedKeys(EstimateEntity estimate) {
+        if (exclusionDao == null || estimate.getId() == null) {
+            return Set.of();
+        }
+        Set<String> keys = new HashSet<>();
+        for (com.foremen.dao.model.EstimateLineRoomExclusionEntity x : exclusionDao.findByEstimateId(estimate.getId())) {
+            keys.add(exclusionKey(x.getWorkItem().getId(), x.getRoom().getId()));
+        }
+        return keys;
+    }
+
+    private static String exclusionKey(Long workItemId, Long roomId) {
+        return workItemId + ":" + roomId;
+    }
+
+    /** FOR-05-14 (Requirement 5.1): flags a line a room change added or changed. */
+    private void markChangedByRoomUpdate(EstimateLineEntity line) {
+        if (!line.isChangedByRoomUpdate()) {
+            line.setChangedByRoomUpdate(true);
+            estimateLineDao.save(line);
+        }
+    }
+
+    /**
+     * Assigns {@code work} to {@code room} as part of a room change: skipped when excluded (5.3), and the
+     * line is flagged as changed by the room update (5.1) when the cell was added or its quantity changed.
+     */
+    private void assignForRoomChange(
+            EstimateEntity estimate, WorkItemEntity work, RoomEntity room, OfferPackageEntity offerPackage,
+            Map<Long, List<WorkMaterialConsumptionEntity>> consumptionsByWork, Set<String> excluded) {
+        if (excluded.contains(exclusionKey(work.getId(), room.getId()))) {
+            return;
+        }
+        EstimateLineEntity existing = findLine(estimate, work.getId());
+        EstimateLineRoomQtyEntity before = existing == null ? null : findRoomQty(existing, room.getId());
+        BigDecimal quantityBefore = before == null ? null : before.getQuantity();
+        EstimateLineRoomQtyEntity after = doAssign(estimate, work, room, offerPackage, consumptionsByWork);
+        boolean changed = before == null
+                || quantityBefore == null || after.getQuantity() == null
+                || quantityBefore.compareTo(after.getQuantity()) != 0;
+        if (changed && after.getLine() != null) {
+            markChangedByRoomUpdate(after.getLine());
         }
     }
 
@@ -1525,6 +1766,13 @@ public class EstimateAssignmentService
     private void assignRelatedWorks(
             EstimateEntity estimate, WorkItemEntity parent, RoomEntity room, OfferPackageEntity offerPackage,
             Map<Long, List<WorkMaterialConsumptionEntity>> consumptionsByWork) {
+        assignRelatedWorks(estimate, parent, room, offerPackage, consumptionsByWork, null);
+    }
+
+    /** {@code excluded == null} is an explicit user assign (nothing skipped); non-null is a room change. */
+    private void assignRelatedWorks(
+            EstimateEntity estimate, WorkItemEntity parent, RoomEntity room, OfferPackageEntity offerPackage,
+            Map<Long, List<WorkMaterialConsumptionEntity>> consumptionsByWork, Set<String> excluded) {
         ReplayCache cache = REPLAY_CACHE.get();
         if (workSetResolver == null || (cache != null && cache.skipRelatedExpansion)) {
             return;
@@ -1541,7 +1789,11 @@ public class EstimateAssignmentService
             Map<Long, List<WorkMaterialConsumptionEntity>> withRelated = new HashMap<>(consumptionsByWork);
             withRelated.putIfAbsent(related.getId(),
                     groupConsumptionsBy(List.of(related.getId())).getOrDefault(related.getId(), List.of()));
-            doAssign(estimate, related, room, offerPackage, withRelated);
+            if (excluded != null) {
+                assignForRoomChange(estimate, related, room, offerPackage, withRelated, excluded);
+            } else {
+                doAssign(estimate, related, room, offerPackage, withRelated);
+            }
         }
     }
 
@@ -1572,13 +1824,17 @@ public class EstimateAssignmentService
         Map<Long, List<WorkMaterialConsumptionEntity>> consumptionsByWork =
                 groupConsumptionsBy(works.stream().map(WorkItemEntity::getId).distinct().toList());
         int applied = 0;
+        Set<String> excluded = excludedKeys(estimate);
         for (WorkItemEntity work : works) {
             EstimateLineEntity line = findLine(estimate, work.getId());
             if (line != null && findRoomQty(line, newRoom.getId()) != null) {
                 continue;
             }
-            doAssign(estimate, work, newRoom, offerPackage, consumptionsByWork);
-            assignRelatedWorks(estimate, work, newRoom, offerPackage, consumptionsByWork);
+            if (excluded.contains(exclusionKey(work.getId(), newRoom.getId()))) {
+                continue;
+            }
+            assignForRoomChange(estimate, work, newRoom, offerPackage, consumptionsByWork, excluded);
+            assignRelatedWorks(estimate, work, newRoom, offerPackage, consumptionsByWork, excluded);
             applied++;
         }
         return applied;
@@ -1627,10 +1883,16 @@ public class EstimateAssignmentService
         }
         Map<Long, List<WorkMaterialConsumptionEntity>> consumptionsByWork =
                 groupConsumptionsBy(works.stream().map(WorkItemEntity::getId).distinct().toList());
+        Set<String> excluded = excludedKeys(estimate);
+        int applied = 0;
         for (WorkItemEntity work : works) {
-            doAssign(estimate, work, newRoom, offerPackage, consumptionsByWork);
+            if (excluded.contains(exclusionKey(work.getId(), newRoom.getId()))) {
+                continue;
+            }
+            assignForRoomChange(estimate, work, newRoom, offerPackage, consumptionsByWork, excluded);
+            applied++;
         }
-        return works.size();
+        return applied;
     }
 
     /**
@@ -2035,7 +2297,8 @@ public class EstimateAssignmentService
                     }
                     if (material.isAppliedFromPackage()) {
                         toRemove.add(material);
-                    } else if (material.isQtyOverridden()) {
+                    } else if (material.isQtyOverridden() && !material.isManualQuantity()) {
+                        // FOR-05-14 (6.5): a value the estimator entered by hand is never reset.
                         material.setQtyOverridden(false);
                         material.setManualQty(null);
                     }
@@ -2315,6 +2578,7 @@ public class EstimateAssignmentService
                 for (EstimateLineRoomMaterialEntity material : roomQty.getMaterials()) {
                     if (material.getBranch() != ConsumptionBranch.finishing
                             || material.isAppliedFromPackage()
+                            || material.isManualQuantity() // FOR-05-14 (6.5): package merge skips manual values
                             || material.getFinishingType() == null) {
                         continue;
                     }

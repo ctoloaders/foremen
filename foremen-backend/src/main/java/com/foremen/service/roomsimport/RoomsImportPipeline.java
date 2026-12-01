@@ -38,6 +38,7 @@ import com.foremen.service.roomsimport.ai.DetectResponse.DetectedRoom;
 import com.foremen.service.roomsimport.ai.Measured;
 import com.foremen.service.roomsimport.ai.MeasureRequest;
 import com.foremen.service.roomsimport.ai.MeasureResponse;
+import com.foremen.service.roomsimport.ai.RoomsImportPrompts;
 import com.foremen.service.roomsimport.ai.RoomsVisionClient;
 import com.foremen.service.roomsimport.ai.RoomsVisionException;
 import com.foremen.service.roomsimport.classify.RoomTypeResolver;
@@ -165,6 +166,11 @@ public class RoomsImportPipeline {
         DetectResponse detected = detect(ctx, inputs, catalogue);
         Map<String, List<Warning>> roomWarnings = new LinkedHashMap<>();
         List<DetectedRoom> rooms = dedupe(detected.rooms(), roomWarnings);
+        if (ctx.isSingleRoom() && rooms.size() != 1) {
+            // FOR-05-14 (Requirement 3.3): none or several rooms -> no draft, the job fails with a message.
+            throw new RoomsImportFailureException(rooms.isEmpty()
+                    ? RoomsImportErrors.FAILED_SINGLE_ROOM_NONE : RoomsImportErrors.FAILED_SINGLE_ROOM_MANY);
+        }
         CountRule.evaluate(detected.statedRoomCount(), rooms.size()).ifPresent(projectWarnings::add);
         if (rooms.isEmpty()) {
             projectWarnings.add(new Warning(WarningCodes.NO_ROOMS_DETECTED, Severity.WARNING, null, null,
@@ -267,7 +273,7 @@ public class RoomsImportPipeline {
             }
             List<PageImage> slice = images.subList(Math.min(images.size(), b * DETECT_IMAGE_BATCH),
                     Math.min(images.size(), (b + 1) * DETECT_IMAGE_BATCH));
-            DetectRequest req = new DetectRequest(ctx.prompt(), b == 0 ? texts : List.of(), slice, types);
+            DetectRequest req = new DetectRequest(detectPrompt(ctx), b == 0 ? texts : List.of(), slice, types);
             DetectResponse resp;
             try {
                 resp = vision.detectRooms(req);
@@ -282,6 +288,19 @@ public class RoomsImportPipeline {
             }
         }
         return new DetectResponse(merged, stated, null);
+    }
+
+    /**
+     * The prompt of the detection call. A single-room job (FOR-05-14, Requirement 3.6) prepends the
+     * single-room instruction from the AI config (code default in {@link RoomsImportPrompts}) to the
+     * optional user prompt; a whole-plan job passes the user prompt unchanged.
+     */
+    private String detectPrompt(JobContext ctx) {
+        if (!ctx.isSingleRoom()) {
+            return ctx.prompt();
+        }
+        String base = aiConfig.instruction(AiFeatureCode.ROOMS_IMPORT_SINGLE, RoomsImportPrompts.SINGLE_ROOM_INSTRUCTION);
+        return ctx.prompt() == null || ctx.prompt().isBlank() ? base : base + "\n\n" + ctx.prompt().strip();
     }
 
     private static DetectedRoom withUniqueTempId(DetectedRoom r, List<DetectedRoom> existing, int batch) {

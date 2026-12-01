@@ -4,6 +4,8 @@ import java.util.Set;
 
 import org.springframework.stereotype.Component;
 
+import com.foremen.dao.model.ClientProfileEntity;
+import com.foremen.dao.model.ClientType;
 import com.foremen.dao.model.ProjectEntity;
 import com.foremen.dao.model.UserEntity;
 
@@ -23,6 +25,10 @@ import com.foremen.dao.model.UserEntity;
  *   <tr><td>{@code {client.idDocument}}</td><td>{@link UserEntity#getIdentityDocument()}</td></tr>
  * </table>
  *
+ * <p>FOR-05-14 R2.5: name, email, address, phone and NIP ({@code client.nip}, company clients only)
+ * are read from {@link MergeContext#clientProfile()} first; the user row and the project address are
+ * the fallback when the profile value is blank.
+ *
  * <p>All tokens resolve against {@link MergeContext#primaryClient()}; when the project has no CLIENT
  * member every token is unresolved ({@code null}). {@code {client.lastName}} is {@code null} unless
  * the stored name actually contains a surname token — the platform keeps a single {@code name}
@@ -38,8 +44,12 @@ public class ClientResolver implements MergeFieldResolver {
     static final String TOKEN_CONTACT_ADDRESS = "client.address";
     static final String TOKEN_PESEL = "client.pesel";
     static final String TOKEN_ID_DOCUMENT = "client.idDocument";
+    static final String TOKEN_NIP = "client.nip";
+    static final String TOKEN_PHONE = "client.phone";
 
     private static final Set<String> TOKENS = Set.of(
+            TOKEN_NIP,
+            TOKEN_PHONE,
             TOKEN_CONTACT_NAME,
             TOKEN_CONTACT_LAST_NAME,
             TOKEN_CONTACT_EMAIL,
@@ -55,11 +65,23 @@ public class ClientResolver implements MergeFieldResolver {
     @Override
     public String resolve(String token, MergeContext ctx) {
         UserEntity client = ctx.primaryClient();
+        // FOR-05-14 R2.5: the client profile wins; the user row and project address are the fallback.
+        ClientProfileEntity profile = ctx.clientProfile();
         return switch (token) {
-            case TOKEN_CONTACT_NAME -> client == null ? null : blankToNull(client.getName());
-            case TOKEN_CONTACT_LAST_NAME -> client == null ? null : lastName(client.getName());
-            case TOKEN_CONTACT_EMAIL -> client == null ? null : blankToNull(client.getEmail());
-            case TOKEN_CONTACT_ADDRESS -> projectAddress(ctx);
+            case TOKEN_CONTACT_NAME -> client == null ? null
+                    : firstNonBlank(profile == null ? null : profile.getName(), client.getName());
+            case TOKEN_CONTACT_LAST_NAME -> client == null ? null
+                    : lastName(firstNonBlank(profile == null ? null : profile.getName(), client.getName()));
+            case TOKEN_CONTACT_EMAIL -> client == null ? null
+                    : firstNonBlank(profile == null ? null : profile.getDocumentEmail(), client.getEmail());
+            case TOKEN_CONTACT_ADDRESS -> {
+                String own = profile == null ? null : blankToNull(profile.getAddress());
+                yield own != null ? own : projectAddress(ctx);
+            }
+            case TOKEN_NIP -> profile == null || profile.getClientType() != ClientType.COMPANY
+                    ? null : blankToNull(profile.getNip());
+            case TOKEN_PHONE -> client == null ? null
+                    : firstNonBlank(profile == null ? null : profile.getPhone(), client.getPhone());
             case TOKEN_PESEL -> client == null ? null : blankToNull(client.getPesel());
             case TOKEN_ID_DOCUMENT -> client == null ? null : blankToNull(client.getIdentityDocument());
             default -> null;
@@ -91,6 +113,11 @@ public class ClientResolver implements MergeFieldResolver {
         }
         String formatted = blankToNull(project.getFormattedAddress());
         return formatted != null ? formatted : blankToNull(project.getAddress());
+    }
+
+    private static String firstNonBlank(String first, String second) {
+        String value = blankToNull(first);
+        return value != null ? value : blankToNull(second);
     }
 
     private static String blankToNull(String value) {

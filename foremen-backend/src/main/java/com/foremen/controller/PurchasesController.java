@@ -17,6 +17,7 @@ import java.util.List;
 import com.foremen.config.security.PermissionResource;
 import com.foremen.config.security.RequiresPermission;
 import com.foremen.controller.model.ClassifyRequestModel;
+import com.foremen.controller.model.MatchCandidatesDto;
 import com.foremen.controller.model.PurchaseLineDtoModel;
 import com.foremen.controller.model.PurchaseLineListResponseModel;
 import com.foremen.controller.model.RelinkRequestModel;
@@ -26,6 +27,7 @@ import com.foremen.service.model.WorkLinkSuggestion;
 import com.foremen.controller.model.mapper.PurchaseLineControllerMapper;
 import com.foremen.dao.model.MatchStatus;
 import com.foremen.service.PurchaseLineReconciliationService;
+import com.foremen.service.model.MatchCandidatesModel;
 import com.foremen.service.model.WorkTargetItemModel;
 import com.foremen.service.model.WorkTargetModel;
 
@@ -184,6 +186,31 @@ public class PurchasesController {
             targets.add(new WorkTargetDto(target.workCategoryId(), target.workCategoryName(), works));
         }
         return ResponseEntity.ok(targets);
+    }
+
+    /**
+     * Matching targets (purchase-plan materials, estimate works) of the line's project, for the
+     * company procurement "Match" dialog (FOR-05-14, Requirement 7.2). The save reuses
+     * {@code PUT /{id}/match} and {@code PUT /{id}/work-link} (Requirement 7.3).
+     */
+    @GetMapping("/{id}/match-candidates")
+    @RequiresPermission(resource = RESOURCE, operation = READ)
+    public ResponseEntity<MatchCandidatesDto> matchCandidates(@PathVariable Long id) {
+        MatchCandidatesModel model = service.matchCandidates(id);
+        List<MatchCandidatesDto.Material> materials = new ArrayList<>();
+        for (MatchCandidatesModel.Material m : model.materials()) {
+            materials.add(new MatchCandidatesDto.Material(
+                    m.materialId(), m.name(), m.manufacturer(), m.category()));
+        }
+        List<WorkTargetDto> targets = new ArrayList<>();
+        for (WorkTargetModel target : model.workTargets()) {
+            List<WorkTargetDto.Item> works = new ArrayList<>();
+            for (WorkTargetItemModel work : target.works()) {
+                works.add(new WorkTargetDto.Item(work.workItemId(), work.workItemName()));
+            }
+            targets.add(new WorkTargetDto(target.workCategoryId(), target.workCategoryName(), works));
+        }
+        return ResponseEntity.ok(new MatchCandidatesDto(model.projectId(), materials, targets));
     }
 
     /** Suggests a work category when no planned material fits. Does not save the link. */

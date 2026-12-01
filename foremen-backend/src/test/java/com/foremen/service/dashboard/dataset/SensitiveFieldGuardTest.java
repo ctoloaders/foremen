@@ -32,7 +32,7 @@ class SensitiveFieldGuardTest extends AbstractDatasetIntegrationTest {
             "snapshotAfter", "body", "deepLink", "originalText", "documentUri", "contentHash",
             "rawObjectKey", "processedObjectKey", "storageUri", "supplierNip", "counterpartyIban",
             "counterpartyKey", "holderName", "lastErrorMessage", "bankLogoUrl", "contactPerson",
-            "aiInstructions", "aiReport");
+            "aiInstructions", "aiReport", "bankAccountId");
 
     @Autowired
     private DatasetRegistry registry;

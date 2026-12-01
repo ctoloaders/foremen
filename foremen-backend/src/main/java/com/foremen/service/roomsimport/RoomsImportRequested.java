@@ -14,6 +14,9 @@ public record RoomsImportRequested(Long jobId, String mode) {
     /** The mode value of the estimate pipeline. */
     public static final String MODE_ESTIMATE = "ESTIMATE";
 
+    /** FOR-05-14: the mode value of a single-room recognition job (handled by {@link RoomsImportWorker}). */
+    public static final String MODE_SINGLE_ROOM = "SINGLE_ROOM";
+
     /** A rooms-only request (the FOR-05-02 shape). */
     public RoomsImportRequested(Long jobId) {
         this(jobId, null);

@@ -17,6 +17,12 @@ public final class RoomsImportPrompts {
             Set statedRoomCount only if the inputs explicitly state how many rooms there are.
             Respond with JSON only.""";
 
+    /** FOR-05-14: added to the detection prompt of a single-room import (AI config {@code ROOMS_IMPORT_SINGLE}). */
+    public static final String SINGLE_ROOM_INSTRUCTION = """
+            The input shows ONE room (a crop of a plan or a single drawing). Return exactly one room entry
+            for it. If several rooms are visible, return only the room that fills most of the image.
+            Return no rooms only when no room can be recognized.""";
+
     public static final String MEASURE_SYSTEM = """
             You extract the dimensions of ONE room from the given image and/or text.
             FIRST decide which of the six room templates below is the closest to the floor outline and return it

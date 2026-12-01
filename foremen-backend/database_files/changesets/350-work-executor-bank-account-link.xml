@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!-- FOR-05-14 R1.9: reference from an executor account to the matching bank-integration account. -->
+    <changeSet id="350-work-executor-bank-account-link" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="work_executor_bank_accounts" columnName="bank_account_id"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="work_executor_bank_accounts">
+            <column name="bank_account_id" type="BIGINT"/>
+        </addColumn>
+        <sql>
+            ALTER TABLE work_executor_bank_accounts ADD CONSTRAINT fk_weba_bank_account
+                FOREIGN KEY (bank_account_id) REFERENCES bank_accounts(id) ON DELETE SET NULL;
+        </sql>
+        <createIndex tableName="work_executor_bank_accounts" indexName="idx_weba_bank_account">
+            <column name="bank_account_id"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

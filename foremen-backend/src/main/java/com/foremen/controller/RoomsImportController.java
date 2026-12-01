@@ -22,8 +22,10 @@ import com.foremen.config.security.RequiresPermission;
 import com.foremen.controller.model.RoomsImportJobDto;
 import com.foremen.controller.model.RoomsImportStartResponse;
 import com.foremen.exception.ForemenApiException;
+import com.foremen.service.estimateai.AiRunMode;
 import com.foremen.service.estimateai.EstimateAiStartGuard;
 import com.foremen.service.roomsimport.RoomsImportAccessGuard;
+import com.foremen.service.roomsimport.RoomsImportErrors;
 import com.foremen.service.roomsimport.RoomsImportJobReader;
 import com.foremen.service.roomsimport.RoomsImportService;
 import com.foremen.service.roomsimport.RoomsImportUploadValidator;
@@ -71,10 +73,15 @@ public class RoomsImportController {
             @RequestParam(value = "mode", required = false) String mode,
             @RequestParam(value = "useExistingRooms", required = false) Boolean useExistingRooms,
             @RequestParam(value = "packageCode", required = false) String packageCode,
+            @RequestParam(value = "runMode", required = false) String runMode,
             @RequestPart(value = "files", required = false) List<MultipartFile> files) {
         accessGuard.assertProjectAccess(projectId);
-        boolean estimate = parseEstimateMode(mode);
-        boolean existing = estimate && Boolean.TRUE.equals(useExistingRooms);
+        // FOR-05-14 (4.3, 4.5): runMode drives the steps; absent = the legacy mode/useExistingRooms behaviour.
+        AiRunMode run = AiRunMode.parse(runMode);
+        boolean estimate = run != null ? run.runsEstimate() : parseEstimateMode(mode);
+        boolean existing = run != null
+                ? run.usesExistingRooms()
+                : estimate && Boolean.TRUE.equals(useExistingRooms);
         if (estimate) {
             // FOR-05-04: permissions, feature switch, estimate lock, no-rooms: before anything is stored.
             estimateStartGuard.assertCanStart(projectId, existing, packageCode);
@@ -92,6 +99,35 @@ public class RoomsImportController {
         RoomsImportService.StartResult started = estimate
                 ? service.start(projectId, userId, prompt, valid, options)
                 : service.start(projectId, userId, prompt, valid); // ROOMS_ONLY: the FOR-05-02 call, unchanged
+        return ResponseEntity.status(HttpStatus.ACCEPTED)
+                .body(new RoomsImportStartResponse(started.jobId(), started.status()));
+    }
+
+    /**
+     * FOR-05-14 (Requirements 3.2-3.4, 3.6): recognizes exactly one room from one image or PDF page,
+     * through the same job pipeline as the whole-plan import. Multipart {@code file} (exactly one) and an
+     * optional {@code prompt}. {@code 202 {jobId,status}}; poll the job as usual. When the recognition
+     * finds none or several rooms, the job fails ({@code single_room_none} / {@code single_room_many})
+     * and holds no draft, so nothing is created.
+     */
+    @PostMapping(value = "/project/{projectId}/autoimport/single-room",
+            consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @RequiresPermission(resource = RESOURCE, operation = CREATE)
+    public ResponseEntity<RoomsImportStartResponse> startSingleRoom(
+            @PathVariable Long projectId,
+            @RequestParam(value = "prompt", required = false) String prompt,
+            @RequestPart(value = "files", required = false) List<MultipartFile> files) {
+        accessGuard.assertProjectAccess(projectId);
+        List<MultipartFile> valid = validator.validate(null, files);
+        if (valid.size() != 1) {
+            throw new ForemenApiException(HttpStatus.BAD_REQUEST, RoomsImportErrors.SINGLE_ROOM_FILE);
+        }
+        Long userId = RoomsImportAccessGuard.currentUserId();
+        if (userId == null) {
+            throw new ForemenApiException(HttpStatus.FORBIDDEN, "error.access.denied");
+        }
+        RoomsImportService.StartResult started = service.start(projectId, userId, prompt, valid,
+                RoomsImportService.StartOptions.SINGLE_ROOM);
         return ResponseEntity.status(HttpStatus.ACCEPTED)
                 .body(new RoomsImportStartResponse(started.jobId(), started.status()));
     }

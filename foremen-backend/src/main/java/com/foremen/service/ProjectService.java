@@ -534,7 +534,8 @@ public class ProjectService
                 firstOrNull(clients),
                 model.getVatRateId(),
                 entity != null && entity.isPackageApplied(),
-                offerPackageIdOf(entity));
+                offerPackageIdOf(entity),
+                workExecutorIdOf(entity));
     }
 
     /**
@@ -564,7 +565,13 @@ public class ProjectService
                         ? entity.getBankAccount() : null,
                 model.vatRateId(),
                 entity != null && entity.isPackageApplied(),
-                offerPackageIdOf(entity));
+                offerPackageIdOf(entity),
+                workExecutorIdOf(entity));
+    }
+
+    /** The linked work executor id of {@code entity} (FOR-05-14 R1.4), or {@code null} when none. */
+    private static Long workExecutorIdOf(ProjectEntity entity) {
+        return entity == null || entity.getWorkExecutor() == null ? null : entity.getWorkExecutor().getId();
     }
 
     /** The applied offer package id of {@code entity} (FOR-05-04), or {@code null} when none. */

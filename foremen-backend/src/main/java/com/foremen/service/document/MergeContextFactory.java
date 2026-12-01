@@ -6,6 +6,7 @@ import java.util.List;
 
 import org.springframework.stereotype.Component;
 
+import com.foremen.dao.ClientProfileDao;
 import com.foremen.dao.CompanyProfileDao;
 import com.foremen.dao.OfferDao;
 import com.foremen.dao.ProjectMemberDao;
@@ -52,6 +53,7 @@ public class MergeContextFactory {
     private final RoomDao roomDao;
     private final CompanyProfileDao companyProfileDao;
     private final OfferDao offerDao;
+    private final ClientProfileDao clientProfileDao;
 
     /**
      * Builds the merge context for a project. The {@code document} is optional: pass the document
@@ -96,6 +98,12 @@ public class MergeContextFactory {
                 .rooms(rooms)
                 .representative(representative)
                 .companyProfile(companyProfile)
+                // FOR-05-14 R1.6: executor name, address and NIP come from the project's work executor.
+                .workExecutor(project != null ? project.getWorkExecutor() : null)
+                // FOR-05-14 R2.5: client.* tokens read the primary client's profile.
+                .clientProfile(clientMembers.isEmpty() || clientMembers.get(0).getId() == null
+                        ? null
+                        : clientProfileDao.findByUserId(clientMembers.get(0).getId()).orElse(null))
                 .approvedOfferNetTotal(approvedOfferNetTotal)
                 .build();
     }

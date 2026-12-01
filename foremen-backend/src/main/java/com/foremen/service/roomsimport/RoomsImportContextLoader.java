@@ -24,7 +24,17 @@ import com.foremen.service.roomsimport.validate.ExistingRoomRef;
 public class RoomsImportContextLoader {
 
     /** Everything the pipeline needs to know about a job. */
-    public record JobContext(Long jobId, Long projectId, Long creatorId, String prompt, List<StoredInput> inputs) {
+    public record JobContext(Long jobId, Long projectId, Long creatorId, String prompt, List<StoredInput> inputs,
+                             String mode) {
+
+        public JobContext(Long jobId, Long projectId, Long creatorId, String prompt, List<StoredInput> inputs) {
+            this(jobId, projectId, creatorId, prompt, inputs, null);
+        }
+
+        /** FOR-05-14: the job recognizes exactly one room. */
+        public boolean isSingleRoom() {
+            return RoomsImportRequested.MODE_SINGLE_ROOM.equals(mode);
+        }
     }
 
     private final RoomsImportJobDao jobDao;
@@ -43,7 +53,7 @@ public class RoomsImportContextLoader {
     @Transactional(readOnly = true)
     public Optional<JobContext> load(Long jobId) {
         return jobDao.findById(jobId).map(job -> new JobContext(job.getId(), job.getProject().getId(),
-                job.getCreator().getId(), job.getPromptText(), mapper.readInputs(job)));
+                job.getCreator().getId(), job.getPromptText(), mapper.readInputs(job), job.getMode()));
     }
 
     /** Active room types (the catalogue offered to the model and used by the resolver). */

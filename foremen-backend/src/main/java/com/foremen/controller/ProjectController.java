@@ -75,6 +75,7 @@ public class ProjectController implements AdminController<
     private final ProjectService service;
     private final ProjectActivationService projectActivationService;
     private final ProjectBankAccountService projectBankAccountService;
+    private final com.foremen.service.ProjectWorkExecutorService projectWorkExecutorService;
     private final ProjectControllerMapper controllerMapper;
     private final AuditServiceMapper auditServiceMapper;
     private final com.foremen.service.document.ProjectTemplateViewService projectTemplateViewService;
@@ -230,6 +231,20 @@ public class ProjectController implements AdminController<
     }
 
     /**
+     * FOR-05-14 (R1.4): links the project to a work executor (or clears the link). The generic update
+     * ignores the field, so this is its only write path. {@code PROJECTS} UPDATE plus the service
+     * check (ADMIN or ACTIVE MANAGER member, else 403 {@code error.project.workExecutor.forbidden}).
+     */
+    @PutMapping("/{id}/work-executor")
+    @RequiresPermission(resource = "PROJECTS", operation = "UPDATE")
+    public ResponseEntity<com.foremen.controller.model.ProjectWorkExecutorResponse> setWorkExecutor(
+            @PathVariable Long id,
+            @RequestBody com.foremen.controller.model.ProjectWorkExecutorRequest request) {
+        Long stored = projectWorkExecutorService.set(id, request == null ? null : request.workExecutorId());
+        return ResponseEntity.ok(new com.foremen.controller.model.ProjectWorkExecutorResponse(id, stored));
+    }
+
+    /**
      * FOR-05-08 (template placeholder values): the per-project snapshot of every value a document
      * template's {@code {Token}} placeholders can be filled from — the nested value groups plus a
      * flat {@code tokenName → value} map. Reuses the same merge resolver engine that fills a real
@@ -279,6 +294,7 @@ public class ProjectController implements AdminController<
                 null,
                 dto.vatRateId(),
                 dto.packageApplied(),
-                dto.offerPackageId());
+                dto.offerPackageId(),
+                dto.workExecutorId());
     }
 }
