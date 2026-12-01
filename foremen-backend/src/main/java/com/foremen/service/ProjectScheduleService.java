@@ -1310,6 +1310,28 @@ public class ProjectScheduleService
                 uncoveredCategoryIds, uncoveredCategories);
     }
 
+    /**
+     * The work categories the project's estimate requires (one per distinct category, in
+     * Schedule_Row order), localized ru &rarr; pl &rarr; code. Used by the team tab to show which
+     * categories the chosen workers do not cover.
+     */
+    @Transactional(readOnly = true)
+    public List<com.foremen.controller.model.RefDto> requiredCategories(Long projectId) {
+        loadAccessibleProject(projectId);
+        List<EstimateLineEntity> lines =
+                estimateLineDao.findByProjectIdWithWorkItemCategoryAndUnit(projectId);
+        boolean russian = isRussianLocale();
+        List<com.foremen.controller.model.RefDto> result = new ArrayList<>();
+        for (ScheduleRowDerivation.RowSource source : ScheduleRowDerivation.deriveRows(lines)) {
+            WorkCategoryEntity category = source.category();
+            if (category != null && category.getId() != null) {
+                result.add(new com.foremen.controller.model.RefDto(
+                        category.getId(), localizedCategoryName(category, russian)));
+            }
+        }
+        return result;
+    }
+
     // --- Audit (task 6.3, Requirement 13) ---
 
     /**

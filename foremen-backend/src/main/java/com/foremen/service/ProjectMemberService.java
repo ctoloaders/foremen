@@ -2459,7 +2459,16 @@ public class ProjectMemberService
         String contactPerson = null;
         Long workerTypeId = null;
         String workerTypeName = null;
+        List<RefDto> workCategories = null;
         if (block == TeamBlock.WORKERS) {
+            // Work groups (categories) of the worker, so the add dialog can show and search them.
+            List<WorkCategoryEntity> userCategories = user.getWorkCategories();
+            workCategories = new ArrayList<>();
+            if (userCategories != null) {
+                for (WorkCategoryEntity category : userCategories) {
+                    workCategories.add(new RefDto(category.getId(), localizedWorkCategoryName(category, russian)));
+                }
+            }
             workerKind = user.getWorkerKind() == null ? WorkerKind.PERSON : user.getWorkerKind();
             contactPerson = user.getContactPerson();
             // FOR-02-07 (team preselect): expose the user's user-level Worker_Type (tier REFERENCE —
@@ -2482,7 +2491,8 @@ public class ProjectMemberService
                 workerKind,
                 contactPerson,
                 workerTypeId,
-                workerTypeName);
+                workerTypeName,
+                workCategories);
     }
 
     /** Trims the value, returning {@code null} for a {@code null} or blank-after-trim string. */

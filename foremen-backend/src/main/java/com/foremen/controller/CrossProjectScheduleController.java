@@ -81,12 +81,13 @@ public class CrossProjectScheduleController {
             @RequestParam(required = false) List<Long> projectIds,
             @RequestParam(required = false) List<Long> memberIds,
             @RequestParam(required = false) @DateTimeFormat(iso = DATE) LocalDate from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DATE) LocalDate to) {
+            @RequestParam(required = false) @DateTimeFormat(iso = DATE) LocalDate to,
+            @RequestParam(required = false, defaultValue = "false") boolean includePlanned) {
         if (from != null && to != null && from.isAfter(to)) {
             // Requirement 7.8: reject an inverted Date_Window before any read; changes no data.
             throw new ForemenApiException(HttpStatus.BAD_REQUEST, "error.company.schedule.window.invalid");
         }
-        CompanyScheduleQuery query = new CompanyScheduleQuery(roles, projectIds, memberIds, from, to);
+        CompanyScheduleQuery query = new CompanyScheduleQuery(roles, projectIds, memberIds, from, to, includePlanned);
         return ResponseEntity.ok(crossProjectScheduleService.getProjection(query));
     }
 }

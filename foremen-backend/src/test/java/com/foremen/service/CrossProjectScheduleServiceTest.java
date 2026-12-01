@@ -112,6 +112,39 @@ class CrossProjectScheduleServiceTest {
         return p;
     }
 
+    // FOR-07-02 bug-report Round 2: planned (pre-activation) load only on request.
+    @org.junit.jupiter.api.Test
+    void plannedProjectIsExcludedByDefault() {
+        authenticate("1", "ROLE_ADMIN");
+        ProjectEntity draft = project(10L, "Draft", LocalDate.now().plusDays(10), LocalDate.now().plusDays(40));
+        draft.setStatus(com.foremen.dao.model.ProjectStatus.DRAFT);
+        when(projectDao.findAll()).thenReturn(List.of(draft));
+        when(projectDao.findAllByIdIn(any())).thenReturn(List.of(draft));
+
+        CompanyScheduleView view = service.getProjection(new CompanyScheduleQuery(null, null, null, null, null));
+
+        assertThat(view.rows()).isEmpty();
+        assertThat(view.legend()).isEmpty();
+    }
+
+    @org.junit.jupiter.api.Test
+    void plannedProjectIsIncludedWhenRequested() {
+        authenticate("1", "ROLE_ADMIN");
+        ProjectEntity draft = project(10L, "Draft", LocalDate.now().plusDays(10), LocalDate.now().plusDays(40));
+        draft.setStatus(com.foremen.dao.model.ProjectStatus.DRAFT);
+        when(projectDao.findAll()).thenReturn(List.of(draft));
+        when(projectDao.findAllByIdIn(any())).thenReturn(List.of(draft));
+        when(projectScheduleDao.findByProjectIdIn(any())).thenReturn(List.of());
+        when(projectMemberDao.findByProjectIdWithUserAndRole(10L))
+                .thenReturn(List.of(member(1L, user(100L, "Foreman A"), "FOREMAN", 10L)));
+
+        CompanyScheduleView view = service.getProjection(
+                new CompanyScheduleQuery(null, null, null, null, null, true));
+
+        assertThat(view.rows()).extracting(MemberRow::userId).containsExactly(100L);
+        assertThat(view.legend()).extracting("projectId").containsExactly(10L);
+    }
+
     private static WorkCategoryEntity category(Long id, String nameRU, String namePL) {
         WorkCategoryEntity c = new WorkCategoryEntity();
         c.setId(id);

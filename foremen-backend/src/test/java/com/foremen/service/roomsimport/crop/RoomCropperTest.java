@@ -81,6 +81,36 @@ class RoomCropperTest {
     }
 
     @Test
+    void transparentAndIndexedSourcesProduceOpaqueRgbCrop() throws Exception {
+        for (int type : new int[]{BufferedImage.TYPE_INT_ARGB, BufferedImage.TYPE_BYTE_GRAY, BufferedImage.TYPE_BYTE_INDEXED}) {
+            BufferedImage img = new BufferedImage(100, 100, type);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            ImageIO.write(img, "png", out);
+            CropResult r = new RoomCropper(0).crop(out.toByteArray(), new double[]{0, 0, 500, 500}, "r1");
+            assertThat(r.cropped()).as("type %s", type).isTrue();
+            BufferedImage crop = decode(r.png());
+            assertThat(crop.getWidth()).isEqualTo(50);
+            assertThat(crop.getHeight()).isEqualTo(50);
+            assertThat(crop.getColorModel().hasAlpha()).isFalse();
+        }
+    }
+
+    @Test
+    void cropCopiesTheRequestedRegionPixels() throws Exception {
+        BufferedImage img = new BufferedImage(100, 100, BufferedImage.TYPE_INT_RGB);
+        for (int y = 0; y < 100; y++) {
+            for (int x = 0; x < 100; x++) {
+                img.setRGB(x, y, x >= 50 && y < 50 ? 0xFF0000 : 0x0000FF);
+            }
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(img, "png", out);
+        // [ymin, xmin, ymax, xmax] = top-right quadrant
+        CropResult r = new RoomCropper(0).crop(out.toByteArray(), new double[]{0, 500, 500, 1000}, "r1");
+        assertThat(decode(r.png()).getRGB(25, 25) & 0xFFFFFF).isEqualTo(0xFF0000);
+    }
+
+    @Test
     void invalidInputsFallBackWithoutThrowing() throws Exception {
         byte[] png = image(10, 10, "png");
         RoomCropper c = new RoomCropper();

@@ -43,14 +43,23 @@ import java.util.List;
  *                   (Requirement 7.5)
  * @param to         the Date_Window inclusive upper bound; {@code null} ⇒ open upper bound
  *                   (Requirement 7.5)
+ * @param includePlanned FOR-07-02 bug-report Round 2: when {@code true}, the planned load of
+ *                   pre-activation projects (DRAFT … APPROVED) is included; {@code false} (the
+ *                   default) keeps only the load of projects that are, or were, running
  */
 public record CompanyScheduleQuery(
         List<String> roles,
         List<Long> projectIds,
         List<Long> memberIds,
         LocalDate from,
-        LocalDate to
+        LocalDate to,
+        boolean includePlanned
 ) {
+    /** Convenience constructor: planned load excluded. */
+    public CompanyScheduleQuery(List<String> roles, List<Long> projectIds, List<Long> memberIds,
+                                LocalDate from, LocalDate to) {
+        this(roles, projectIds, memberIds, from, to, false);
+    }
 
     public CompanyScheduleQuery {
         roles = normalizeRoles(roles);

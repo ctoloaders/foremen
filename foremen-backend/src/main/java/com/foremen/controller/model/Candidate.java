@@ -1,5 +1,7 @@
 package com.foremen.controller.model;
 
+import java.util.List;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.foremen.dao.model.WorkerKind;
 import com.foremen.service.team.TeamBlock;
@@ -47,5 +49,6 @@ public record Candidate(
         WorkerKind workerKind,
         String contactPerson,
         Long workerTypeId,
-        String workerTypeName
+        String workerTypeName,
+        List<RefDto> workCategories
 ) {}

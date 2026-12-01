@@ -142,7 +142,10 @@ public class CrossProjectScheduleService {
         LocalDate from = query == null ? null : query.from();
         LocalDate to = query == null ? null : query.to();
         LocalDate today = LocalDate.now(clock);
+        boolean includePlanned = query != null && query.includePlanned();
         List<ProjectEntity> projects = projectDao.findAllByIdIn(inScope).stream()
+                // FOR-07-02 bug-report Round 2: planned (pre-activation) load only on request.
+                .filter(p -> includePlanned || p.getStatus() == null || !p.getStatus().isPreActivation())
                 .filter(p -> isIncluded(p, from, to, today))
                 .toList();
         if (projects.isEmpty()) {

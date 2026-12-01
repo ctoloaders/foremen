@@ -99,7 +99,7 @@ public interface UserDao extends AdminDao<UserEntity, Long> {
             + "WHERE u.active = true "
             + "AND NOT EXISTS (SELECT 1 FROM ProjectMemberEntity pm "
             + "                WHERE pm.projectId = :projectId AND pm.user.id = u.id) "
-            + "AND (:term IS NULL OR LOWER(u.name) LIKE :term OR LOWER(u.email) LIKE :term) "
+            + "AND (:term IS NULL OR LOWER(u.name) LIKE :term OR LOWER(u.email) LIKE :term OR EXISTS (SELECT 1 FROM WorkCategoryEntity wc WHERE wc MEMBER OF u.workCategories AND (LOWER(wc.nameRU) LIKE :term OR LOWER(wc.namePL) LIKE :term OR LOWER(wc.code) LIKE :term))) "
             + "AND (:roleCode IS NULL OR u.role.code = :roleCode) "
             + "AND (:blockRole IS NULL OR u.role.code = :blockRole) "
             + "AND (:excludeWorkerClient = false OR u.role.code NOT IN ('WORKER', 'CLIENT')) "
@@ -108,7 +108,7 @@ public interface UserDao extends AdminDao<UserEntity, Long> {
                     + "WHERE u.active = true "
                     + "AND NOT EXISTS (SELECT 1 FROM ProjectMemberEntity pm "
                     + "                WHERE pm.projectId = :projectId AND pm.user.id = u.id) "
-                    + "AND (:term IS NULL OR LOWER(u.name) LIKE :term OR LOWER(u.email) LIKE :term) "
+                    + "AND (:term IS NULL OR LOWER(u.name) LIKE :term OR LOWER(u.email) LIKE :term OR EXISTS (SELECT 1 FROM WorkCategoryEntity wc WHERE wc MEMBER OF u.workCategories AND (LOWER(wc.nameRU) LIKE :term OR LOWER(wc.namePL) LIKE :term OR LOWER(wc.code) LIKE :term))) "
                     + "AND (:roleCode IS NULL OR u.role.code = :roleCode) "
                     + "AND (:blockRole IS NULL OR u.role.code = :blockRole) "
                     + "AND (:excludeWorkerClient = false OR u.role.code NOT IN ('WORKER', 'CLIENT'))")

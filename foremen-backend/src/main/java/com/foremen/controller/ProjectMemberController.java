@@ -50,6 +50,7 @@ public class ProjectMemberController {
     private static final String DELETE = "DELETE";
 
     private final ProjectMemberService projectMemberService;
+    private final com.foremen.service.ProjectScheduleService projectScheduleService;
 
     /**
      * Assigns a user to a project under a project role. Returns 201 Created with the persisted
@@ -166,6 +167,13 @@ public class ProjectMemberController {
      * non-accessible / non-existent project yields 404 {@code error.entity.not.found} with an ADMIN
      * bypass (Requirement 20 criterion 10). {@code PROJECT_MEMBERS} READ.
      */
+    @GetMapping("/required-categories")
+    @PermissionOperation(READ)
+    public ResponseEntity<List<com.foremen.controller.model.RefDto>> requiredCategories(
+            @RequestParam Long projectId) {
+        return ResponseEntity.ok(projectScheduleService.requiredCategories(projectId));
+    }
+
     @GetMapping("/readiness")
     @PermissionOperation(READ)
     public ResponseEntity<TeamReadiness> readiness(@RequestParam Long projectId) {

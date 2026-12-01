@@ -5,6 +5,8 @@ import com.foremen.service.roomsimport.model.Warning;
 import com.foremen.service.roomsimport.model.WarningCodes;
 
 import javax.imageio.ImageIO;
+import java.awt.Color;
+import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -76,9 +78,17 @@ public final class RoomCropper {
 
             BufferedImage sub = image.getSubimage(x0, y0, x1 - x0, y1 - y0);
             // copy so the PNG writer does not depend on the parent raster layout
-            BufferedImage copy = new BufferedImage(sub.getWidth(), sub.getHeight(),
-                    sub.getColorModel().hasAlpha() ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB);
-            copy.getGraphics().drawImage(sub, 0, 0, null);
+            // Always opaque RGB on white: transparent plan backgrounds would otherwise render black
+            // for the model and in viewers, and exotic colour models (indexed, gray) are normalised.
+            BufferedImage copy = new BufferedImage(sub.getWidth(), sub.getHeight(), BufferedImage.TYPE_INT_RGB);
+            Graphics2D g = copy.createGraphics();
+            try {
+                g.setColor(Color.WHITE);
+                g.fillRect(0, 0, copy.getWidth(), copy.getHeight());
+                g.drawImage(sub, 0, 0, null);
+            } finally {
+                g.dispose();
+            }
 
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             if (!ImageIO.write(copy, "png", out)) {
