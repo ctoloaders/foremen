@@ -20,3 +20,19 @@ Screen URL: https://dev.foremen.eu/projects/5/estimate (estimate matrix, `Estima
 ## Round 1 — validation results (2026-11-19)
 
 Implemented: client collapses redundant edits (`collapseStagedEdits.ts`), aborts superseded previews (`useStagedPreview.ts`), server loads catalog data once per request (`EstimateAssignmentService`). Vitest estimate suites 368 pass; `EstimateAssignmentServiceIntegrationTest` 35/35. Latency was not measured in the browser, so the item stays `[~]`.
+
+## Round 2 (2026-12-01)
+
+Screen URL: https://dev.foremen.eu/projects/32/rooms
+
+- [ ] 1. Changing rooms changes the estimate; allow removing some of the resulting works
+  - Triage: observed: room edits alter estimate lines silently; expected: user can review and remove individual works that appear because of a room change, and they stay removed. Layer: both. Suspect: room-to-estimate recalculation in the estimate service and the matrix UI. Feature-sized candidate: needs a decision on how removals persist.
+  - _Depends on: none_
+- [ ] V2. Validate Round 2 in browser
+  - Bring up the local stack, reproduce each fixed bug at the URL, confirm fixed.
+  - _Depends on: 1_
+
+## Parallel execution plan (waves) — Round 2
+
+- **Wave 1 (parallel):** 1
+- **Wave 2:** V2
