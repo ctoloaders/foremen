@@ -37,3 +37,23 @@ Local stack (rebuilt backend and frontend), WORKER `info+valera@foremen.eu`, MAN
 Dev (after deploy of root `d29ccff`, frontend `ba22b13`): test users created through the app (MANAGER 20, WORKER 21, `test+qa2-*@example.com`) on test project 31 (set to ACTIVE for the checks, back to CANCELLED after; both users deactivated). On dev the WORKER role holds `PAYROLL` READ and `WORK_CATALOG` READ, but not `WORK_PRICES` or `ESTIMATE`.
 
 - Mobile, WORKER, working project 31: drawer → "Dodaj wydatek" shows project 31 in the project select. ✅
+
+## Round 2 (2026-12-01)
+
+Screen URL: https://dev.foremen.eu/company/procurement
+
+- [~] 1. "Open in project" always lands in the active project on the last remembered tab, whatever project the row belongs to
+  - Triage: observed: the link target is correct, but the navigation is overridden by the active-project behavior (working project and tab memory); expected: user goes to the row's own project (and the intended tab) WITHOUT changing the active project. Layer: frontend. Suspect: `features/company-procurement` link, `features/project-workspace/state/workingProject.ts`, `projectTabMemory.ts`, `ProjectWorkspacePage.tsx`.
+  - Remaining: code done, awaiting browser validation (project hydrated from the URL; company links pass state keepWorkingProject so the active project is untouched).
+  - _Depends on: none_
+- [ ] 2. Allow matching directly on this screen (load either a material from the purchase plan or a work/work group)
+  - Triage: observed: matching requires leaving the screen; expected: inline matching of a procurement position to a purchase-plan material or to a work/work group. Layer: both. Feature-sized: moved to a separate spec, not part of this round.
+  - _Depends on: none_
+- [ ] V2. Validate Round 2 in browser
+  - Bring up the local stack, reproduce each fixed bug at the URL, confirm fixed.
+  - _Depends on: 1, 2_
+
+## Parallel execution plan (waves) — Round 2
+
+- **Wave 1 (parallel):** 1, 2
+- **Wave 2:** V2
