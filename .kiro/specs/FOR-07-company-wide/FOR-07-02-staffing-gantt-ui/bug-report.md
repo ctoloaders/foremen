@@ -180,3 +180,20 @@ temporary image built from a clean `HEAD` worktree plus only this round's three 
 
 Result: 3 fixed / 0 failed. Tests: backend `com.foremen.service.companyschedule.*` green.
 Frontend `tsc -b` clean; `company-schedule` + `ReferenceFilter` suites 96/96 pass.
+
+## Round 2 (2026-12-01)
+
+Screen URL: https://dev.foremen.eu/company/staffing-gantt
+
+- [~] 1. Add planned load (separate checkbox)
+  - Code done, awaiting browser validation: `includePlanned` query param on `GET /api/company-schedule` (pre-activation projects DRAFT..APPROVED are included only when set) and the filter-bar checkbox `company-schedule-include-planned`.
+  - Triage: observed: only actual/assigned load; expected: checkbox toggling a planned-load overlay. Layer: both. Suspect: `features/company-schedule` and the staffing endpoint.
+  - _Depends on: none_
+- [ ] V2. Validate Round 2 in browser
+  - Bring up the local stack, reproduce each fixed bug at the URL, confirm fixed.
+  - _Depends on: 1_
+
+## Parallel execution plan (waves) — Round 2
+
+- **Wave 1 (parallel):** 1
+- **Wave 2:** V2
