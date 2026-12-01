@@ -68,3 +68,24 @@ Validated on the local Docker stack (`http://localhost:3000/projects/2/rooms/3`,
 - **#5 Add corner — fixed.** Toolbar toggle "Add corner" (hint line, crosshair cursor, marker follows the pointer near a wall); four clicks on the top wall turned 4 walls into 8, the table got the new rows, the page did not scroll. Pulling the middle part of the split wall made a recess; the neighbouring split walls stay attached to it (they are slanted, because the translate gesture keeps the attached walls connected and the points of a straight wall are collinear — for a rectangular niche drag the inner two corners instead, or ask for a dedicated "niche" helper as a follow-up). The wall context menu also has "Add corner here". `Escape` leaves the mode (also from the toolbar button).
 - Automated: `splitDelete.test.ts` (22 unit tests of `splitWall` / `snapSplit` / `deleteCorner` / `deleteWall`), new `PlanCanvas` tests (delete dialog, trash button, add-corner mode, opening size label), updated `RoomWallsEditor` scroll test; `src/features/rooms` suite 1232 passed, `tsc -b` and eslint clean.
 - Files (frontend repo only): `RoomWallsEditor.tsx`, `visual/PlanCanvas.tsx`, `visual/PlanContextMenu.tsx`, `visual/RoomVisualEditor.tsx`, `lib/visual/gestures/{split,delete,formulaKeys}.ts`, PL/RU `rooms.visual.*` keys (`addCorner*`, `openingSize*`, `delete.*`, `menu.addCorner`, `menu.noCornerSpace`).
+
+## Round 2 (2026-12-01)
+
+Screen URL: https://dev.foremen.eu/projects/32/rooms/55
+
+- [~] 1. Shrink the geometry field (currently takes almost the whole screen) and add a "full screen" button
+  - Status: code done, awaiting browser validation. Canvas is 300px high by default; full-screen toggle (overlay, Esc exits) in RoomVisualEditor; keys rooms.visual.fullscreen/exitFullscreen in PL+RU.
+  - Triage: observed: visual plan canvas fills nearly the viewport; expected: compact canvas by default plus a full-screen toggle (Esc to exit). Layer: frontend. Suspect: room visual editor canvas container under `foremen-frontend/src/features/rooms/`. New i18n keys in PL and RU.
+  - _Depends on: none_
+- [~] 2. Make sure cropping a room out of the general plan works
+  - Status: code done, awaiting browser validation. Reviewed pipeline, RoomCropper, attach service and media grid: logic sound. Hardened RoomCropper (opaque RGB on white, handles ARGB/gray/indexed, graphics disposed) and added tests. There is no manual crop UI; crops come only from autoimport.
+  - Triage: observed: not verified; expected: cropping a room from the general plan works end to end. Layer: both (verify first). Suspect: `features/rooms` autoimport crop (`types/autoimport.ts`, `RoomMediaGrid`) and the backend crop endpoint. Recorded here because it was seen on the room screen; may belong to FOR-05-02-rooms-autoimport.
+  - _Depends on: none_
+- [ ] V2. Validate Round 2 in browser
+  - Bring up the local stack, reproduce each fixed bug at the URL, confirm fixed.
+  - _Depends on: 1, 2_
+
+## Parallel execution plan (waves) — Round 2
+
+- **Wave 1 (parallel):** 1, 2
+- **Wave 2:** V2
