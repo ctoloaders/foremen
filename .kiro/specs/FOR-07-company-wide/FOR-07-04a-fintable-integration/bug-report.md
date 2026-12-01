@@ -58,3 +58,43 @@ Observation (not fixed, outside this round): the mapper gives Plaid `loan`, `mor
 `line of credit`, `investment / 401k`, `ira` accounts the nature `account`, so they default to
 `includedInLedger = true`. Relevant only for US (Plaid) accounts; Polish banks report
 checking / savings / card.
+
+## Round 2 (2026-11-20)
+
+Screen URL: https://dev.foremen.eu/bank/connections
+
+- [~] 1. On dev only Salt Edge is visible in "Add bank"; Fintable must be shown instead
+  - Triage: observed: `GET /api/bank/providers` on dev lists only SALT_EDGE; expected: only FINTABLE
+    (R1.1, R1.3, R1.8). Layer: infrastructure (dev VM bootstrap), no application-code defect
+    suspected: `FintableConnector.isAvailable()` is true when `FINTABLE_ENABLED=true` and a token is set
+    (frontend `defaultProvider` already prefers FINTABLE). Cause (to confirm on the VM before fixing):
+    `infra/dev/vm-startup.sh` turns Fintable on only if the Secret Manager secret
+    `foremen-dev-fintable-api-token` resolves, and turns Salt Edge on whenever the Salt Edge app-id and
+    secret resolve, with no way to switch Salt Edge off. Either the Fintable sec    secret resolve, with no way to switch Salt Edge off. Either the Fintable sec    secret resolve, with no way to switch Salt Edge off.bo    secret resolve, with no way to switchon the dev     secret resolvBLED`, `    secret resolve, with no way to switch Salt Edgd a    secret resolve, with no way to switch Salt Edge off. Either the Fintable sec    sese    secret resolve, with no way to switch Salt Edge off. Either the Fintable sec    secret rable token secret exists with access for the VM service account and that `dev.foremen.eu` is in
+    th    th    th    th    th    th    th    th    th    th    th    th    th    th    th    th    th       `F    th    th    th    th    th    th    th    th    th    th    th    th    th    th    th    th    Fintable token from you (never committed). Existing Salt Edge connections stay (R1.5,    th    th    th    th    th    th    th    th    th    th    th    th    th    th    th    th    th dev in the browser
+  - Open https://dev.foremen.eu/bank/connections, "Add bank": the provider is Fintable (preselected,
+    the only option), popular banks are listed, the Fintable attribution is shown; existing Salt Edge
+    connections show the "provider disabled" badge.
+  - _Depends on: 1_
+
+## Parallel execution plan (waves) — Round 2
+
+- **Wave 1:** 1 — dev bootstrap script and VM configuration.
+- **Wave 2:** V2 — validation, depends on the fix.
+
+## Round 2 — results (2026-11-20)
+
+Root cause confirmed: the live dev VM metadata had no `secret-fintable-*` keys, the live startup script
+predated FOR-07-04a, the VM service account had no access to the two Fintable secrets, and Salt Edge
+auto-enabled from its secrets.
+
+Done: `secretAccessor` granted to `foremen-dev-vm` on `foremen-dev-fintable-api-token` and
+`foremen-dev-fintable-token-expires-on`; metadata keys added and the repo `infra/dev/vm-startup.sh`
+installed as the instance startup script; the script now enables Salt Edge only with metadata
+`saltedge-enabled=true` (not set); startup script re-run on the VM. `/opt/foremen/.env`:
+`FINTABLE_ENABLED=true`, `SALTEDGE_ENABLED=false`; backend log: "Fintable connector configured".
+
+Verified via API on https://dev.foremen.eu (admin login): `GET /api/bank/providers` returns only
+`FINTABLE` (available, searchOnly); `GET /api/bank/providers/FINTABLE/banks` lists PKO, mBank, ING, Pekao.
+Not yet verified in the browser UI (item 1 stays `[~]`, V2 open).
+
