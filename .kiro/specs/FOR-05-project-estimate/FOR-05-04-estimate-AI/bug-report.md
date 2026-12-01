@@ -65,3 +65,19 @@ Setup: dedicated test users created through the app (ADMIN `POST /api/users` + t
 
 - Browser, MANAGER, `/projects/31/rooms` → "Create estimate" with a text description → "Create": `POST /api/rooms/project/31/autoimport` 202 `{jobId: 10, status: QUEUED}` (no 503). The job went `PLANNING_WORKS` → `ASSIGNING` → `COMPLETED` in about 40 s with no failure reason; the project got 2 rooms and 19 estimate lines. ✅
 - Backend container: `FOREMEN_ESTIMATE_AI_ENABLED=true`, `FOREMEN_ESTIMATE_AI_LLM_STUB=false`. Project 30 itself was not re-run, to keep its estimate unchanged.
+
+## Round 3 (2026-12-01)
+
+Screen URL: https://dev.foremen.eu/projects/32/rooms
+
+- [ ] 1. AI mode: allow choosing rooms-import only, estimate only (blocked when there are no rooms), or both
+  - Triage: observed: AI run is a single mode; expected: three-option selector, estimate-only disabled when the project has no rooms. Layer: both. Suspect: AI start dialog in `features/estimate-job` / `features/rooms`, job request DTO and job service. Must follow the AI feature config rule (`AiFeatureCatalog`). Feature-sized candidate.
+  - _Depends on: none_
+- [ ] V3. Validate Round 3 in browser
+  - Bring up the local stack, reproduce each fixed bug at the URL, confirm fixed.
+  - _Depends on: 1_
+
+## Parallel execution plan (waves) — Round 3
+
+- **Wave 1 (parallel):** 1
+- **Wave 2:** V3
