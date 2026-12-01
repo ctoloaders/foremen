@@ -121,3 +121,19 @@ Screen: local Docker backend startup log (no UI page). Observed at boot, thread 
 
 - **#1** `RoomsImportSweepService` deletes an expired job inside a `TransactionTemplate`, because the startup listener calls `sweep()` on the same instance and a method-level transaction would not start. Unit test `RoomsImportSweepServiceTest`: 7 tests, 0 failures. After inserting expired job 10 on project 9617, a backend restart logged `Rooms import sweep: removed 1 expired job(s)` and the row was gone. The flush warning did not appear.
 - **#2** Local application-default credentials were refreshed and copied to `.secrets/adc.json`. The same startup log has no `invalid_grant` / `invalid_rapt` and no orphan-object failure after the expired-job line, which is the step that lists the bucket.
+
+## Round 5 (2026-12-01)
+
+Screen URL: https://dev.foremen.eu/projects/32/rooms
+
+- [ ] 1. Ability to import a single room
+  - Triage: observed: autoimport covers the whole plan only; expected: import or add one room (upload or crop and recognize just that room) without re-importing everything. Layer: both. Feature-sized candidate: new import mode, may deserve its own spec.
+  - _Depends on: none_
+- [ ] V5. Validate Round 5 in browser
+  - Bring up the local stack, reproduce each fixed bug at the URL, confirm fixed.
+  - _Depends on: 1_
+
+## Parallel execution plan (waves) — Round 5
+
+- **Wave 1 (parallel):** 1
+- **Wave 2:** V5
