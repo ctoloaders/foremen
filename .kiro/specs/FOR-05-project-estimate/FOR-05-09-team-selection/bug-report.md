@@ -231,3 +231,34 @@ Setup: dedicated test users created through the app (ADMIN `POST /api/users` + t
 | 7 | `POST /api/users/client`, project COMPLETED | FOREMAN | 409 `error.project.team.locked` ✅ |
 
 Changeset `279-users-email-nullable` is EXECUTED on dev and `users.email` is nullable.
+
+## Round 5 (2026-12-01)
+
+Screen URL: https://dev.foremen.eu/projects/32/team
+
+- [~] 1. When selecting workers, show work groups and search by work groups
+  - Triage: observed: workers listed without groups; expected: groups shown and group search. Layer: both. Suspect: `features/project-team`.
+  - Remaining: code done, awaiting browser validation.
+  - _Depends on: none_
+- [~] 2. Allow selecting multiple workers
+  - Triage: observed: single choice; expected: multi-select. Layer: both. Same component as bug 1.
+  - Remaining: code done, awaiting browser validation.
+  - _Depends on: 1_
+- [~] 3. Show the work categories that remain uncovered after workers are chosen
+  - Triage: observed: none; expected: live list of uncovered categories. Layer: both. Same component as bug 1.
+  - Remaining: code done, awaiting browser validation.
+  - _Depends on: 1_
+- [~] 4. Team displayed on the tab shows each member's specialties, with a warning "not all specialties are represented"
+  - Triage: observed: team list has no specialties and no coverage warning; expected: specialties per member and a warning when the work groups of the project are not all covered. Layer: both. Same coverage calculation as bug 3.
+  - Remaining: code done, awaiting browser validation.
+  - _Depends on: 3_
+- [ ] V5. Validate Round 5 in browser
+  - Bring up the local stack, reproduce each fixed bug at the URL, confirm fixed.
+  - _Depends on: 1, 2, 3, 4_
+
+## Parallel execution plan (waves) — Round 5
+
+- **Wave 1 (parallel):** 1
+- **Wave 2:** 2, 3
+- **Wave 3:** 4
+- **Wave 4:** V5
