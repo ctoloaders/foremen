@@ -297,3 +297,40 @@ Screen URL: http://localhost:3000/projects/9617/documentSigning/142
 Changeset `289-template-blanks-to-placeholders` is applied on the local database. Signature lines in templates 3, 4, and 5 are unchanged.
 
 On `/projects/9617/documentSigning/142` the client block reads `legitymującym/ą się: Dokument tożsamości` and `PESEL: PESEL`. No underscore run remains in that preview. The same two markers are now in the works, design, packages, complex, and reservation templates; the bilingual works contract has `[[field:pesel]]` on both language sides.
+
+## Round 7 (2026-12-01)
+
+Screen URL: https://dev.foremen.eu/projects/32/documentSigning
+
+- [~] 1. Templates are hardcoded, must be read from the API
+  - Status: code done, awaiting browser validation
+  - Triage: observed: hardcoded template list; expected: loaded from the document templates API. Layer: frontend (backend if endpoint missing). Suspect: `features/document-signing`.
+  - _Depends on: none_
+- [~] 2. Document preview is shown as continuous text
+  - Status: code done, awaiting browser validation
+  - Triage: observed: no formatting; expected: rendered with structure (headings, paragraphs, tables). Layer: frontend and render endpoint.
+  - _Depends on: none_
+- [~] 3. When filling missing fields only the first few are editable, the rest appear as labels
+  - Status: code done, awaiting browser validation
+  - Triage: observed: later fields read-only; expected: all missing fields editable. Layer: frontend.
+  - _Depends on: none_
+- [~] 6. Fill a missing placeholder by clicking it directly in the document text (and correct an already filled one)
+  - Status: code done, awaiting browser validation
+  - Triage: observed: values are entered only in a separate form; expected: placeholders in the rendered preview are clickable, open an inline editor, and filled ones can be corrected. Layer: frontend (+ backend if the preview does not mark placeholders). Depends on the structured preview (bug 2).
+  - _Depends on: 2, 3_
+- [ ] 4. New directory "Work executor" (legal entity, NIP, address, bank accounts, name); pick one per project before signing; map to documents (change ProjectPrintDTO reading)
+  - Triage: Feature-sized: new entity, migration, resource seed, ABAC, project link, print mapping, i18n fields. Moved to a separate spec. Layer: both.
+  - _Depends on: none_
+- [ ] 5. New directory "Client data": one record per user with the client role; client fills it in the cabinet, manager/sales/admin can too; map into documents (ProjectPrintDTO); data filled at signing is written back to the directory
+  - Triage: Feature-sized: new entity, migration, permissions, cabinet UI, print mapping, write-back at signing. Moved to a separate spec. Shares the ProjectPrintDTO change with bug 4. Layer: both.
+  - _Depends on: 4_
+- [ ] V7. Validate Round 7 in browser
+  - Bring up the local stack, reproduce each fixed bug at the URL, confirm fixed.
+  - _Depends on: 1, 2, 3, 6_
+
+## Parallel execution plan (waves) — Round 7
+
+- **Wave 1 (parallel):** 1, 2, 3
+- **Wave 2:** 6
+- **Wave 3:** V7
+- Bugs 4 and 5 are moved to separate specs and are not part of this round.
