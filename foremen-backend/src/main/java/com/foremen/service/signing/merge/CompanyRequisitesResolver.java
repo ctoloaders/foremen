@@ -61,30 +61,28 @@ public class CompanyRequisitesResolver implements MergeFieldResolver {
 
     @Override
     public String resolve(String token, MergeContext ctx) {
-        // FOR-05-14 R1.6: name, address and NIP come from the project's linked work executor. Without
-        // one they stay unresolved; there is no fallback to the company profile.
-        if (TOKEN_NAME.equals(token) || TOKEN_ADDRESS.equals(token) || TOKEN_NIP.equals(token)) {
-            WorkExecutorEntity executor = ctx.workExecutor();
-            if (executor == null) {
-                return null;
-            }
-            return switch (token) {
-                case TOKEN_NAME -> blankToNull(executor.getLegalName());
-                case TOKEN_ADDRESS -> blankToNull(executor.getAddress());
-                default -> blankToNull(executor.getNip());
-            };
-        }
-        CompanyProfileEntity company = ctx.companyProfile();
-        if (company == null) {
+        // FOR-05-14 R1.6 + bugfix round 2: every executor.* company value comes from the
+        // project's linked work executor. Without one it stays unresolved; there is no fallback
+        // to the company profile, because executors can be different legal entities.
+        WorkExecutorEntity executor = ctx.workExecutor();
+        if (executor == null) {
             return null;
         }
         return switch (token) {
-            case TOKEN_REGON -> blankToNull(company.getRegon());
-            case TOKEN_REPRESENTATIVE_NAME -> blankToNull(company.getRepresentativeName());
-            case TOKEN_REPRESENTATIVE_ROLE -> blankToNull(company.getRepresentativeRole());
-            case TOKEN_EMAIL -> blankToNull(company.getEmail());
+            case TOKEN_NAME -> blankToNull(executor.getLegalName());
+            case TOKEN_ADDRESS -> addressOf(executor);
+            case TOKEN_NIP -> blankToNull(executor.getNip());
+            case TOKEN_REGON -> blankToNull(executor.getRegon());
+            case TOKEN_REPRESENTATIVE_NAME -> blankToNull(executor.getRepresentativeName());
+            case TOKEN_REPRESENTATIVE_ROLE -> blankToNull(executor.getRepresentativeRole());
+            case TOKEN_EMAIL -> blankToNull(executor.getEmail());
             default -> null;
         };
+    }
+
+    private static String addressOf(WorkExecutorEntity executor) {
+        String formatted = blankToNull(executor.getFormattedAddress());
+        return formatted != null ? formatted : blankToNull(executor.getAddress());
     }
 
     private static String blankToNull(String value) {

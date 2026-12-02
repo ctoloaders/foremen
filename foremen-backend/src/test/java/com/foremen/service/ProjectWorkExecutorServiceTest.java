@@ -79,7 +79,7 @@ class ProjectWorkExecutorServiceTest {
     }
 
     @Test
-    void activeManagerMemberMayLink() {
+    void activeManagerMemberIsForbidden() {
         login("5", "MANAGER");
         ProjectMemberEntity m = new ProjectMemberEntity();
         RoleEntity role = new RoleEntity();
@@ -88,7 +88,10 @@ class ProjectWorkExecutorServiceTest {
         m.setAssignmentStatus(AssignmentStatus.ACTIVE);
         when(memberDao.findByUserIdAndProjectId(5L, 7L)).thenReturn(Optional.of(m));
 
-        assertThat(service.set(7L, 3L)).isEqualTo(3L);
+        assertThatThrownBy(() -> service.set(7L, 3L))
+                .isInstanceOfSatisfying(ForemenApiException.class,
+                        e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
+        verify(projectDao, never()).save(any());
     }
 
     @Test

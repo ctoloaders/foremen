@@ -38,6 +38,14 @@ public class WorkExecutorService implements AdminService<
     private final WorkExecutorBankAccountLinker bankAccountLinker;
     private final Class<WorkExecutorEntity> daoModelClass = WorkExecutorEntity.class;
 
+    /** Optional Google Places lookup (FOR-05-14 bugfix). */
+    private com.foremen.service.google.GooglePlacesService googlePlacesService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setGooglePlacesService(com.foremen.service.google.GooglePlacesService service) {
+        this.googlePlacesService = service;
+    }
+
     @Override
     public void validateCreate(WorkExecutorServiceExtendedModel model) {
         validate(model);
@@ -51,6 +59,7 @@ public class WorkExecutorService implements AdminService<
     /** R1.9: link the new accounts to the matching integration accounts. */
     @Override
     public void afterCreate(WorkExecutorEntity entity) {
+        fillPlaceDetails(entity);
         bankAccountLinker.relink(entity);
     }
 
@@ -60,9 +69,27 @@ public class WorkExecutorService implements AdminService<
     public WorkExecutorServiceExtendedModel update(Long id, WorkExecutorServiceExtendedModel model) {
         AdminService.super.update(id, model);
         WorkExecutorEntity entity = dao.findById(id).orElseThrow();
+        fillPlaceDetails(entity);
         bankAccountLinker.relink(entity);
         entityManager.flush();
         return mapper.toServiceExtendedModel(entity);
+    }
+
+    /** Resolves the formatted address and coordinates when only a place id came in. */
+    private void fillPlaceDetails(WorkExecutorEntity entity) {
+        String placeId = entity.getGooglePlaceId();
+        if (googlePlacesService == null || placeId == null || placeId.isBlank()
+                || entity.getFormattedAddress() != null
+                || entity.getLatitude() != null) {
+            return;
+        }
+        com.foremen.controller.model.PlaceDetailsDto details =
+                googlePlacesService.resolveDetails(placeId);
+        if (details != null) {
+            entity.setFormattedAddress(details.formattedAddress());
+            entity.setLatitude(details.latitude());
+            entity.setLongitude(details.longitude());
+        }
     }
 
     private void validate(WorkExecutorServiceExtendedModel model) {

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!-- FOR-05-14 bugfix round 2: every executor.* contract value lives on the work executor. -->
+    <changeSet id="391-add-work-executors-contract-fields" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="work_executors" columnName="regon"/></not>
+        </preConditions>
+        <addColumn tableName="work_executors">
+            <column name="regon" type="VARCHAR(14)"/>
+            <column name="email" type="VARCHAR(255)"/>
+            <column name="representative_name" type="VARCHAR(255)"/>
+            <column name="representative_role" type="VARCHAR(255)"/>
+        </addColumn>
+    </changeSet>
+    <!-- FOR-05-14 bugfix round 2: PESEL and identity document on the client profile. -->
+    <changeSet id="391-add-client-profiles-identity-fields" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="client_profiles" columnName="pesel"/></not>
+        </preConditions>
+        <addColumn tableName="client_profiles">
+            <column name="pesel" type="VARCHAR(32)"/>
+            <column name="id_document" type="VARCHAR(128)"/>
+        </addColumn>
+        <sql>
+            UPDATE client_profiles cp
+            SET pesel = u.pesel, id_document = u.identity_document
+            FROM users u
+            WHERE u.id = cp.user_id
+        </sql>
+    </changeSet>
+</databaseChangeLog>

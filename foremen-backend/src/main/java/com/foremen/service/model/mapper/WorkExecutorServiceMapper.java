@@ -46,6 +46,8 @@ public interface WorkExecutorServiceMapper
         }
     }
 
+    /** Named so MapStruct does not apply it to every String property (it stripped spaces from names). */
+    @org.mapstruct.Named("stripWhitespace")
     static String stripWhitespace(String value) {
         return value == null ? null : value.replaceAll("\\s+", "");
     }

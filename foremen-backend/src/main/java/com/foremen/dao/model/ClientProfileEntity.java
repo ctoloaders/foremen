@@ -43,6 +43,24 @@ public class ClientProfileEntity extends BaseEntity {
     @Column(name = "address", length = 512)
     private String address;
 
+    @Column(name = "google_place_id", length = 255)
+    private String googlePlaceId;
+
+    @Column(name = "formatted_address", length = 500)
+    private String formattedAddress;
+
+    @Column(name = "latitude", precision = 10, scale = 7)
+    private java.math.BigDecimal latitude;
+
+    @Column(name = "longitude", precision = 10, scale = 7)
+    private java.math.BigDecimal longitude;
+
+    @Column(name = "pesel", length = 32)
+    private String pesel;
+
+    @Column(name = "id_document", length = 128)
+    private String idDocument;
+
     @Column(name = "phone", length = 64)
     private String phone;
 

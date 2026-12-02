@@ -58,6 +58,14 @@ public class ClientProfileService {
     private final AuditLogDao auditLogDao;
     private final ApplicationEventPublisher eventPublisher;
 
+    /** Optional Google Places lookup (FOR-05-14 bugfix). */
+    private com.foremen.service.google.GooglePlacesService googlePlacesService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setGooglePlacesService(com.foremen.service.google.GooglePlacesService service) {
+        this.googlePlacesService = service;
+    }
+
     /**
      * Signing write-back (R2.6): stores values entered at signing into the profile of
      * {@code clientUser}. A {@code null} argument leaves that field unchanged. Writes one audit row and
@@ -79,6 +87,40 @@ public class ClientProfileService {
         }
         if (address != null) {
             profile.setAddress(trimToNull(address));
+        }
+        String after = snapshot(profile);
+        if (before.equals(after)) {
+            return;
+        }
+        ClientProfileEntity saved = dao.save(profile);
+        auditRaw(before, after, "UPDATE", saved.getId());
+        publishSaved(clientUser);
+    }
+
+    /**
+     * Bugfix round 2 (FOR-05-14): stores identity and contact values entered at signing
+     * ({@code nip}, {@code phone}, {@code pesel}, {@code idDocument}). A present NIP marks the
+     * client as a company. Audits and notifies like {@link #writeBack}; no-op when nothing changed.
+     */
+    @Transactional
+    public void writeBackIdentity(UserEntity clientUser, Map<String, String> values) {
+        ClientProfileEntity profile = ensureForUser(clientUser);
+        if (profile == null || values == null || values.isEmpty()) {
+            return;
+        }
+        String before = snapshot(profile);
+        if (values.containsKey("nip")) {
+            profile.setClientType(ClientType.COMPANY);
+            profile.setNip(normalizeNip(values.get("nip")));
+        }
+        if (values.containsKey("phone")) {
+            profile.setPhone(trimToNull(values.get("phone")));
+        }
+        if (values.containsKey("pesel")) {
+            profile.setPesel(trimToNull(values.get("pesel")));
+        }
+        if (values.containsKey("idDocument")) {
+            profile.setIdDocument(trimToNull(values.get("idDocument")));
         }
         String after = snapshot(profile);
         if (before.equals(after)) {
@@ -157,7 +199,24 @@ public class ClientProfileService {
         profile.setName(trimToNull(input.name()));
         profile.setNip(type == ClientType.COMPANY ? normalizeNip(input.nip()) : null);
         profile.setAddress(trimToNull(input.address()));
+        profile.setGooglePlaceId(trimToNull(input.googlePlaceId()));
+        profile.setFormattedAddress(trimToNull(input.formattedAddress()));
+        profile.setLatitude(input.latitude());
+        profile.setLongitude(input.longitude());
+        if (googlePlacesService != null && profile.getGooglePlaceId() != null
+                && profile.getFormattedAddress() == null
+                && profile.getLatitude() == null) {
+            com.foremen.controller.model.PlaceDetailsDto details =
+                    googlePlacesService.resolveDetails(profile.getGooglePlaceId());
+            if (details != null) {
+                profile.setFormattedAddress(details.formattedAddress());
+                profile.setLatitude(details.latitude());
+                profile.setLongitude(details.longitude());
+            }
+        }
         profile.setPhone(trimToNull(input.phone()));
+        profile.setPesel(trimToNull(input.pesel()));
+        profile.setIdDocument(trimToNull(input.idDocument()));
         profile.setDocumentEmail(trimToNull(input.documentEmail()));
         ClientProfileEntity saved = dao.save(profile);
         auditRaw(before, snapshot(saved), "UPDATE", saved.getId());
@@ -169,7 +228,8 @@ public class ClientProfileService {
         if (in == null) {
             throw new ForemenApiException(HttpStatus.BAD_REQUEST, INVALID_KEY);
         }
-        if (tooLong(in.name(), 255) || tooLong(in.address(), 512) || tooLong(in.phone(), 64)
+        if (tooLong(in.name(), 255) || tooLong(in.address(), 512) || tooLong(in.googlePlaceId(), 255) || tooLong(in.formattedAddress(), 500) || tooLong(in.phone(), 64)
+                || tooLong(in.pesel(), 32) || tooLong(in.idDocument(), 128)
                 || tooLong(in.documentEmail(), 255)) {
             throw new ForemenApiException(HttpStatus.BAD_REQUEST, INVALID_KEY);
         }
@@ -249,7 +309,9 @@ public class ClientProfileService {
 
     private static ClientProfileDto toDto(ClientProfileEntity p) {
         return new ClientProfileDto(p.getId(), p.getUser().getId(), p.getClientType(), p.getName(),
-                p.getNip(), p.getAddress(), p.getPhone(), p.getDocumentEmail());
+                p.getNip(), p.getAddress(), p.getGooglePlaceId(), p.getFormattedAddress(),
+                p.getLatitude(), p.getLongitude(), p.getPesel(), p.getIdDocument(),
+                p.getPhone(), p.getDocumentEmail());
     }
 
     private static boolean tooLong(String value, int max) {
@@ -287,6 +349,9 @@ public class ClientProfileService {
         m.put("name", p.getName());
         m.put("nip", p.getNip());
         m.put("address", p.getAddress());
+        m.put("googlePlaceId", p.getGooglePlaceId());
+        m.put("pesel", p.getPesel());
+        m.put("idDocument", p.getIdDocument());
         m.put("phone", p.getPhone());
         m.put("documentEmail", p.getDocumentEmail());
         try {

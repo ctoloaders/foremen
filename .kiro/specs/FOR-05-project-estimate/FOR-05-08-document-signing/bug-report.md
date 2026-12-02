@@ -334,3 +334,27 @@ Screen URL: https://dev.foremen.eu/projects/32/documentSigning
 - **Wave 2:** 6
 - **Wave 3:** V7
 - Bugs 4 and 5 are moved to separate specs and are not part of this round.
+
+## Round 8 (2026-12-02)
+
+Screen URL: https://dev.foremen.eu/projects/32/documentSigning
+
+- [x] 1. The template picker popup does not fit the value in the dropdown; add an ellipsis inside the text and keep the width
+  - Triage: observed a long template label ("name (type, locale)") stretches the select trigger and the title input past the dialog edge; expected the dialog keeps its width and the label is cut with an ellipsis. Layer: frontend. Suspect: `CreateDocumentDialog.tsx` (grid child without `min-w-0`; trigger span `line-clamp-1` under `whitespace-nowrap`).
+  - Fix: `min-w-0` on the body and labels, trigger span `block min-w-0 truncate`, full label in the trigger `title`, list width capped to the trigger width.
+  - _Requirements: 1_
+  - _Depends on: none_
+- [x] V8. Validate Round 8 in browser
+  - Open the create-document dialog with a long template name; confirm the dialog width is unchanged and the value ends with an ellipsis.
+  - _Depends on: 1_
+
+## Parallel execution plan (waves) — Round 8
+
+- **Wave 1:** 1
+- **Wave 2:** V8
+
+## Round 8 — validation results
+
+- 1 — fixed. Local stack, `/projects/2/documentSigning`, "Nowy dokument" with the longest
+  template label: dialog 576 px wide, trigger 512 px inside it, label `text-overflow: ellipsis`
+  (scroll 1024 px vs. client 470 px), full label in the trigger `title`.

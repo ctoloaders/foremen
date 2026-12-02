@@ -1083,4 +1083,8 @@
     <include file="database_files/changesets/360-create-room-reimport-drafts.xml"/>
     <!-- FOR-05-14 R1.4: MANAGER READ grant on WORK_EXECUTORS for the project executor selector. -->
     <include file="database_files/changesets/380-grant-work-executors-read-manager.xml"/>
+    <!-- FOR-05-14 bugfix: place fields for executor and client addresses. -->
+    <include file="database_files/changesets/390-address-place-fields.xml"/>
+    <!-- FOR-05-14 bugfix round 2: executor and client contract fields. -->
+    <include file="database_files/changesets/391-executor-client-contract-fields.xml"/>
 </databaseChangeLog>

@@ -265,9 +265,12 @@ class SignableDocumentFreezeImmutabilityTest {
     // ------------------------------------------------------------------------------------------
 
     @Test
-    @DisplayName("fillFormFields: rejected 409 error.document.not.pending for DRAFT/SIGNED/VOID, persists nothing (R1.5, R1.6)")
+    @DisplayName("fillFormFields: rejected 409 error.document.not.pending for SIGNED/VOID, persists nothing (R1.5, R1.6)")
     void fillFormFieldsRejectedWhenNotPending() {
         for (DocumentStatus notPending : NON_PENDING_STATUSES) {
+            if (notPending == DocumentStatus.DRAFT) {
+                continue; // FOR-05-14 bugfix round 2: DRAFT blanks are fillable.
+            }
             SignableDocumentEntity doc = document(notPending);
             when(documentDao.findById(DOCUMENT_ID)).thenReturn(Optional.of(doc));
 

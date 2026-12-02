@@ -81,7 +81,7 @@ public class ProjectWorkExecutorService {
         return workExecutorId;
     }
 
-    /** ADMIN, or an ACTIVE MANAGER member of the project. */
+    /** Only ADMIN may change the executor. */
     private boolean callerMayEdit(Long projectId) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated()) {
@@ -94,14 +94,8 @@ public class ProjectWorkExecutorService {
                 return true;
             }
         }
-        Long userId = callerUserId(auth);
-        if (userId == null) {
-            return false;
-        }
-        return projectMemberDao.findByUserIdAndProjectId(userId, projectId)
-                .filter(m -> m.getAssignmentStatus() == AssignmentStatus.ACTIVE)
-                .filter(m -> m.getProjectRole() != null && MANAGER_ROLE.equals(m.getProjectRole().getCode()))
-                .isPresent();
+        // Bugfix round 2: only ADMIN changes the executor (the contract parties change).
+        return false;
     }
 
     private static Long callerUserId(Authentication auth) {

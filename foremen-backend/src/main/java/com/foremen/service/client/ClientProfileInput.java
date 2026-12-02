@@ -8,6 +8,12 @@ public record ClientProfileInput(
         String name,
         String nip,
         String address,
+        String googlePlaceId,
+        String formattedAddress,
+        java.math.BigDecimal latitude,
+        java.math.BigDecimal longitude,
+        String pesel,
+        String idDocument,
         String phone,
         String documentEmail) {
 }

@@ -123,6 +123,20 @@ class MergeFieldResolverTest {
         executor.setDisplayName("Wykonawca");
         executor.setNip("5260250995");
         executor.setAddress("ul. Wykonawcza 5, 00-001 Warszawa");
+        executor.setRegon("111222333");
+        executor.setEmail("biuro@wykonawca.pl");
+        executor.setRepresentativeName("Adam Nowak");
+        executor.setRepresentativeRole("Prokurent");
+        return executor;
+    }
+
+    /** An executor with only the required legal data; optional requisites are null. */
+    private static com.foremen.dao.model.WorkExecutorEntity bareExecutor() {
+        com.foremen.dao.model.WorkExecutorEntity executor = workExecutor();
+        executor.setRegon(null);
+        executor.setEmail(null);
+        executor.setRepresentativeName(null);
+        executor.setRepresentativeRole(null);
         return executor;
     }
 
@@ -383,7 +397,7 @@ class MergeFieldResolverTest {
         }
 
         @Test
-        @DisplayName("resolves name, address, NIP from the work executor and the rest from the company profile")
+        @DisplayName("resolves every executor company token from the work executor only")
         void resolvesPopulated() {
             MergeContext ctx = fullContext();
             assertThat(resolver.resolve(CompanyRequisitesResolver.TOKEN_NAME, ctx))
@@ -393,13 +407,13 @@ class MergeFieldResolverTest {
             assertThat(resolver.resolve(CompanyRequisitesResolver.TOKEN_NIP, ctx))
                     .isEqualTo("5260250995");
             assertThat(resolver.resolve(CompanyRequisitesResolver.TOKEN_REGON, ctx))
-                    .isEqualTo("987654321");
+                    .isEqualTo("111222333");
             assertThat(resolver.resolve(CompanyRequisitesResolver.TOKEN_REPRESENTATIVE_NAME, ctx))
-                    .isEqualTo("Piotr Zieliński");
+                    .isEqualTo("Adam Nowak");
             assertThat(resolver.resolve(CompanyRequisitesResolver.TOKEN_REPRESENTATIVE_ROLE, ctx))
-                    .isEqualTo("Prezes Zarządu");
+                    .isEqualTo("Prokurent");
             assertThat(resolver.resolve(CompanyRequisitesResolver.TOKEN_EMAIL, ctx))
-                    .isEqualTo("biuro@foremen.pl");
+                    .isEqualTo("biuro@wykonawca.pl");
         }
 
         @Test
@@ -427,7 +441,7 @@ class MergeFieldResolverTest {
             assertThat(resolver.resolve(CompanyRequisitesResolver.TOKEN_NAME, ctx)).isNull();
             assertThat(resolver.resolve(CompanyRequisitesResolver.TOKEN_ADDRESS, ctx)).isNull();
             assertThat(resolver.resolve(CompanyRequisitesResolver.TOKEN_NIP, ctx)).isNull();
-            assertThat(resolver.resolve(CompanyRequisitesResolver.TOKEN_REGON, ctx)).isEqualTo("987654321");
+            assertThat(resolver.resolve(CompanyRequisitesResolver.TOKEN_REGON, ctx)).isNull();
         }
 
         @Test
@@ -441,7 +455,7 @@ class MergeFieldResolverTest {
             MergeContext ctx = MergeContext.builder()
                     .document(bareDocument())
                     .companyProfile(partial)
-                    .workExecutor(workExecutor())
+                    .workExecutor(bareExecutor())
                     .build();
             assertThat(resolver.resolve(CompanyRequisitesResolver.TOKEN_NAME, ctx))
                     .isEqualTo("Wykonawca Sp. z o.o.");

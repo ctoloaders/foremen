@@ -82,8 +82,10 @@ public class ClientResolver implements MergeFieldResolver {
                     ? null : blankToNull(profile.getNip());
             case TOKEN_PHONE -> client == null ? null
                     : firstNonBlank(profile == null ? null : profile.getPhone(), client.getPhone());
-            case TOKEN_PESEL -> client == null ? null : blankToNull(client.getPesel());
-            case TOKEN_ID_DOCUMENT -> client == null ? null : blankToNull(client.getIdentityDocument());
+            case TOKEN_PESEL -> client == null ? null
+                    : firstNonBlank(profile == null ? null : profile.getPesel(), client.getPesel());
+            case TOKEN_ID_DOCUMENT -> client == null ? null
+                    : firstNonBlank(profile == null ? null : profile.getIdDocument(), client.getIdentityDocument());
             default -> null;
         };
     }

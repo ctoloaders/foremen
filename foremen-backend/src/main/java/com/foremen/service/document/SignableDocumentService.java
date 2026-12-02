@@ -539,7 +539,11 @@ public class SignableDocumentService
         // The own-ness narrowing for a CLIENT is applied by the caller; here the targetsOwn flag is
         // conservatively true for a non-CLIENT writer and relies on the controller for CLIENT scoping.
         assertFormFieldAllowed(doc);
-        assertPending(doc);
+        // Bugfix round 2 (FOR-05-14): blanks can also be filled while DRAFT; the freeze writes
+        // the values into the body. SIGNED and VOID stay immutable.
+        if (doc.getStatus() != DocumentStatus.DRAFT) {
+            assertPending(doc);
+        }
 
         if (in != null && in.values() != null) {
             for (FormFieldValuesInput.FormFieldValue value : in.values()) {

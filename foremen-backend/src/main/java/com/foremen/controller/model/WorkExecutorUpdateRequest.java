@@ -11,5 +11,13 @@ public record WorkExecutorUpdateRequest(
     @NotBlank @Size(max = 255) String displayName,
     @NotBlank String nip,
     @Size(max = 500) String address,
+    @Size(max = 255) String googlePlaceId,
+    @Size(max = 500) String formattedAddress,
+    java.math.BigDecimal latitude,
+    java.math.BigDecimal longitude,
+    @Size(max = 14) String regon,
+    @Size(max = 255) String email,
+    @Size(max = 255) String representativeName,
+    @Size(max = 255) String representativeRole,
     @Valid List<WorkExecutorBankAccountRequest> bankAccounts
 ) {}

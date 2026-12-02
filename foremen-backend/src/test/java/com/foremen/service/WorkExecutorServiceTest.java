@@ -22,7 +22,8 @@ class WorkExecutorServiceTest {
     private final WorkExecutorService service = new WorkExecutorService(null, mapper, null, null, null);
 
     private static WorkExecutorServiceExtendedModel model(String nip, List<WorkExecutorBankAccountModel> accounts) {
-        return new WorkExecutorServiceExtendedModel(null, "Firma Sp. z o.o.", "Firma", nip, "Warszawa", accounts);
+        return new WorkExecutorServiceExtendedModel(null, "Firma Sp. z o.o.", "Firma", nip, "Warszawa", null, null, null, null,
+                null, null, null, null, accounts);
     }
 
     private static WorkExecutorBankAccountModel account(String number, boolean isDefault) {
@@ -60,5 +61,7 @@ class WorkExecutorServiceTest {
 
         assertEquals(VALID_NIP, entity.getNip());
         assertEquals("PL6110901014", entity.getBankAccounts().get(0).getAccountNumber());
+        // Bugfix round 2: names and the address keep their spaces.
+        assertEquals("Firma Sp. z o.o.", entity.getLegalName());
     }
 }

@@ -109,10 +109,12 @@ public class PdfFreezeService {
         } else {
             // FOR-06-09 bug-report Round 1 #1: the PDF is the document body itself (it held only the
             // title before). While DRAFT, documentUri carries the body: editor HTML or plain text.
+            // Bugfix round 2 (FOR-05-14): blanks filled while DRAFT are written into the body.
+            body = fillMarkers(body, doc.getFormFields());
             html.append("<div class=\"doc-body\">").append(bodyToXhtml(body)).append("</div>");
         }
 
-        appendFormFields(html, doc.getFormFields());
+        appendFormFields(html, notInBody(doc.getFormFields(), doc.getDocumentUri()));
 
         html.append("</body></html>");
         return html.toString();
@@ -123,6 +125,44 @@ public class PdfFreezeService {
      * an underlined blank, so the frozen artifact carries the fillable layout (R3.6). A {@code null}
      * or empty field list contributes nothing.
      */
+    /** Replaces each filled {@code [[field:key]]} marker of the body with its escaped value. */
+    static String fillMarkers(String body, List<DocumentFormFieldEntity> fields) {
+        if (body == null || fields == null) {
+            return body;
+        }
+        boolean html = body.strip().startsWith("<");
+        String out = body;
+        for (DocumentFormFieldEntity field : fields) {
+            if (field == null || field.getKey() == null) {
+                continue;
+            }
+            String value = field.getValue();
+            if (value == null || value.isBlank()) {
+                continue;
+            }
+            // Plain-text bodies are escaped line by line later; HTML bodies need it here.
+            String text = html ? escapeText(value) : value;
+            out = out.replace("[[field:" + field.getKey() + "]]", text);
+        }
+        return out;
+    }
+
+    /** The fields whose marker is not in the body; those still print as a list at the end. */
+    static List<DocumentFormFieldEntity> notInBody(List<DocumentFormFieldEntity> fields, String body) {
+        if (fields == null || body == null) {
+            return fields;
+        }
+        List<DocumentFormFieldEntity> out = new java.util.ArrayList<>();
+        for (DocumentFormFieldEntity field : fields) {
+            if (field != null && field.getKey() != null
+                    && body.contains("[[field:" + field.getKey() + "]]")) {
+                continue;
+            }
+            out.add(field);
+        }
+        return out;
+    }
+
     private void appendFormFields(StringBuilder html, List<DocumentFormFieldEntity> formFields) {
         if (formFields == null || formFields.isEmpty()) {
             return;

@@ -58,7 +58,16 @@ public class ProjectTemplateFieldsService {
             "property.worksAddress",
             "property.usableArea",
             "schedule.beginDate",
-            "schedule.closeDate");
+            "schedule.closeDate",
+            "client.nip",
+            "client.phone",
+            "executor.companyName",
+            "executor.companyAddress",
+            "executor.nip",
+            "executor.regon",
+            "executor.companyEmail",
+            "executor.companyRepresentativeName",
+            "executor.companyRepresentativeRole");
 
     private static final ObjectMapper AUDIT_JSON = new ObjectMapper();
 
@@ -68,6 +77,14 @@ public class ProjectTemplateFieldsService {
     private final AuditLogDao auditLogDao;
     private final ProjectTemplateViewService templateViewService;
     private final com.foremen.service.client.ClientProfileService clientProfileService;
+
+    /** Bugfix round 2: executor.* writes; optional so plain unit tests can omit it. */
+    private ContractPartyFieldsWriter partyWriter;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setPartyWriter(ContractPartyFieldsWriter writer) {
+        this.partyWriter = writer;
+    }
 
     /**
      * Applies {@code fields} (property path → JSON value) and writes one audit row on the project.
@@ -94,7 +111,7 @@ public class ProjectTemplateFieldsService {
 
         Map<String, Object> before = new LinkedHashMap<>();
         for (String key : fields.keySet()) {
-            before.put(key, currentValue(key, project, client));
+            before.put(key, valueOf(key, project, client));
         }
 
         if (fields.containsKey("client.name")) {
@@ -112,8 +129,10 @@ public class ProjectTemplateFieldsService {
             });
             client.setEmail(email);
         }
+        // Bugfix round 2: the client address lives on the client profile only; it no
+        // longer overwrites the project works address (written back below).
         if (fields.containsKey("client.address")) {
-            writeAddress(project, text(fields.get("client.address"), "client.address"));
+            text(fields.get("client.address"), "client.address");
         }
         if (fields.containsKey("client.pesel")) {
             client.setPesel(text(fields.get("client.pesel"), "client.pesel"));
@@ -146,9 +165,23 @@ public class ProjectTemplateFieldsService {
                             : null);
         }
 
+        // Bugfix round 2: executor values go to the linked work executor, identity values
+        // to the client profile (the user row keeps PESEL and document in sync).
+        if (fields.keySet().stream().anyMatch(ContractPartyFieldsWriter.EXECUTOR_KEYS::contains)) {
+            if (partyWriter == null) {
+                throw new ForemenApiException(HttpStatus.BAD_REQUEST, UNKNOWN, "executor");
+            }
+            partyWriter.write(project, fields);
+        }
+        if (client != null) {
+            Map<String, String> identity = identityValues(fields);
+            if (!identity.isEmpty()) {
+                clientProfileService.writeBackIdentity(client, identity);
+            }
+        }
         Map<String, Object> after = new LinkedHashMap<>();
         for (String key : fields.keySet()) {
-            after.put(key, currentValue(key, project, client));
+            after.put(key, valueOf(key, project, client));
         }
         writeAudit(project, before, after);
         return templateViewService.getView(projectId);
@@ -156,6 +189,9 @@ public class ProjectTemplateFieldsService {
 
     private static boolean needsClient(Map<String, Object> fields) {
         return fields.containsKey("client.name")
+                || fields.containsKey("client.nip")
+                || fields.containsKey("client.phone")
+                || fields.containsKey("client.address")
                 || fields.containsKey("client.lastName")
                 || fields.containsKey("client.email")
                 || fields.containsKey("client.pesel")
@@ -193,6 +229,47 @@ public class ProjectTemplateFieldsService {
     }
 
     /** The stored value for one path, as it will appear in the flat audit snapshot. */
+    /** Snapshot value of one path: executor and client-profile paths read their owner. */
+    private Object valueOf(String key, ProjectEntity project, UserEntity client) {
+        if (ContractPartyFieldsWriter.EXECUTOR_KEYS.contains(key)) {
+            return partyWriter == null ? null : partyWriter.currentValue(key, project);
+        }
+        if (client != null && PROFILE_KEYS.contains(key)) {
+            var p = clientProfileService.ensureForUser(client);
+            if (p != null) {
+                return switch (key) {
+                    case "client.nip" -> p.getNip();
+                    case "client.phone" -> p.getPhone();
+                    default -> p.getAddress();
+                };
+            }
+        }
+        return currentValue(key, project, client);
+    }
+
+    private static final Set<String> PROFILE_KEYS =
+            Set.of("client.nip", "client.phone", "client.address");
+
+    /** The client-profile identity values in {@code fields}, validated. */
+    private static Map<String, String> identityValues(Map<String, Object> fields) {
+        Map<String, String> out = new LinkedHashMap<>();
+        if (fields.containsKey("client.nip")) {
+            String raw = text(fields.get("client.nip"), "client.nip");
+            out.put("nip", ContractPartyFieldsWriter.nip(raw, "client.nip"));
+        }
+        if (fields.containsKey("client.phone")) {
+            out.put("phone", text(fields.get("client.phone"), "client.phone"));
+        }
+        if (fields.containsKey("client.pesel")) {
+            out.put("pesel", text(fields.get("client.pesel"), "client.pesel"));
+        }
+        if (fields.containsKey("client.idDocument")) {
+            String doc = text(fields.get("client.idDocument"), "client.idDocument");
+            out.put("idDocument", doc);
+        }
+        return out;
+    }
+
     private static Object currentValue(String key, ProjectEntity project, UserEntity client) {
         return switch (key) {
             case "client.name" -> client == null ? null : blankToNull(client.getName());

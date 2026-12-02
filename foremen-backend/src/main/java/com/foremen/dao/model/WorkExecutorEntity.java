@@ -39,6 +39,30 @@ public class WorkExecutorEntity extends BaseEntity {
     @Column(length = 500)
     private String address;
 
+    @Column(name = "google_place_id", length = 255)
+    private String googlePlaceId;
+
+    @Column(name = "formatted_address", length = 500)
+    private String formattedAddress;
+
+    @Column(name = "latitude", precision = 10, scale = 7)
+    private java.math.BigDecimal latitude;
+
+    @Column(name = "longitude", precision = 10, scale = 7)
+    private java.math.BigDecimal longitude;
+
+    @Column(length = 14)
+    private String regon;
+
+    @Column(length = 255)
+    private String email;
+
+    @Column(name = "representative_name", length = 255)
+    private String representativeName;
+
+    @Column(name = "representative_role", length = 255)
+    private String representativeRole;
+
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @JoinColumn(name = "executor_id", nullable = false)
     @OrderBy("id")
