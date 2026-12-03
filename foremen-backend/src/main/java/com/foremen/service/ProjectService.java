@@ -566,7 +566,28 @@ public class ProjectService
                 model.vatRateId(),
                 entity != null && entity.isPackageApplied(),
                 offerPackageIdOf(entity),
-                workExecutorIdOf(entity));
+                workExecutorIdOf(entity),
+                entity == null || entity.getWorkExecutorBankAccount() == null
+                        ? null : entity.getWorkExecutorBankAccount().getId(),
+                entity != null && entity.getWorkExecutorBankAccount() != null,
+                (entity != null && (callerHasRole("ADMIN") || callerHasRole("MANAGER")))
+                        ? executorBankAccountOptions(entity) : null);
+    }
+
+    /** The accounts of the project's executor with masked numbers (FOR-11-06b); empty without an executor. */
+    private static List<com.foremen.controller.model.ProjectExecutorBankAccountDto> executorBankAccountOptions(
+            ProjectEntity entity) {
+        if (entity.getWorkExecutor() == null || entity.getWorkExecutor().getBankAccounts() == null) {
+            return List.of();
+        }
+        return entity.getWorkExecutor().getBankAccounts().stream()
+                .map(account -> new com.foremen.controller.model.ProjectExecutorBankAccountDto(
+                        account.getId(),
+                        ProjectBankAccountService.mask(account.getAccountNumber()),
+                        account.getBankName(),
+                        account.getCurrency(),
+                        account.isDefaultAccount()))
+                .toList();
     }
 
     /** The linked work executor id of {@code entity} (FOR-05-14 R1.4), or {@code null} when none. */

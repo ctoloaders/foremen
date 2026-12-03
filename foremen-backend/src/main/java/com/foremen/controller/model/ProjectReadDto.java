@@ -47,5 +47,23 @@ public record ProjectReadDto(
         /** FOR-05-04: the applied offer package id, or null. */
         Long offerPackageId,
         /** FOR-05-14 R1.4: the linked work executor id, or null. */
-        Long workExecutorId
-) {}
+        Long workExecutorId,
+        /** FOR-11-06b: the executor account the payee account was chosen from, or null. */
+        Long workExecutorBankAccountId,
+        /** FOR-11-06b: true when {@link #workExecutorBankAccountId} is set. */
+        boolean bankAccountResolved,
+        /** FOR-11-06b: the accounts of the project's executor; ADMIN and MANAGER callers only. */
+        List<ProjectExecutorBankAccountDto> executorBankAccounts
+) {
+    /** The shape before FOR-11-06b, for callers that do not carry the account choice. */
+    public ProjectReadDto(Long id, String name, String address, String googlePlaceId, String formattedAddress,
+                          BigDecimal latitude, BigDecimal longitude, BigDecimal area, LocalDate startDate,
+                          LocalDate endDate, ProjectStatus status, List<ProjectMemberSummaryDto> members,
+                          List<ProjectMemberSummaryDto> clients, ProjectMemberSummaryDto client,
+                          String bankAccount, Long vatRateId, boolean packageApplied, Long offerPackageId,
+                          Long workExecutorId) {
+        this(id, name, address, googlePlaceId, formattedAddress, latitude, longitude, area, startDate, endDate,
+                status, members, clients, client, bankAccount, vatRateId, packageApplied, offerPackageId,
+                workExecutorId, null, false, null);
+    }
+}

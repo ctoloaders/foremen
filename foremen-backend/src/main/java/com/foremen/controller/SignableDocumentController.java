@@ -230,6 +230,39 @@ public class SignableDocumentController {
     }
 
     /**
+     * The filled document of a DRAFT as a PDF, rendered on the fly for download. {@code READ}.
+     */
+    @GetMapping(value = "/{id}/draft-pdf", produces = "application/pdf")
+    @RequiresPermission(resource = RESOURCE, operation = READ)
+    public ResponseEntity<byte[]> draftPdf(@PathVariable Long id) {
+        return ResponseEntity.ok()
+                .header("Content-Disposition", "attachment; filename=\"document-" + id + ".pdf\"")
+                .contentType(org.springframework.http.MediaType.APPLICATION_PDF)
+                .body(documentService.draftPdf(id));
+    }
+
+    /**
+     * "Make edits": returns a pending document with no signed signature to DRAFT so its text can be
+     * changed. {@code SIGNABLE_DOCUMENTS} UPDATE.
+     */
+    @PostMapping("/{id}/reopen")
+    @RequiresPermission(resource = RESOURCE, operation = UPDATE)
+    public ResponseEntity<SignableDocumentDto> reopen(@PathVariable Long id) {
+        return ResponseEntity.ok(documentService.reopenForEdit(id));
+    }
+
+    /**
+     * Completes a Podpis Zaufany signature: the signer signs the document on gov.pl and uploads the
+     * signed file (PDF) as evidence. {@code SIGNABLE_DOCUMENTS} UPDATE.
+     */
+    @PostMapping("/{id}/sign-pz")
+    @RequiresPermission(resource = RESOURCE, operation = UPDATE)
+    public ResponseEntity<SignableDocumentDto> signPz(
+            @PathVariable Long id, @RequestPart("file") MultipartFile file) {
+        return ResponseEntity.ok(signatureService.completeViaPz(id, file));
+    }
+
+    /**
      * Requests signatures: freezes the immutable PDF, sets {@code contentHash}, creates one
      * {@code PENDING} signature per resolved signer ({@code >= 1}), and moves the document to
      * {@code PENDING_SIGNATURES} (R1.5, R4.2, R13.1). Each designated signer is notified

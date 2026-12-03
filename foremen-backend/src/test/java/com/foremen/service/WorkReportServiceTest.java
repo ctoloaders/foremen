@@ -348,19 +348,18 @@ class WorkReportServiceTest {
         }
 
         @Test
-        @DisplayName("a MANAGER holds no CREATE grant — a MANAGER create is rejected with error.workReport.create.forbidden (R10.7)")
-        void managerCannotCreate() {
+        @DisplayName("a MANAGER may create a report for a worker; it is SUBMITTED and notifies (R10.7 amended)")
+        void managerCreatesSubmittedReportForWorker() {
             authenticate(700L, "ROLE_MANAGER");
             stubProjectRole(700L, "MANAGER");
-
-            WorkReportServiceExtendedModel model = createModel(
-                    row(ROOM_A, "3", WorkReportInputMode.ABSOLUTE));
-
-            assertApiError(() -> service.create(model),
-                    HttpStatus.FORBIDDEN, "error.workReport.create.forbidden");
-            verify(workReportDao, never()).save(any());
+            stubWorkerMember();
+            stubEstimateLine(planFor(ROOM_A, "10"));
+            service.create(createModel(row(ROOM_A, "3", WorkReportInputMode.ABSOLUTE)));
+            WorkReportEntity saved = capturedSave();
+            assertThat(saved.getStatus()).isEqualTo(WorkReportStatus.SUBMITTED);
+            assertThat(saved.getApprovedBy()).isNull();
+            verify(eventPublisher).publishEvent(any(WorkReportNotificationEvent.class));
         }
-
         @Test
         @DisplayName("a WORKER create for another worker is rejected with error.workReport.worker.notSelf (R10.5)")
         void workerCannotCreateForAnother() {

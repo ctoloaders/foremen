@@ -253,10 +253,8 @@ public class WorkReportService
         Long projectId = model.getProjectId();
         String authorRole = projectRoleCode(author.getId(), projectId);
 
-        // R10.7 — a MANAGER (holding no CREATE grant) may never author a report.
-        if (MANAGER_ROLE_CODE.equals(authorRole)) {
-            throw new ForemenApiException(HttpStatus.FORBIDDEN, CREATE_FORBIDDEN);
-        }
+        // R10.7 (amended, bug-report Round 6): a MANAGER may author a report for any covered worker of
+        // the project. It is created SUBMITTED like a worker's and still needs a foreman's approval.
         // R10.5 — a WORKER may create only their own report.
         if (WORKER_ROLE_CODE.equals(authorRole)
                 && !Objects.equals(author.getId(), model.getWorkerId())) {

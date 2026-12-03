@@ -37,6 +37,7 @@ public class PositionApprovalNotificationEmitter {
     static final String TYPE_REJECTED = "notification.position.rejected";
     static final String TYPE_CLIENT_OWN = "notification.position.clientOwn";
     static final String TYPE_SUGGESTION_RECEIVED = "notification.position.suggestionReceived";
+    static final String TYPE_DECIDED_ON_BEHALF = "notification.position.decidedOnBehalf";
 
     static final String CLIENT_ROLE = "CLIENT";
     static final String MANAGER_ROLE = "MANAGER";
@@ -77,10 +78,17 @@ public class PositionApprovalNotificationEmitter {
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onDecision(PositionDecisionEvent event) {
-        if (event == null || event.projectId() == null || event.outcome() == null || event.onBehalf()) {
+        if (event == null || event.projectId() == null || event.outcome() == null) {
             return;
         }
         String link = positionLink(event.projectId(), event.positionId());
+        if (event.onBehalf()) {
+            // A manager decided for the client: the client is told what was recorded in their name
+            // (FOR-11-02 bug-report Round 4). The manager side stays silent: the manager is the actor.
+            emit(event.projectId(), TYPE_DECIDED_ON_BEHALF, link,
+                    () -> members(event.projectId(), CLIENT_ROLE), event.actorUserId());
+            return;
+        }
         switch (event.outcome()) {
             case ACCEPTED -> emit(event.projectId(), TYPE_ACCEPTED, link,
                     () -> members(event.projectId(), MANAGER_ROLE), event.actorUserId());

@@ -175,6 +175,31 @@ public class SignatureService {
         return completeWithEvidence(documentId, scan, SignatureMethod.PRINT, DocumentMediaKind.SCAN);
     }
 
+    // --- PODPIS_GOV_PL completion: the signer uploads the file signed on gov.pl ---
+
+    /**
+     * Completes the caller's own pending {@code PODPIS_GOV_PL} signature (or a legacy {@code ONLINE}
+     * one) with the PDF the signer signed through Podpis Zaufany on gov.pl. The file is stored as
+     * evidence first; only then is the signature marked signed.
+     */
+    @Transactional
+    public SignableDocumentDto completeViaPz(Long documentId, MultipartFile signedFile) {
+        SignableDocumentEntity doc = requireDocument(documentId);
+        assertPending(doc);
+        DocumentSignatureEntity signature;
+        try {
+            signature = requireOwnPendingSignature(doc, SignatureMethod.PODPIS_GOV_PL);
+        } catch (ForemenApiException e) {
+            signature = requireOwnPendingSignature(doc, SignatureMethod.ONLINE);
+        }
+        if (signedFile == null || signedFile.isEmpty()) {
+            throw new ForemenApiException(HttpStatus.CONFLICT, EVIDENCE_REQUIRED_MESSAGE);
+        }
+        DocumentMediaSummaryDto media = mediaService.upload(documentId, signedFile, DocumentMediaKind.SCAN);
+        markSigned(signature, media.storageUri());
+        return finishSignature(doc);
+    }
+
     // --- TABLET_INITIALS completion (R6.3) ---
 
     /**

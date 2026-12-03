@@ -20,10 +20,16 @@ public final class LinkStatusResolver {
      * @return exactly one {@link LinkStatus}
      */
     public static LinkStatus resolve(boolean hasProject, MatchStatus matchStatus, boolean hasUnplannedCategory) {
+        return resolve(hasProject, matchStatus, hasUnplannedCategory, false);
+    }
+
+    /** Same, where a line linked to a work of the estimate counts as linked. */
+    public static LinkStatus resolve(boolean hasProject, MatchStatus matchStatus, boolean hasUnplannedCategory,
+                                     boolean hasWorkLink) {
         if (!hasProject) {
             return LinkStatus.NO_PROJECT;
         }
-        if (matchStatus == MatchStatus.AUTO || matchStatus == MatchStatus.MANUAL_MATCHED) {
+        if (hasWorkLink || matchStatus == MatchStatus.AUTO || matchStatus == MatchStatus.MANUAL_MATCHED) {
             return LinkStatus.LINKED;
         }
         return hasUnplannedCategory ? LinkStatus.CLASSIFIED : LinkStatus.UNLINKED;

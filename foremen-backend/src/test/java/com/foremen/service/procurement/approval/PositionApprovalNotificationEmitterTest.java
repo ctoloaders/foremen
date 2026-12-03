@@ -93,13 +93,13 @@ class PositionApprovalNotificationEmitterTest {
     }
 
     @Test
-    void onBehalfDecisionNotifiesNobody() {
+    void onBehalfDecisionNotifiesTheClientOnly() {
         members();
         emitter.onDecision(new PositionDecisionEvent(10L, 3L, Outcome.ACCEPTED, true, 3L));
         emitter.onDecision(new PositionDecisionEvent(10L, 3L, Outcome.CLIENT_OWN, true, 3L));
+        verify(notifications, times(2)).create(1L, "notification.position.decidedOnBehalf", null, POS);
         verifyNoMoreInteractions(notifications);
     }
-
     @Test
     void clientOwnNotifiesManagersAndAssignedBuyerDeduplicated() {
         members();

@@ -49,7 +49,7 @@ class ProjectBankAccountEndpointAnnotationTest {
     @Test
     void handlerDelegatesToServiceAndReturnsStoredValue() throws Exception {
         ProjectBankAccountService service = mock(ProjectBankAccountService.class);
-        when(service.set(7L, "pl61 1090")).thenReturn("PL611090");
+        when(service.set(7L, 11L)).thenReturn("PL611090");
         // Real handler body on a controller whose other collaborators are mocks.
         java.lang.reflect.Constructor<?> ctor = ProjectController.class.getDeclaredConstructors()[0];
         Object[] args = new Object[ctor.getParameterCount()];
@@ -62,10 +62,10 @@ class ProjectBankAccountEndpointAnnotationTest {
         ProjectController real = (ProjectController) ctor.newInstance(args);
 
         ResponseEntity<ProjectBankAccountResponse> response =
-                real.setBankAccount(7L, new ProjectBankAccountRequest("pl61 1090"));
+                real.setBankAccount(7L, new ProjectBankAccountRequest(11L));
 
-        verify(service).set(7L, "pl61 1090");
+        verify(service).set(7L, 11L);
         assertThat(response.getStatusCode().value()).isEqualTo(200);
-        assertThat(response.getBody()).isEqualTo(new ProjectBankAccountResponse(7L, "PL611090"));
+        assertThat(response.getBody()).isEqualTo(new ProjectBankAccountResponse(7L, "PL611090", 11L));
     }
 }

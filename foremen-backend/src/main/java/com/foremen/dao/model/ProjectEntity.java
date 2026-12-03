@@ -54,6 +54,14 @@ public class ProjectEntity extends BaseEntity {
     private String bankAccount;
 
     /**
+     * FOR-11-06b: the work executor bank account the payee {@link #bankAccount} was taken from; null
+     * until chosen (or for a legacy text value). Written only by {@code ProjectBankAccountService}.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "work_executor_bank_account_id")
+    private WorkExecutorBankAccountEntity workExecutorBankAccount;
+
+    /**
      * Project-level VAT rate (reference data, FOR-04-04). Drives the offer totals (net / VAT /
      * gross). New projects default to the 8% rate; see {@code ProjectService#createProject}.
      */

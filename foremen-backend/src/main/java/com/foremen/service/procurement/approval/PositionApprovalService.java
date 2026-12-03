@@ -410,6 +410,7 @@ public class PositionApprovalService implements ProjectScopedService<PositionApp
         }
         PurchasePositionEntity position = loadScoped(List.of(positionId)).get(0);
         assertDecider(position, decider);
+        assertClientMayStillAct(position, decider, ERROR_SEND_NOT_ELIGIBLE);
         assertStage(position, ApprovalOperation.SUGGEST);
 
         PositionApprovalRoundEntity round = newRound(position, ApprovalRoundKind.CLIENT_SUGGESTION, null, null);
@@ -429,6 +430,7 @@ public class PositionApprovalService implements ProjectScopedService<PositionApp
         String text = decisionComment(comment, decider);
         PurchasePositionEntity position = loadScoped(List.of(positionId)).get(0);
         assertDecider(position, decider);
+        assertClientMayStillAct(position, decider, ERROR_CLIENT_OWN_NOT_ALLOWED);
         if (position.getProject() == null || position.getProject().getStatus() != ProjectStatus.ACTIVE
                 || ApprovalStageGuard.check(position.getSourcingPath(), position.getStatus(),
                         ApprovalOperation.CLIENT_OWN) != ApprovalStageGuard.Result.OK) {
@@ -776,6 +778,20 @@ public class PositionApprovalService implements ProjectScopedService<PositionApp
     }
 
     /** Scope check per id (404 outside the caller's projects), keeps the request order. */
+    /** Stores the last analog search of a position (project access is checked). */
+    @Transactional
+    public void saveAnalogSearch(Long positionId, com.foremen.dao.model.AnalogSearchSnapshot snapshot) {
+        PurchasePositionEntity position = loadScoped(List.of(positionId)).get(0);
+        position.setAnalogSearchLast(snapshot);
+        positionDao.save(position);
+    }
+
+    /** The last analog search of a position, or null when none was stored. */
+    @Transactional(readOnly = true)
+    public com.foremen.dao.model.AnalogSearchSnapshot lastAnalogSearch(Long positionId) {
+        return loadScoped(List.of(positionId)).get(0).getAnalogSearchLast();
+    }
+
     private List<PurchasePositionEntity> loadScoped(List<Long> ids) {
         Map<Long, PurchasePositionEntity> found = new LinkedHashMap<>();
         for (PurchasePositionEntity p : positionDao.findAllById(ids)) {
@@ -844,6 +860,13 @@ public class PositionApprovalService implements ProjectScopedService<PositionApp
             positionService.saveAuditWithSnapshot(before, saved, "UPDATE");
         }
         lifecycleService.transition(p.getId(), PositionStatus.PROPOSED, Actor.SYSTEM);
+    }
+
+    /** The client side may no longer act on an accepted position; staff on behalf still may. */
+    private static void assertClientMayStillAct(PurchasePositionEntity position, Decider decider, String error) {
+        if (decider != null && !decider.onBehalf() && position.getStatus() == PositionStatus.ACCEPTED) {
+            throw new ForemenApiException(HttpStatus.CONFLICT, error);
+        }
     }
 
     /** One event per project of the request (a request normally spans one project). */

@@ -61,4 +61,13 @@ class LinkStatusResolverTest {
         LinkStatus result = LinkStatusResolver.resolve(hasProject, ms, cat);
         assertThat(result).isNotNull().isEqualTo(expected(hasProject, ms, cat));
     }
+
+    /** A line linked to an estimate work counts as linked, but only on a line with a project. */
+    @org.junit.jupiter.api.Test
+    void workLinkCountsAsLinked() {
+        assertThat(LinkStatusResolver.resolve(true, MatchStatus.MANUAL_UNMATCHED, false, true))
+                .isEqualTo(LinkStatus.LINKED);
+        assertThat(LinkStatusResolver.resolve(false, MatchStatus.MANUAL_UNMATCHED, false, true))
+                .isEqualTo(LinkStatus.NO_PROJECT);
+    }
 }

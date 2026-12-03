@@ -32,9 +32,8 @@ class ApprovalActionRulesTest {
     }
 
     @Test
-    void clientAcceptedPositionCanOnlyGoOwnOrSuggest() {
-        assertThat(client(SourcingPath.AGREED, ACCEPTED, null))
-                .containsExactlyInAnyOrder(ClientAction.CLIENT_OWN, ClientAction.SUGGEST_LINK);
+    void clientAcceptedPositionIsReadOnly() {
+        assertThat(client(SourcingPath.AGREED, ACCEPTED, null)).isEmpty();
     }
 
     @Test

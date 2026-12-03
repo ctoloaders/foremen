@@ -233,6 +233,21 @@ public class WorkerCostService
     }
 
     /**
+     * The worker's own pay per unit for a work priced at {@code rate} (FOR-04-19 round 2): the same
+     * single cost formula as the cost read model, at the worker's tier (type plus seniority). The
+     * returned function yields {@code null} for an unavailable rate. Resolved once per call so a
+     * catalog page does one profile lookup.
+     */
+    @Transactional(readOnly = true)
+    public java.util.function.UnaryOperator<BigDecimal> unitPayResolver(Long workerId) {
+        WorkerTypeEntity baseType = findBaseType();
+        WorkerTypeTier baseTier = baseType == null ? null : WorkerTypeTier.base(baseType.getTierPct());
+        WorkerProfile profile = workerId == null ? null : workerProfilesById(List.of(workerId)).get(workerId);
+        ResolvedTier resolved = WorkerProfile.resolve(profile, baseType);
+        return rate -> WorkerCostDerivation.unitServiceCost(rate, resolved.tier(), baseTier);
+    }
+
+    /**
      * Per-report convenience for consumers costing inside their own loop: derive a single report's
      * total {@code Cost_Value} from a pre-resolved base tier and a pre-built
      * {@code userId → WorkerProfile} map (see {@link #workerProfilesById(Collection)}), without

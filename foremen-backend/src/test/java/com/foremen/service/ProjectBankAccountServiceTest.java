@@ -23,33 +23,33 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import com.foremen.dao.ProjectDao;
-import com.foremen.dao.ProjectMemberDao;
-import com.foremen.dao.model.AssignmentStatus;
 import com.foremen.dao.model.ProjectEntity;
-import com.foremen.dao.model.ProjectMemberEntity;
-import com.foremen.dao.model.RoleEntity;
+import com.foremen.dao.model.WorkExecutorBankAccountEntity;
+import com.foremen.dao.model.WorkExecutorEntity;
 import com.foremen.exception.ForemenApiException;
 import com.foremen.service.bank.link.BankLedgerAudit;
 
-/** Unit tests for {@link ProjectBankAccountService} (FOR-11-06 R4.1, R4.2). */
+/** Unit tests for {@link ProjectBankAccountService} (FOR-11-06b): the account is chosen from the executor. */
 class ProjectBankAccountServiceTest {
 
     private static final String PL_IBAN = "PL61109010140000071219812874";
 
     private ProjectDao projectDao;
-    private ProjectMemberDao memberDao;
     private BankLedgerAudit audit;
     private ProjectBankAccountService service;
     private ProjectEntity project;
+    private WorkExecutorBankAccountEntity first;
+    private WorkExecutorBankAccountEntity second;
 
     @BeforeEach
     void setUp() {
         projectDao = mock(ProjectDao.class);
-        memberDao = mock(ProjectMemberDao.class);
         audit = mock(BankLedgerAudit.class);
-        service = new ProjectBankAccountService(projectDao, memberDao, audit);
+        service = new ProjectBankAccountService(projectDao, audit);
         project = new ProjectEntity();
         when(projectDao.findById(7L)).thenReturn(Optional.of(project));
+        first = account(11L, "PL61 1090 1014 0000 0712 1981 2874");
+        second = account(12L, "PL27 1140 2004 0000 3002 0135 5387");
     }
 
     @AfterEach
@@ -57,127 +57,121 @@ class ProjectBankAccountServiceTest {
         SecurityContextHolder.clearContext();
     }
 
+    private static WorkExecutorBankAccountEntity account(long id, String number) {
+        WorkExecutorBankAccountEntity a = new WorkExecutorBankAccountEntity();
+        a.setId(id);
+        a.setAccountNumber(number);
+        return a;
+    }
+
+    private void executorWith(WorkExecutorBankAccountEntity... accounts) {
+        WorkExecutorEntity executor = new WorkExecutorEntity();
+        executor.setId(3L);
+        executor.getBankAccounts().addAll(List.of(accounts));
+        project.setWorkExecutor(executor);
+    }
+
     private static void login(String name, String role) {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
                 name, "n/a", List.of(new SimpleGrantedAuthority("ROLE_" + role))));
     }
 
-    private void member(long userId, String projectRole, AssignmentStatus status) {
-        ProjectMemberEntity m = new ProjectMemberEntity();
-        RoleEntity role = new RoleEntity();
-        role.setCode(projectRole);
-        m.setProjectRole(role);
-        m.setAssignmentStatus(status);
-        when(memberDao.findByUserIdAndProjectId(userId, 7L)).thenReturn(Optional.of(m));
+    @Test
+    void adminChoosesAnAccountOfTheExecutor() {
+        login("1", "ADMIN");
+        executorWith(first, second);
+
+        String stored = service.set(7L, 12L);
+
+        assertThat(stored).isEqualTo("PL27114020040000300201355387");
+        assertThat(project.getBankAccount()).isEqualTo("PL27114020040000300201355387");
+        assertThat(project.getWorkExecutorBankAccount()).isSameAs(second);
+        verify(projectDao).save(project);
     }
 
     @Test
     @SuppressWarnings("unchecked")
-    void adminSetsNormalizedIbanAndAuditIsMasked() {
+    void auditRowIsMaskedToTheLastFourCharacters() {
         login("1", "ADMIN");
-        project.setBankAccount("DE89370400440532013000");
+        executorWith(first);
 
-        String stored = service.set(7L, "pl61 1090 1014 0000 0712 1981 2874");
+        service.set(7L, 11L);
 
-        assertThat(stored).isEqualTo(PL_IBAN);
-        assertThat(project.getBankAccount()).isEqualTo(PL_IBAN);
-        ArgumentCaptor<Map<String, Object>> before = ArgumentCaptor.forClass(Map.class);
         ArgumentCaptor<Map<String, Object>> after = ArgumentCaptor.forClass(Map.class);
-        verify(audit).write(eq(ProjectEntity.class), eq(7L), eq("UPDATE"), before.capture(), after.capture());
-        assertThat(before.getValue().get("bankAccount")).isEqualTo("******************3000");
-        assertThat((String) after.getValue().get("bankAccount")).endsWith("2874").startsWith("*")
-                .doesNotContain("PL61");
+        verify(audit).write(eq(ProjectEntity.class), eq(7L), eq("UPDATE"), any(), after.capture());
+        assertThat(String.valueOf(after.getValue().get("bankAccount"))).endsWith("2874").doesNotContain("PL61");
     }
 
     @Test
-    void activeManagerMemberMayClearTheAccount() {
+    void anActiveManagerMemberIsForbidden() {
         login("5", "MANAGER");
-        member(5L, "MANAGER", AssignmentStatus.ACTIVE);
-        project.setBankAccount(PL_IBAN);
+        executorWith(first);
 
-        assertThat(service.set(7L, null)).isNull();
+        assertThatThrownBy(() -> service.set(7L, 11L))
+                .isInstanceOfSatisfying(ForemenApiException.class, e -> {
+                    assertThat(e.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(e.getMessageCode()).isEqualTo("error.project.bankAccount.forbidden");
+                });
+        verify(projectDao, never()).save(any());
+    }
+
+    @Test
+    void anAccountNeedsAnExecutorFirst() {
+        login("1", "ADMIN");
+
+        assertThatThrownBy(() -> service.set(7L, 11L))
+                .isInstanceOfSatisfying(ForemenApiException.class, e -> {
+                    assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(e.getMessageCode()).isEqualTo("error.project.bankAccount.executorRequired");
+                });
         assertThat(project.getBankAccount()).isNull();
     }
 
     @Test
-    void inactiveManagerMemberIsForbidden() {
-        login("5", "MANAGER");
-        member(5L, "MANAGER", AssignmentStatus.INACTIVE);
-
-        assertThatThrownBy(() -> service.set(7L, PL_IBAN))
-                .isInstanceOfSatisfying(ForemenApiException.class,
-                        e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
-        verify(projectDao, never()).save(any());
-    }
-
-    @Test
-    void nonManagerMemberAndNonMemberAreForbidden() {
-        login("6", "FOREMAN");
-        member(6L, "FOREMAN", AssignmentStatus.ACTIVE);
-        assertThatThrownBy(() -> service.set(7L, PL_IBAN)).isInstanceOf(ForemenApiException.class);
-
-        login("8", "MANAGER");
-        when(memberDao.findByUserIdAndProjectId(8L, 7L)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> service.set(7L, PL_IBAN)).isInstanceOf(ForemenApiException.class);
-    }
-
-    @Test
-    void clientRoleAndUnauthenticatedCallerAreForbiddenWithoutAudit() {
-        login("9", "CLIENT");
-        when(memberDao.findByUserIdAndProjectId(9L, 7L)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> service.set(7L, PL_IBAN))
-                .isInstanceOfSatisfying(ForemenApiException.class,
-                        e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
-
-        SecurityContextHolder.clearContext();
-        assertThatThrownBy(() -> service.set(7L, PL_IBAN))
-                .isInstanceOfSatisfying(ForemenApiException.class,
-                        e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
-
-        verify(projectDao, never()).save(any());
-        verify(audit, never()).write(any(), any(), any(), any(), any());
-    }
-
-    @Test
-    @SuppressWarnings("unchecked")
-    void clearingWritesMaskedBeforeAndNullAfter() {
+    void anAccountOfAnotherExecutorIsRejected() {
         login("1", "ADMIN");
-        project.setBankAccount(PL_IBAN);
+        executorWith(first);
 
-        service.set(7L, "  ");
-
-        ArgumentCaptor<Map<String, Object>> before = ArgumentCaptor.forClass(Map.class);
-        ArgumentCaptor<Map<String, Object>> after = ArgumentCaptor.forClass(Map.class);
-        verify(audit).write(eq(ProjectEntity.class), eq(7L), eq("UPDATE"), before.capture(), after.capture());
-        assertThat((String) before.getValue().get("bankAccount")).endsWith("2874").doesNotContain("PL61");
-        assertThat(after.getValue()).containsEntry("bankAccount", null);
-    }
-
-    @Test
-    void invalidIbanIsRejectedAndNothingSaved() {
-        login("1", "ADMIN");
-
-        assertThatThrownBy(() -> service.set(7L, "PL00123"))
-                .isInstanceOfSatisfying(ForemenApiException.class,
-                        e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
+        assertThatThrownBy(() -> service.set(7L, 99L))
+                .isInstanceOfSatisfying(ForemenApiException.class, e -> {
+                    assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(e.getMessageCode()).isEqualTo("error.project.bankAccount.notOfExecutor");
+                });
         verify(projectDao, never()).save(any());
     }
 
     @Test
-    void unknownProjectIsNotFound() {
+    void nullClearsTheLinkAndTheNumber() {
+        login("1", "ADMIN");
+        executorWith(first);
+        service.set(7L, 11L);
+
+        assertThat(service.set(7L, null)).isNull();
+
+        assertThat(project.getBankAccount()).isNull();
+        assertThat(project.getWorkExecutorBankAccount()).isNull();
+    }
+
+    @Test
+    void unknownProjectIs404() {
         login("1", "ADMIN");
         when(projectDao.findById(99L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.set(99L, PL_IBAN))
+        assertThatThrownBy(() -> service.set(99L, 11L))
                 .isInstanceOfSatisfying(ForemenApiException.class,
                         e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.NOT_FOUND));
     }
 
     @Test
-    void maskKeepsOnlyLastFour() {
+    void payeeNumberNormalisesAnIbanAndKeepsOtherTextStripped() {
+        assertThat(ProjectBankAccountService.payeeNumber("pl61 1090 1014 0000 0712 1981 2874")).isEqualTo(PL_IBAN);
+        assertThat(ProjectBankAccountService.payeeNumber("not an iban 123")).isEqualTo("NOTANIBAN123");
+        assertThat(ProjectBankAccountService.payeeNumber("  ")).isNull();
+    }
+
+    @Test
+    void maskKeepsTheLastFourCharacters() {
+        assertThat(ProjectBankAccountService.mask(PL_IBAN)).endsWith("2874").doesNotContain("PL61");
         assertThat(ProjectBankAccountService.mask(null)).isNull();
-        assertThat(ProjectBankAccountService.mask("ABCD")).isEqualTo("****");
-        assertThat(ProjectBankAccountService.mask(PL_IBAN)).endsWith("2874").startsWith("*")
-                .hasSize(PL_IBAN.length());
     }
 }

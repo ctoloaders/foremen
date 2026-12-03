@@ -101,3 +101,23 @@ Local stack (changesets 390 and 391 applied), ADMIN, project 2.
 - 6 — partly verified. As ADMIN, changing the executor opens the confirmation and saves only
   after "Zmień". The non-admin path (read-only selector, 403 from the API) is covered by unit
   tests only; no MANAGER login was available locally.
+
+## Round 3 (2026-12-03)
+
+Screen: company procurement "Match" dialog; API `PUT /api/procurement-lines/{id}/work-link` (the reporter called it `curl --url https://dev.foremen.eu/api/procurement-lines/45/work-link`; a plain GET returns 405, the endpoint is PUT/DELETE, and `POST .../work-link/suggest`)
+
+- [~] 1. `work-link` is slow, and after it the line is not shown as linked
+  - Triage: two causes found in code. (a) Slow: `PurchaseLineReconciliationService.linkWork` calls `loadEstimateWorks(projectId)` (loads every estimate line of the project) for each link, then the 4-argument overload saves twice (`persistReconciled` runs in both `linkWork` calls and reloads the line). Expected, a direct lookup of the category and work item by id with a membership check against the project's estimate, and one save. (b) Not marked linked: `linkWork` sets `matchStatus = MANUAL_UNMATCHED` with `matchTier = NONE`, so the row still reads as unmatched in the list. Expected, a status that reads as linked (for example a `MANUAL_WORK` status, or `MANUAL_MATCHED` with the work link filled), and the list filter and counters follow it. Layer: backend (service, enum/status mapping), frontend (status chip and filter in the company procurement list). To measure the request time before and after on a project with many estimate lines.
+  - _Requirements: FOR-05-14 R7.2, R7.3_
+  - _Depends on: none_
+- [ ] V3. Validate Round 3 in the browser
+  - Link a line to a work: the response time is small, the row shows as linked and stays linked after reload; unlink restores the previous state.
+  - _Depends on: 1_
+
+## Parallel execution plan (waves) - Round 3
+- **Wave 1:** 1.
+- **Wave 2:** V3.
+
+## Round 3 - implementation status (2026-12-03)
+
+`linkWork` no longer loads every estimate line of the project: two small lookups check the category and the work, and the line is saved once. A line linked to a work now counts as linked in the company procurement list, filter and counters (`LinkStatusResolver`, `CompanyPurchasesService`). Unit tests pass; response time was not measured against the dev data. V3 stays open.

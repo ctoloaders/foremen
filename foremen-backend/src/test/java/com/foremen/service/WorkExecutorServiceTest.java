@@ -19,7 +19,7 @@ class WorkExecutorServiceTest {
     private static final String VALID_NIP = "5260250995";
 
     private final WorkExecutorServiceMapperImpl mapper = new WorkExecutorServiceMapperImpl();
-    private final WorkExecutorService service = new WorkExecutorService(null, mapper, null, null, null);
+    private final WorkExecutorService service = new WorkExecutorService(null, mapper, null, null, null, null, null);
 
     private static WorkExecutorServiceExtendedModel model(String nip, List<WorkExecutorBankAccountModel> accounts) {
         return new WorkExecutorServiceExtendedModel(null, "Firma Sp. z o.o.", "Firma", nip, "Warszawa", null, null, null, null,

@@ -50,6 +50,7 @@ public class WorkItemService implements AdminService<
     private final RoomTypeDao roomTypeDao;
     private final WorkPackageOverrideDao workPackageOverrideDao;
     private final WorkCatalogAggregationResolver workCatalogAggregationResolver;
+    private final com.foremen.service.workercost.WorkerCostService workerCostService;
     private final Class<WorkItemEntity> daoModelClass = WorkItemEntity.class;
 
     /**
@@ -101,6 +102,10 @@ public class WorkItemService implements AdminService<
             return;
         }
         Map<Long, WorkCatalogData> data = workCatalogAggregationResolver.resolveAll(ids);
+        boolean worker = com.foremen.config.security.CallerContext.isWorker();
+        java.util.function.UnaryOperator<java.math.BigDecimal> ownPay = worker
+                ? workerCostService.unitPayResolver(com.foremen.config.security.CallerContext.currentUserId())
+                : null;
         for (WorkItemServiceModel row : rows) {
             WorkCatalogData d = row == null ? null : data.get(row.getId());
             if (d == null) {
@@ -108,8 +113,11 @@ public class WorkItemService implements AdminService<
             }
             WorkCostCellDto cell = WorkItemServiceMapper.toCostCellDto(d.costCell());
             // FOR-04-19 bug-report Round 1: the work (labour) price is not shown to the WORKER role.
-            if (cell != null && com.foremen.config.security.CallerContext.isWorker()) {
-                cell = new WorkCostCellDto(null, cell.construction(), cell.finishing());
+            // Round 2: the worker sees instead what the work pays them: the internal price (else the
+            // labour price) run through their worker type and seniority. Never the client price.
+            if (cell != null && worker) {
+                java.math.BigDecimal rate = row.getInternalPrice() != null ? row.getInternalPrice() : cell.labourPrice();
+                cell = new WorkCostCellDto(ownPay.apply(rate), cell.construction(), cell.finishing());
             }
             row.setCostCell(cell);
             row.setConstructionConsumptionCount(d.constructionCount());

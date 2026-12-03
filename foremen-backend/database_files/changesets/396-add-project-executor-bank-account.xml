@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!-- FOR-11-06b: the project's payee account is chosen from the accounts of its work executor. -->
+    <changeSet id="396-add-projects-work-executor-bank-account" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="projects" columnName="work_executor_bank_account_id"/></not>
+        </preConditions>
+        <addColumn tableName="projects">
+            <column name="work_executor_bank_account_id" type="BIGINT"/>
+        </addColumn>
+        <addForeignKeyConstraint baseTableName="projects" baseColumnNames="work_executor_bank_account_id"
+                                 constraintName="fk_projects_work_executor_bank_account"
+                                 referencedTableName="work_executor_bank_accounts" referencedColumnNames="id"
+                                 onDelete="SET NULL"/>
+    </changeSet>
+    <!-- Link existing projects: the executor account whose normalized number equals the project's account.
+         Whitespace and the leading country prefix are ignored. Idempotent; unmatched projects keep their text. -->
+    <changeSet id="396-link-projects-to-executor-bank-account" author="foremen">
+        <sql>
+            UPDATE projects p
+            SET work_executor_bank_account_id = a.id
+            FROM work_executor_bank_accounts a
+            WHERE a.executor_id = p.work_executor_id
+              AND p.work_executor_id IS NOT NULL
+              AND p.bank_account IS NOT NULL
+              AND p.work_executor_bank_account_id IS NULL
+              AND upper(regexp_replace(regexp_replace(a.account_number, '\s', '', 'g'), '^[A-Za-z]{2}', ''))
+                = upper(regexp_replace(regexp_replace(p.bank_account, '\s', '', 'g'), '^[A-Za-z]{2}', ''))
+        </sql>
+    </changeSet>
+</databaseChangeLog>

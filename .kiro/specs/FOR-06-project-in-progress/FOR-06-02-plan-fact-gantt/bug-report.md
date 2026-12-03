@@ -46,3 +46,26 @@ Screen: plan/actual (`/projects/{id}/planActual`). Source: the client call.
 
 - **Wave 1:** 1 — the overrun action. Needs the amendment API from FOR-06-08.
 - **Wave 2:** V2 — browser validation.
+
+## Round 3 (2026-12-03)
+
+Screen URL: https://dev.foremen.eu/projects/32/planActual
+
+- [x] 1. Add a dates header to the plan/actual chart
+  - Triage: observed, the plan/actual Gantt (`PlanActualGantt.tsx`) has no date scale above the bars. Expected, a header with dates (month, week, day) like the schedule design screen. Layer: frontend. Reuse `features/project-schedule/components/TimelineHeader.tsx` and `lib/timeline` (`buildTimeline`, already imported by the page), keeping the same scale and the weekend/holiday shading.
+  - _Requirements: FOR-06-02 (plan/actual chart)_
+  - _Depends on: none_
+- [x] 2. (second item in the message is empty)
+  - Triage: the report ends with an empty bullet. Not recorded as a bug. Waiting for the user to send the text.
+  - _Depends on: none_
+- [x] V3. Validate Round 3 in the browser
+  - The header shows dates aligned with the bars at week and day zoom.
+  - _Depends on: 1_
+
+## Parallel execution plan (waves) - Round 3
+- **Wave 1:** 1.
+- **Wave 2:** V3.
+
+## Round 3 - validation results (2026-12-03)
+
+1. A months / weeks header sits above the categories (`/projects/2/planActual`, local stack). 2: a typo in the report, closed. V3: header seen in the browser.

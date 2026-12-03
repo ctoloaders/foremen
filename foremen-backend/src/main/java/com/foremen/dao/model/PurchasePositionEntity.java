@@ -129,4 +129,9 @@ public class PurchasePositionEntity extends BaseEntity {
 
     @Column(name = "client_unpaid", nullable = false)
     private boolean clientUnpaid;
+
+    /** The last analog search of this position (one page of hits), JSON; null until a search ran. */
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "analog_search_last", columnDefinition = "jsonb")
+    private AnalogSearchSnapshot analogSearchLast;
 }

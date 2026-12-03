@@ -217,17 +217,18 @@ public class ProjectController implements AdminController<
     }
 
     /**
-     * FOR-11-06 (R4.2): sets or clears the project's payee bank account. The generic update ignores the
-     * field, so this is its only write path. {@code PROJECTS} UPDATE plus the service check (ADMIN or
-     * ACTIVE MANAGER member of the project, else 403 {@code error.project.bankAccount.forbidden}).
+     * FOR-11-06b: chooses (or clears) the project's payee account among the accounts of its work executor.
+     * The generic update ignores the field, so this is its only write path. {@code PROJECTS} UPDATE plus
+     * the service check (ADMIN only, else 403 {@code error.project.bankAccount.forbidden}).
      */
     @PutMapping("/{id}/bank-account")
     @RequiresPermission(resource = "PROJECTS", operation = "UPDATE")
     public ResponseEntity<ProjectBankAccountResponse> setBankAccount(
             @PathVariable Long id,
             @RequestBody ProjectBankAccountRequest request) {
-        String stored = projectBankAccountService.set(id, request == null ? null : request.bankAccount());
-        return ResponseEntity.ok(new ProjectBankAccountResponse(id, stored));
+        Long accountId = request == null ? null : request.workExecutorBankAccountId();
+        String stored = projectBankAccountService.set(id, accountId);
+        return ResponseEntity.ok(new ProjectBankAccountResponse(id, stored, stored == null ? null : accountId));
     }
 
     /**

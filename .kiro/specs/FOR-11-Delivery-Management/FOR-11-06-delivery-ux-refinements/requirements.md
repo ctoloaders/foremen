@@ -281,6 +281,13 @@ and material proformas side by side.
 
 ### Requirement 4: Payee bank account per project
 
+> **Amended by FOR-11-06b:** the account is no longer typed by hand. It is chosen from the bank accounts of
+> the project's work executor (the executor must be set first; one account is selected automatically, several
+> need an explicit choice) and only an ADMIN may choose or change it. `projects.bank_account` stays and holds
+> the number of the chosen account, so every reader is unchanged. Criteria below that allow a manager or a
+> free-text IBAN are superseded.
+
+
 **User Story:** As a manager, I want to set the account the client pays to for each project, so that the
 client always sees where to transfer the money.
 

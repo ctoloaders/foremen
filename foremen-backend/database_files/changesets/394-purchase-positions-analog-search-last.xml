@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!-- FOR-11-02 bugfix round 4: the last analog search (one page of hits) of a position, as JSON. -->
+    <changeSet id="394-add-purchase-positions-analog-search-last" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="purchase_positions" columnName="analog_search_last"/></not>
+        </preConditions>
+        <addColumn tableName="purchase_positions">
+            <column name="analog_search_last" type="jsonb"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

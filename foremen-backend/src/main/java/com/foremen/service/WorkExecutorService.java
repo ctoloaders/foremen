@@ -1,6 +1,7 @@
 package com.foremen.service;
 
 import com.foremen.dao.WorkExecutorDao;
+import com.foremen.dao.model.WorkExecutorBankAccountEntity;
 import com.foremen.dao.model.WorkExecutorEntity;
 import com.foremen.exception.ForemenApiException;
 import com.foremen.service.audit.AuditLogDao;
@@ -36,6 +37,8 @@ public class WorkExecutorService implements AdminService<
     private final AuditLogDao auditLogDao;
     private final EntityManager entityManager;
     private final WorkExecutorBankAccountLinker bankAccountLinker;
+    private final com.foremen.dao.ProjectDao projectDao;
+    private final ProjectBankAccountService bankAccountService;
     private final Class<WorkExecutorEntity> daoModelClass = WorkExecutorEntity.class;
 
     /** Optional Google Places lookup (FOR-05-14 bugfix). */
@@ -67,12 +70,68 @@ public class WorkExecutorService implements AdminService<
     @Override
     @Transactional
     public WorkExecutorServiceExtendedModel update(Long id, WorkExecutorServiceExtendedModel model) {
+        // FOR-11-06b: the accounts are rewritten on update (new rows, no ids in the request), so remember
+        // which project took which account and what the accounts looked like, and relink afterwards.
+        java.util.List<Object[]> linked = projectDao.findLinkedAccountsByExecutor(id);
+        java.util.List<String[]> before = new java.util.ArrayList<>();
+        if (!linked.isEmpty()) {
+            for (WorkExecutorBankAccountEntity account : dao.findById(id).orElseThrow().getBankAccounts()) {
+                before.add(new String[] {String.valueOf(account.getId()), normalizeNumber(account.getAccountNumber())});
+            }
+        }
         AdminService.super.update(id, model);
         WorkExecutorEntity entity = dao.findById(id).orElseThrow();
         fillPlaceDetails(entity);
         bankAccountLinker.relink(entity);
         entityManager.flush();
+        relinkProjects(linked, before, entity);
         return mapper.toServiceExtendedModel(entity);
+    }
+
+    /**
+     * Keeps the projects' payee in step with the executor's accounts (FOR-11-06b). The account a project
+     * took is found again by its number; when the number was edited it is found by its position, as long
+     * as the number of accounts did not change. Otherwise (the account was removed) the project is
+     * cleared, so a payee that no longer exists is never printed on a document.
+     */
+    private void relinkProjects(java.util.List<Object[]> linked, java.util.List<String[]> before,
+                                WorkExecutorEntity entity) {
+        if (linked == null || linked.isEmpty()) {
+            return;
+        }
+        java.util.List<WorkExecutorBankAccountEntity> stored = entity.getBankAccounts();
+        for (Object[] row : linked) {
+            Long projectId = (Long) row[0];
+            String oldAccountId = String.valueOf(row[1]);
+            int oldIndex = -1;
+            String oldNumber = null;
+            for (int i = 0; i < before.size(); i++) {
+                if (before.get(i)[0].equals(oldAccountId)) {
+                    oldIndex = i;
+                    oldNumber = before.get(i)[1];
+                    break;
+                }
+            }
+            WorkExecutorBankAccountEntity next = null;
+            for (WorkExecutorBankAccountEntity account : stored) {
+                if (oldNumber != null && oldNumber.equals(normalizeNumber(account.getAccountNumber()))) {
+                    next = account;
+                    break;
+                }
+            }
+            if (next == null && oldIndex >= 0 && stored.size() == before.size()) {
+                next = stored.get(oldIndex);
+            }
+            WorkExecutorBankAccountEntity target = next;
+            projectDao.findById(projectId).ifPresent(project -> {
+                bankAccountService.apply(project, target);
+                projectDao.save(project);
+            });
+        }
+    }
+
+    private static String normalizeNumber(String number) {
+        return number == null ? null : number.replaceAll("\\s+", "").toUpperCase(java.util.Locale.ROOT);
     }
 
     /** Resolves the formatted address and coordinates when only a place id came in. */

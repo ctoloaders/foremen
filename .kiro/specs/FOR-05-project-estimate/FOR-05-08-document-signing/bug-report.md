@@ -358,3 +358,43 @@ Screen URL: https://dev.foremen.eu/projects/32/documentSigning
 - 1 — fixed. Local stack, `/projects/2/documentSigning`, "Nowy dokument" with the longest
   template label: dialog 576 px wide, trigger 512 px inside it, label `text-overflow: ellipsis`
   (scroll 1024 px vs. client 470 px), full label in the trigger `title`.
+
+## Round 9 (2026-12-03)
+
+Screen URL: https://dev.foremen.eu/projects/32/documentSigning/13
+
+- [~] 1. Our side can edit the text of the document (text edit)
+  - Triage: observed, the preview supports filling placeholders only (Round 7, bug 6); free text in the body cannot be changed. Expected, a user with `SIGNABLE_DOCUMENTS` UPDATE can edit the document text while it is a draft (before signature requests are sent). Open questions: edit the frozen per-document body only (the template stays unchanged), and what happens to an edited document when signatures already exist (suggest: edit blocked, a new version is needed). Layer: both. Suspect: `WysiwygEditorSurface.tsx`, `DocumentDetail.tsx`, `SignableDocumentService` (body update and re-freeze), audit of the change.
+  - Feature-sized if versioning is required; a draft-only edit is small. Decide before work starts.
+  - _Requirements: FOR-05-08 (document body, draft state)_
+  - _Depends on: none_
+- [~] 2. Downloading the filled document and the document with signatures returns the wrong file
+  - Triage: observed, the download action returns a different file than the one on screen. Expected, "filled document" downloads the frozen filled PDF, and a fully signed document downloads the PDF with the signatures. Layer: both. Suspect: `DocumentActionBar.tsx` (one `action-download` button), `SignableDocumentController` download URL, `SignableDocumentService.downloadUrls` (which artifact it signs: draft body, frozen PDF or signed PDF), `PdfFreezeService`. To confirm at the URL which artifact is returned in each status.
+  - _Requirements: FOR-05-08 (artifact download)_
+  - _Depends on: none_
+- [~] 3. The manager has no simple way to sign: add a "Sign" button with a jump to the PZ (profil zaufany) flow, or sign on a tablet
+  - Triage: observed, `DocumentActionBar.tsx` shows tablet signing only when the caller has an own pending `TABLET_INITIALS` signature; a manager who is not a pending signer sees no sign action. Expected, a visible "Sign" button for the manager that offers PZ (redirect) or tablet. Layer: frontend, plus backend if the manager must be allowed to sign on behalf (permission). Depends on bug 4 (the method list).
+  - _Requirements: FOR-05-08 (signing)_
+  - _Depends on: 4_
+- [~] 4. Simplify the signing methods
+  - Triage: observed, `SignatureMethod` has `PRINT`, `ONLINE`, `PODPIS_GOV_PL`, `TABLET_INITIALS` and more, and the request dialog exposes all of them. Expected, a short set. Open question for the user: which methods stay (proposal: PZ, tablet, scan of a signed print). Layer: both. Suspect: `SignatureMethod`, `RequestSignaturesDialog.tsx`, `EditSignersDialog.tsx`. Removing an enum value needs a data decision for existing rows (hide in the UI, keep in the enum).
+  - Feature-sized. Needs the method list from the user.
+  - _Requirements: FOR-05-08 (signature methods)_
+  - _Depends on: none_
+- [ ] V9. Validate Round 9 in the browser
+  - On the local stack at `/projects/<id>/documentSigning/<id>`: edit text of a draft; download in each status and compare the file; manager signs by PZ and on a tablet; request dialog offers only the agreed methods.
+  - _Depends on: 1, 2, 3, 4_
+
+## Parallel execution plan (waves) - Round 9
+- **Wave 1 (parallel):** 1, 2, 4 - different areas (editor, download, method list).
+- **Wave 2:** 3 - builds on the method list.
+- **Wave 3:** V9.
+
+## Round 9 - implementation status (2026-12-03)
+
+User decisions: keep three methods (scan, tablet, Podpis Zaufany) and explain how a signer uses PZ; text is editable only in DRAFT; after a client asks for changes the manager presses "Make edits" explicitly; a signed document is never edited.
+
+- 1 (text edit): done. A DRAFT shows "Edytuj tekst" (editor with Save/Cancel; the template is merged into the document body first). "Wprowadź poprawki" returns a pending document with no signed signature to DRAFT (`POST /{id}/reopen`, migration 395 keeps the draft body at freeze). Browser: the editor opened on a DRAFT with the full text. Save was not clicked; reopen was checked through the API on a prepared row (status DRAFT, body restored).
+- 2 (wrong file): root cause found. The preview showed the template merged on the fly, but the frozen PDF was built from the stored body, which nobody ever generated, so the PDF held only the title. `requestSignatures` now merges the template into the body before freezing, and a DRAFT can be downloaded as a PDF (`GET /{id}/draft-pdf`, 200 application/pdf, not stored). Freezing could not be run locally (object storage credentials), so the PDF after "send to signing" is not verified.
+- 3 and 4 (manager sign button, methods): done in code. The method pickers offer scan, tablet and Podpis Zaufany. PZ is now a three-step dialog: download the PDF, open gov.pl to sign it, upload the signed PDF (`POST /{id}/sign-pz`); a legacy ONLINE row is signed the same way. Not clicked through in the browser.
+- V9 stays open.

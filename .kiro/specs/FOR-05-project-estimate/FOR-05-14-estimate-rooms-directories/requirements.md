@@ -58,6 +58,7 @@ contract signing, so that the executor's details appear in the contract document
 2. THE system SHALL expose CRUD for work executors through the admin panel and API, guarded by a new resource `WORK_EXECUTORS` following the entity-creation checklist (seed changeset, ADMIN grant, `@PermissionResource`).
 3. THE system SHALL validate NIP format (10 digits, checksum) and that a bank account number is not empty; IBAN-style values SHALL be stored as entered after whitespace normalization.
 4. THE project SHALL hold an optional reference to exactly one work executor, selectable on the project before contract signing.
+   > Amended (bugfix round 2 and FOR-11-06b): only an ADMIN links, changes or clears the executor. Changing it clears the project payee account; an executor with exactly one bank account selects it automatically.
 5. WHILE the project has no work executor, THE document signing tab SHALL show that the executor is required and SHALL block moving a contract document to signing.
 6. WHEN a document is merged, THE system SHALL read executor values for `executor.*` tokens from the project's linked work executor through `ProjectPrintDTO`.
 7. WHEN the executor is changed after documents were frozen, THE system SHALL NOT change frozen documents.

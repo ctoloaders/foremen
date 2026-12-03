@@ -361,8 +361,9 @@ roles, so facts can only be recorded in the right stage by the right people.
    - **WORKER** — CREATE, READ, UPDATE, DELETE restricted to **own** records only
      (`report.worker = the caller's projectMember.user`); a WORKER can never read or mutate another
      worker's report (R10.5).
-   - **MANAGER** — READ, UPDATE, DELETE (**no CREATE**: a manager does not author reports but may
-     correct or remove them).
+   - **MANAGER** — CREATE, READ, UPDATE, DELETE (amended in bug-report Round 6: a manager may
+     author a report for a covered worker of the project; it is created SUBMITTED and still needs a
+     foreman's approval).
    - **Other admin-staff members of the project** (every project member whose Company_Role is an
      admin-staff role other than MANAGER/FOREMAN — e.g. ESTIMATOR, FINANCIER) — **READ** only.
    - **CLIENT** — no grant (deny-by-default), documented with an explanatory XML comment.
@@ -375,8 +376,9 @@ roles, so facts can only be recorded in the right stage by the right people.
    `error.workReport.worker.notSelf`, and a WORKER read/update/delete of another worker's report
    SHALL be rejected with `error.workReport.access.notOwner`. A WORKER SHALL never approve, reject,
    or request changes on any report, including their own (R4.7).
-7. WHEN a MANAGER caller issues a CREATE THEN it SHALL be rejected (a MANAGER holds no CREATE grant);
-   a MANAGER READ / UPDATE / DELETE SHALL succeed over any of the project's reports, but a MANAGER
+7. WHEN a MANAGER caller issues a CREATE THEN it SHALL succeed for any covered worker of the project
+   (amended in bug-report Round 6); the report is created SUBMITTED, like a worker's, and notifies the
+   foremen. A MANAGER READ / UPDATE / DELETE SHALL succeed over any of the project's reports, but a MANAGER
    SHALL NOT approve, reject, or request changes (those are FOREMAN/ADMIN only, R4.7).
 8. WHEN a project admin-staff member other than MANAGER/FOREMAN (e.g. ESTIMATOR, FINANCIER) issues a
    write THEN it SHALL be rejected; a READ SHALL succeed. WHEN a CLIENT issues any operation THEN it

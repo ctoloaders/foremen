@@ -27,6 +27,7 @@ import com.foremen.dao.model.AssignmentStatus;
 import com.foremen.dao.model.ProjectEntity;
 import com.foremen.dao.model.ProjectMemberEntity;
 import com.foremen.dao.model.RoleEntity;
+import com.foremen.dao.model.WorkExecutorBankAccountEntity;
 import com.foremen.dao.model.WorkExecutorEntity;
 import com.foremen.exception.ForemenApiException;
 import com.foremen.service.bank.link.BankLedgerAudit;
@@ -48,7 +49,8 @@ class ProjectWorkExecutorServiceTest {
         memberDao = mock(ProjectMemberDao.class);
         executorDao = mock(WorkExecutorDao.class);
         audit = mock(BankLedgerAudit.class);
-        service = new ProjectWorkExecutorService(projectDao, memberDao, executorDao, audit);
+        service = new ProjectWorkExecutorService(projectDao, memberDao, executorDao, audit,
+                new ProjectBankAccountService(projectDao, audit));
         project = new ProjectEntity();
         executor = new WorkExecutorEntity();
         executor.setId(3L);
@@ -116,5 +118,83 @@ class ProjectWorkExecutorServiceTest {
         assertThatThrownBy(() -> service.set(7L, 99L))
                 .isInstanceOfSatisfying(ForemenApiException.class,
                         e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.NOT_FOUND));
+    }
+
+    private static WorkExecutorBankAccountEntity account(long id, String number) {
+        WorkExecutorBankAccountEntity a = new WorkExecutorBankAccountEntity();
+        a.setId(id);
+        a.setAccountNumber(number);
+        return a;
+    }
+
+    @Test
+    void anExecutorWithOneAccountSelectsItAutomatically() {
+        login("1", "ADMIN");
+        executor.getBankAccounts().add(account(11L, "PL61109010140000071219812874"));
+
+        service.set(7L, 3L);
+
+        assertThat(project.getWorkExecutorBankAccount()).isNotNull();
+        assertThat(project.getWorkExecutorBankAccount().getId()).isEqualTo(11L);
+        assertThat(project.getBankAccount()).isEqualTo("PL61109010140000071219812874");
+    }
+
+    @Test
+    void anExecutorWithSeveralAccountsLeavesTheChoiceToTheAdmin() {
+        login("1", "ADMIN");
+        executor.getBankAccounts().add(account(11L, "PL61109010140000071219812874"));
+        executor.getBankAccounts().add(account(12L, "PL27114020040000300201355387"));
+
+        service.set(7L, 3L);
+
+        assertThat(project.getWorkExecutorBankAccount()).isNull();
+        assertThat(project.getBankAccount()).isNull();
+    }
+
+    @Test
+    void changingTheExecutorClearsTheAccount() {
+        login("1", "ADMIN");
+        executor.getBankAccounts().add(account(11L, "PL61109010140000071219812874"));
+        executor.getBankAccounts().add(account(12L, "PL27114020040000300201355387"));
+        WorkExecutorEntity other = new WorkExecutorEntity();
+        other.setId(4L);
+        other.getBankAccounts().add(account(21L, "PL10105000997603123456789123"));
+        other.getBankAccounts().add(account(22L, "PL83101010230000261395100000"));
+        when(executorDao.findById(4L)).thenReturn(Optional.of(other));
+        service.set(7L, 3L);
+        project.setWorkExecutorBankAccount(executor.getBankAccounts().get(0));
+        project.setBankAccount("PL61109010140000071219812874");
+
+        service.set(7L, 4L);
+
+        assertThat(project.getWorkExecutorBankAccount()).isNull();
+        assertThat(project.getBankAccount()).isNull();
+    }
+
+    @Test
+    void clearingTheExecutorClearsTheAccountToo() {
+        login("1", "ADMIN");
+        project.setWorkExecutor(executor);
+        project.setWorkExecutorBankAccount(account(11L, "PL61109010140000071219812874"));
+        project.setBankAccount("PL61109010140000071219812874");
+
+        service.set(7L, null);
+
+        assertThat(project.getWorkExecutor()).isNull();
+        assertThat(project.getWorkExecutorBankAccount()).isNull();
+        assertThat(project.getBankAccount()).isNull();
+    }
+
+    @Test
+    void reselectingTheSameExecutorKeepsTheAccount() {
+        login("1", "ADMIN");
+        project.setWorkExecutor(executor);
+        WorkExecutorBankAccountEntity chosen = account(11L, "PL61109010140000071219812874");
+        project.setWorkExecutorBankAccount(chosen);
+        project.setBankAccount("PL61109010140000071219812874");
+
+        service.set(7L, 3L);
+
+        assertThat(project.getWorkExecutorBankAccount()).isSameAs(chosen);
     }
 }

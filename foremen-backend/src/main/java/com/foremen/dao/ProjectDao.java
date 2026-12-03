@@ -10,6 +10,13 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface ProjectDao extends AdminDao<ProjectEntity, Long> {
 
+    /** {@code [projectId, executorBankAccountId]} of the projects whose payee comes from this executor. */
+    @org.springframework.data.jpa.repository.Query(
+            "select p.id, p.workExecutorBankAccount.id from ProjectEntity p "
+                    + "where p.workExecutor.id = :executorId and p.workExecutorBankAccount is not null")
+    java.util.List<Object[]> findLinkedAccountsByExecutor(
+            @org.springframework.data.repository.query.Param("executorId") Long executorId);
+
     /** FOR-07-04 (Requirement 15.2) — projects in the given statuses (AI classifier project list), by id. */
     List<ProjectEntity> findByStatusInOrderByIdAsc(Collection<ProjectStatus> statuses);
 

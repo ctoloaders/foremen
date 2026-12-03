@@ -77,6 +77,13 @@ public class SignableDocumentEntity extends BaseEntity {
     @Column(name = "document_uri", columnDefinition = "TEXT")
     private String documentUri;
 
+    /**
+     * The DRAFT body text kept when the document is frozen for signing, so a pending document can be
+     * reopened for edits (FOR-05-08 bug-report Round 9). {@code null} until the first freeze.
+     */
+    @Column(name = "draft_body", columnDefinition = "TEXT")
+    private String draftBody;
+
     /** sha-256 of the body / frozen PDF (R1.1, R3.5, R6.4). */
     @Column(name = "content_hash", length = 128)
     private String contentHash;

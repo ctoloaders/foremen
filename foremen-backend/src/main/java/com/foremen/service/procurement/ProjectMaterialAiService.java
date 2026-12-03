@@ -58,14 +58,16 @@ public class ProjectMaterialAiService {
 
     private static final Logger log = LoggerFactory.getLogger(ProjectMaterialAiService.class);
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final int PAGE_SIZE = 20;
+    private static final int PAGE_SIZE = 12;
+    /** Total time allowed to confirm all found pages, in seconds. */
+    private static final long PAGE_CHECK_SECONDS = 6;
 
     /**
      * The editable product-search instruction. {@code {query}} and {@code {page}} are filled per call.
      * The page-extract prompt stays in code.
      */
     public static final String SEARCH_INSTRUCTION =
-            "Use web search. Return a JSON array of up to 20 product pages matching: {query}. "
+            "Use web search. Return a JSON array of up to 12 product pages matching: {query}. "
                     + "Each object is {title,url,snippet,manufacturer,price,seller}. "
                     + "url must be a page from the search results. price is text with the currency. Page "
                     + "{page} (0 is the first page). JSON only.";
@@ -142,21 +144,30 @@ public class ProjectMaterialAiService {
             }
         }
         List<Hit> live = new ArrayList<>();
-        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+        ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
+        try {
             List<Future<Hit>> futures = new ArrayList<>();
             for (String page : unique) {
                 futures.add(executor.submit(() -> confirm(page, described)));
             }
+            // One shared deadline for all pages: the checks run in parallel, so the wait is bounded by
+            // the slowest allowed page, not by the sum of them.
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(PAGE_CHECK_SECONDS);
             for (Future<Hit> future : futures) {
                 try {
-                    Hit hit = future.get(8, TimeUnit.SECONDS);
+                    long left = Math.max(1, deadline - System.nanoTime());
+                    Hit hit = future.get(left, TimeUnit.NANOSECONDS);
                     if (hit != null) {
                         live.add(hit);
                     }
                 } catch (Exception ignored) {
-                    // A page that does not answer is not a result.
+                    // A page that does not answer in time is not a result.
                 }
             }
+        } finally {
+            // Close() would wait for every slow page (up to four redirects of six seconds each);
+            // interrupt them instead, the answer is already assembled.
+            executor.shutdownNow();
         }
         return live;
     }

@@ -40,15 +40,18 @@ public class ProjectWorkExecutorService {
     private final ProjectMemberDao projectMemberDao;
     private final WorkExecutorDao workExecutorDao;
     private final BankLedgerAudit audit;
+    private final ProjectBankAccountService bankAccountService;
 
     public ProjectWorkExecutorService(ProjectDao projectDao,
                                       ProjectMemberDao projectMemberDao,
                                       WorkExecutorDao workExecutorDao,
-                                      BankLedgerAudit audit) {
+                                      BankLedgerAudit audit,
+                                      ProjectBankAccountService bankAccountService) {
         this.projectDao = projectDao;
         this.projectMemberDao = projectMemberDao;
         this.workExecutorDao = workExecutorDao;
         this.audit = audit;
+        this.bankAccountService = bankAccountService;
     }
 
     /**
@@ -76,6 +79,14 @@ public class ProjectWorkExecutorService {
         }
         Long previous = project.getWorkExecutor() == null ? null : project.getWorkExecutor().getId();
         project.setWorkExecutor(next);
+        if (!java.util.Objects.equals(previous, workExecutorId)) {
+            // A new executor means a new payee: the account is cleared, and chosen automatically only
+            // when the executor has exactly one (FOR-11-06b). Several accounts need an explicit choice.
+            bankAccountService.apply(project, null);
+            if (next != null && next.getBankAccounts() != null && next.getBankAccounts().size() == 1) {
+                bankAccountService.apply(project, next.getBankAccounts().get(0));
+            }
+        }
         projectDao.save(project);
         audit.write(ProjectEntity.class, projectId, "UPDATE", snapshot(previous), snapshot(workExecutorId));
         return workExecutorId;

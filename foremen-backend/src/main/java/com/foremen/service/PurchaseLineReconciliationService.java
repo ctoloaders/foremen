@@ -251,20 +251,25 @@ public class PurchaseLineReconciliationService
      */
     @Transactional
     public PurchaseLineServiceModel linkWork(Long lineId, Long workCategoryId, Long workItemId) {
-        ProcurementLineEntity line = loadForMutation(lineId);
-        Map<Long, WorkCategoryEntity> categories = new HashMap<>();
-        Map<Long, WorkItemEntity> items = new HashMap<>();
-        loadEstimateWorks(projectIdOf(line), categories, items);
+        return linkWork(lineId, workCategoryId, workItemId, null, null);
+    }
 
-        WorkCategoryEntity category = categories.get(workCategoryId);
+    /** Same link, also storing the receipt VAT and the client gross used by the margin. */
+    @Transactional
+    public PurchaseLineServiceModel linkWork(Long lineId, Long workCategoryId, Long workItemId,
+                                             java.math.BigDecimal receiptVatPercent,
+                                             java.math.BigDecimal clientSaleGross) {
+        ProcurementLineEntity line = loadForMutation(lineId);
+        Long projectId = projectIdOf(line);
+        // Two small lookups instead of loading every estimate line of the project.
+        WorkCategoryEntity category = estimateCategory(projectId, workCategoryId);
         if (category == null) {
             throw new ForemenApiException(HttpStatus.BAD_REQUEST, WORK_LINK_UNKNOWN_CATEGORY, workCategoryId);
         }
         WorkItemEntity item = null;
         if (workItemId != null) {
-            item = items.get(workItemId);
-            if (item == null || item.getWorkCategory() == null
-                    || !workCategoryId.equals(item.getWorkCategory().getId())) {
+            item = estimateWorkItem(projectId, workCategoryId, workItemId);
+            if (item == null) {
                 throw new ForemenApiException(HttpStatus.BAD_REQUEST, WORK_LINK_UNKNOWN_WORK, workItemId);
             }
         }
@@ -275,21 +280,40 @@ public class PurchaseLineReconciliationService
         line.setUnplannedCategory(null);
         line.setWorkCategory(category);
         line.setWorkItem(item);
-        line.setReceiptVatPercent(null);
-        line.setClientSaleGross(null);
-        return persistReconciled(line);
-    }
-
-    /** Same link, also storing the receipt VAT and the client gross used by the margin. */
-    @Transactional
-    public PurchaseLineServiceModel linkWork(Long lineId, Long workCategoryId, Long workItemId,
-                                             java.math.BigDecimal receiptVatPercent,
-                                             java.math.BigDecimal clientSaleGross) {
-        PurchaseLineServiceModel saved = linkWork(lineId, workCategoryId, workItemId);
-        ProcurementLineEntity line = lineDao.findById(lineId).orElseThrow();
         line.setReceiptVatPercent(receiptVatPercent);
         line.setClientSaleGross(clientSaleGross);
         return persistReconciled(line);
+    }
+
+    /** The category when the project's estimate has at least one work of it; else null. */
+    private WorkCategoryEntity estimateCategory(Long projectId, Long workCategoryId) {
+        if (projectId == null || workCategoryId == null) {
+            return null;
+        }
+        List<WorkCategoryEntity> found = entityManager.createQuery(
+                        "select distinct wi.workCategory from EstimateLineEntity l join l.workItem wi "
+                                + "where l.estimate.project.id = :projectId and wi.workCategory.id = :categoryId",
+                        WorkCategoryEntity.class)
+                .setParameter("projectId", projectId)
+                .setParameter("categoryId", workCategoryId)
+                .setMaxResults(1)
+                .getResultList();
+        return found.isEmpty() ? null : found.get(0);
+    }
+
+    /** The work item when it is on the project's estimate and belongs to the category; else null. */
+    private WorkItemEntity estimateWorkItem(Long projectId, Long workCategoryId, Long workItemId) {
+        List<WorkItemEntity> found = entityManager.createQuery(
+                        "select distinct wi from EstimateLineEntity l join l.workItem wi "
+                                + "where l.estimate.project.id = :projectId and wi.id = :itemId "
+                                + "and wi.workCategory.id = :categoryId",
+                        WorkItemEntity.class)
+                .setParameter("projectId", projectId)
+                .setParameter("itemId", workItemId)
+                .setParameter("categoryId", workCategoryId)
+                .setMaxResults(1)
+                .getResultList();
+        return found.isEmpty() ? null : found.get(0);
     }
 
     /**

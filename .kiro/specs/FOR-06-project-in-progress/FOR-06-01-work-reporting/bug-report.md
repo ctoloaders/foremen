@@ -297,3 +297,36 @@ Dev (after deploy of root `d29ccff`, frontend `ba22b13`): test users created thr
 
 - Mobile 390x844, WORKER: "Złóż raport" renders inline (no dialog), the hamburger is visible and opens the
   drawer, project 31 preselected, 19 rows; the project tab's "new report" goes to `/work-reports/new?projectId=31`. ✅
+
+## Round 6 (2026-12-03)
+
+Screen URLs: https://dev.foremen.eu/projects/32/workReporting and https://dev.foremen.eu/work-reports/new
+
+- [~] 1. The manager prepared a draft report and got "this role cannot create reports"
+  - Triage: observed, `WorkReportService.create` refuses a MANAGER with `error.workReport.create.forbidden` (R10.7, "a MANAGER holds no CREATE grant"). Expected by the user, the manager can prepare a report draft (for a worker). This conflicts with R10.7, so it needs a decision: allow a MANAGER to create a draft with `worker` set to a project worker (then submit/approval rules stay), or hide the create action for a MANAGER. Layer: backend (`WorkReportService.create`, grant seed) and frontend (action visibility). Requirement change needed in R10.7.
+  - _Requirements: FOR-06-01 R10.7 (to be amended)_
+  - _Depends on: none_
+- [~] 2. `/work-reports/new`: order the works the same way as in the catalog
+  - Triage: observed, the work picker lists works in another order. Expected, same order as the work catalog (category order, then natural work code). Layer: frontend, maybe backend sort. Suspect: `WorkReportSubmitPage`, the work list query (reuse the catalog sort, `NaturalCodeComparator` logic).
+  - _Requirements: FOR-06-01 (report form)_
+  - _Depends on: none_
+- [x] 3. `/work-reports/new` should be an embedded page, not full screen
+  - Triage: observed, the page opens full screen outside the project workspace. Expected, rendered inside the app shell (with the side menu and top bar), like other pages; `routes/router.tsx` has it as a root route `work-reports/new`. Layer: frontend. Open question: embed it as a tab of the project workspace (project known) or keep the root-menu page inside the shell only.
+  - _Requirements: FOR-06-01 (Round 3 root-menu "Submit report")_
+  - _Depends on: none_
+- [ ] V6. Validate Round 6 in the browser
+  - Manager creates a draft (or sees no create action, per the decision); work order matches the catalog; page shows inside the shell.
+  - _Depends on: 1, 2, 3_
+
+## Parallel execution plan (waves) - Round 6
+- **Wave 1 (parallel):** 1, 2, 3 - independent (backend permission, list order, page layout); 2 and 3 can touch the same page, so serialize them if they edit the same file.
+- **Wave 2:** V6.
+
+## Round 6 - implementation status (2026-12-03)
+
+User decisions: a manager may create a report; the page is embedded in the shell.
+
+- 1: a MANAGER may create a report for a covered worker (SUBMITTED, foremen notified); migration 393 grants CREATE on WORK_REPORTS; R10.7 amended in requirements.md; `WorkReportServiceTest` updated. Not run in the browser as a manager.
+- 2: the matrix is ordered like the catalog: categories by `orderNo`, works by localized name. Unit tests pass; not compared on screen.
+- 3: `/work-reports/new` renders inside the app shell at any width. Browser: side menu and top bar stay, "Złóż raport" with the project picker.
+- V6 stays open.

@@ -43,6 +43,10 @@ public final class ApprovalActionRules {
                 result.add(ClientAction.REJECT);
             }
         }
+        // An accepted position is read-only for the client: history only (bug-report Round 4).
+        if (status == PositionStatus.ACCEPTED) {
+            return result;
+        }
         if (ApprovalStageGuard.check(path, status, ApprovalOperation.CLIENT_OWN) == OK) {
             result.add(ClientAction.CLIENT_OWN);
         }

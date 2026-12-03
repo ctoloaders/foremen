@@ -1089,4 +1089,12 @@
     <include file="database_files/changesets/391-executor-client-contract-fields.xml"/>
     <!-- FOR-05-10c bugfix round 5: worker output norm. -->
     <include file="database_files/changesets/392-users-daily-output-norm.xml"/>
+    <!-- FOR-06-01 bugfix round 6: MANAGER may create work reports. -->
+    <include file="database_files/changesets/393-grant-manager-create-work-reports.xml"/>
+    <!-- FOR-11-02 bugfix round 4: last analog search per position. -->
+    <include file="database_files/changesets/394-purchase-positions-analog-search-last.xml"/>
+    <!-- FOR-05-08 bugfix round 9: draft body kept at freeze. -->
+    <include file="database_files/changesets/395-signable-documents-draft-body.xml"/>
+    <!-- FOR-11-06b: project payee account chosen from the executor accounts. -->
+    <include file="database_files/changesets/396-add-project-executor-bank-account.xml"/>
 </databaseChangeLog>

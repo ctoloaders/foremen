@@ -83,6 +83,7 @@ public class CompanyPurchasesService {
     private static final String ID = "id";
     private static final String MATCH_STATUS = "matchStatus";
     private static final String UNPLANNED_CATEGORY = "unplannedCategory";
+    private static final String WORK_CATEGORY = "workCategory";
     private static final String UPLOADED_AT = "uploadedAt";
 
     /** List filters (R4.3). All optional; {@code projectId} and {@code noProject} are exclusive. */
@@ -286,7 +287,8 @@ public class CompanyPurchasesService {
             sub.select(line.get(ID)).where(
                     cb.equal(line.get(DOCUMENT).get(ID), doc.get(ID)),
                     linkPredicate(cb, doc, line.get(MATCH_STATUS),
-                            line.get(UNPLANNED_CATEGORY).get(ID), f.linkStatus()));
+                            line.get(UNPLANNED_CATEGORY).get(ID), line.get(WORK_CATEGORY).get(ID),
+                            f.linkStatus()));
             predicates.add(cb.exists(sub));
         }
         return predicates;
@@ -297,7 +299,7 @@ public class CompanyPurchasesService {
         List<Predicate> predicates = commonPredicates(cb, doc, f);
         if (f.linkStatus() != null) {
             predicates.add(linkPredicate(cb, doc, line.get(MATCH_STATUS),
-                    line.get(UNPLANNED_CATEGORY).get(ID), f.linkStatus()));
+                    line.get(UNPLANNED_CATEGORY).get(ID), line.get(WORK_CATEGORY).get(ID), f.linkStatus()));
         }
         return predicates;
     }
@@ -336,17 +338,22 @@ public class CompanyPurchasesService {
      * last three require the document to have a project, mirroring {@link LinkStatusResolver}.
      */
     private Predicate linkPredicate(CriteriaBuilder cb, Path<ProcurementDocumentEntity> doc,
-                                    Path<MatchStatus> matchStatus, Path<?> categoryId, LinkStatus status) {
+                                    Path<MatchStatus> matchStatus, Path<?> categoryId, Path<?> workCategoryId,
+                                    LinkStatus status) {
         Predicate hasProject = doc.get(PROJECT).isNotNull();
         return switch (status) {
             case NO_PROJECT -> doc.get(PROJECT).isNull();
-            case LINKED -> cb.and(hasProject,
-                    matchStatus.in(MatchStatus.AUTO, MatchStatus.MANUAL_MATCHED));
+            // A line linked to a work of the estimate counts as linked (FOR-05-14 round 3).
+            case LINKED -> cb.and(hasProject, cb.or(
+                    matchStatus.in(MatchStatus.AUTO, MatchStatus.MANUAL_MATCHED),
+                    workCategoryId.isNotNull()));
             case CLASSIFIED -> cb.and(hasProject,
                     matchStatus.in(MatchStatus.UNMATCHED, MatchStatus.MANUAL_UNMATCHED),
+                    workCategoryId.isNull(),
                     categoryId.isNotNull());
             case UNLINKED -> cb.and(hasProject,
                     matchStatus.in(MatchStatus.UNMATCHED, MatchStatus.MANUAL_UNMATCHED),
+                    workCategoryId.isNull(),
                     categoryId.isNull());
         };
     }
@@ -368,7 +375,8 @@ public class CompanyPurchasesService {
             return Map.of();
         }
         List<Object[]> rows = entityManager.createQuery(
-                        "select l.document.id, l.matchStatus, count(l.unplannedCategory.id), count(l) "
+                        "select l.document.id, l.matchStatus, count(l.unplannedCategory.id), count(l), "
+                                + "count(l.workCategory.id) "
                                 + "from ProcurementLineEntity l where l.document.id in :ids "
                                 + "group by l.document.id, l.matchStatus", Object[].class)
                 .setParameter("ids", ids)
@@ -388,10 +396,18 @@ public class CompanyPurchasesService {
             MatchStatus status = (MatchStatus) row[1];
             int withCategory = ((Number) row[2]).intValue();
             int total = ((Number) row[3]).intValue();
+            // Lines linked to an estimate work count as linked (optional fifth column).
+            int withWork = row.length > 4 && row[4] != null ? ((Number) row[4]).intValue() : 0;
             boolean hasProject = withProject.contains(documentId);
             Map<LinkStatus, Integer> counts = result.computeIfAbsent(documentId, k -> emptyCounts());
-            counts.merge(LinkStatusResolver.resolve(hasProject, status, true), withCategory, Integer::sum);
-            counts.merge(LinkStatusResolver.resolve(hasProject, status, false), total - withCategory, Integer::sum);
+            if (withWork > 0) {
+                counts.merge(LinkStatusResolver.resolve(hasProject, status, false, true), withWork, Integer::sum);
+                withCategory = Math.max(0, withCategory - Math.min(withCategory, withWork));
+            }
+            int rest = Math.max(0, total - withWork);
+            counts.merge(LinkStatusResolver.resolve(hasProject, status, true), Math.min(withCategory, rest), Integer::sum);
+            counts.merge(LinkStatusResolver.resolve(hasProject, status, false),
+                    Math.max(0, rest - Math.min(withCategory, rest)), Integer::sum);
         }
         return result;
     }
@@ -495,7 +511,8 @@ public class CompanyPurchasesService {
                 line.getMatchStatus(),
                 category == null ? null : category.getId(),
                 category == null ? null : localizedName(category),
-                LinkStatusResolver.resolve(d.getProject() != null, line.getMatchStatus(), category != null));
+                LinkStatusResolver.resolve(d.getProject() != null, line.getMatchStatus(), category != null,
+                        line.getWorkCategory() != null));
     }
 
     private static String localizedName(UnplannedExpenseCategoryEntity category) {

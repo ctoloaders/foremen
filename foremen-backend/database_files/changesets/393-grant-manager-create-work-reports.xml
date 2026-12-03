@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!-- FOR-06-01 bugfix round 6: a MANAGER may author a work report for a worker (R10.7 amended). -->
+    <changeSet id="393-grant-manager-create-work-reports" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM role_resource_operations rro
+                JOIN role_resources rr ON rro.role_resource_id = rr.id
+                JOIN roles r ON rr.role_id = r.id
+                JOIN resources res ON rr.resource_id = res.id
+                JOIN operations o ON rro.operation_id = o.id
+                WHERE r.code = 'MANAGER' AND res.code = 'WORK_REPORTS' AND o.code = 'CREATE'
+            </sqlCheck>
+        </preConditions>
+        <sql>
+            INSERT INTO role_resource_operations (role_resource_id, operation_id)
+            SELECT rr.id, o.id
+            FROM role_resources rr
+            JOIN roles r ON rr.role_id = r.id
+            JOIN resources res ON rr.resource_id = res.id
+            JOIN operations o ON o.code = 'CREATE'
+            WHERE r.code = 'MANAGER' AND res.code = 'WORK_REPORTS';
+        </sql>
+    </changeSet>
+</databaseChangeLog>

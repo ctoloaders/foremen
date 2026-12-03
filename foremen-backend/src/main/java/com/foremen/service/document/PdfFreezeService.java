@@ -84,6 +84,14 @@ public class PdfFreezeService {
      * fields rendered as fillable regions (a labelled underline per field) — the canonical content
      * the frozen PDF is rendered from (R1.5, R3.6).
      */
+    /** The PDF of the document as it stands, rendered on the fly; nothing is stored. */
+    public byte[] renderPdf(SignableDocumentEntity doc) {
+        if (doc == null) {
+            throw new ForemenApiException(HttpStatus.INTERNAL_SERVER_ERROR, "error.document.render.failed");
+        }
+        return pdfRenderer.renderToPdf(buildCanonicalXhtml(doc));
+    }
+
     private String buildCanonicalXhtml(SignableDocumentEntity doc) {
         StringBuilder html = new StringBuilder(1024);
         html.append("<!DOCTYPE html>")

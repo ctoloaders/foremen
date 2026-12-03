@@ -122,3 +122,45 @@ Screen: project position approval (`/projects/{id}/positionApprovals`), shown on
 ### Round 3 — validation results
 
 Leaves 1 and 2 only. On project 2 position 5236 the stored sale and purchase were both 859.90. A temporary analog at net 100 / purchase 123 made the staff row show `100,00`, `123,00`, and margin `-23,0%` instead of the original 859.90. The round was withdrawn; the position is `ACCEPTED` at 859.90 again. The propose-analog dialog shows "Zakup zawiera VAT 23%" and "Cena dla klienta (netto + 8% VAT)". `pricesFromShopBrutto(123)` is net 100, purchase 123, client gross 108. Leaf 3 was not in this pass.
+
+## Round 4 (2026-12-03)
+
+Screen URL: https://dev.foremen.eu/projects/32/positionApprovals (client view)
+
+- [~] 1. The client gets no notifications
+  - Triage: observed, no bell notification for the client. The spec already confirms the set (`notification.position.decisionRequested`, `analogProposed` for the project CLIENT members), and `PositionApprovalNotificationEmitter` exists, so this is a defect, not a missing feature. Suspect: the events `PositionsSentForDecisionEvent` / `PositionAnalogProposedEvent` are not published on the send path, the recipient lookup (`members(projectId, "CLIENT")`) does not find the client member, or the emitter swallows an error. To reproduce locally with a CLIENT member and read `notifications`. Layer: backend.
+  - Notifications: no new types; the existing ones must reach the client. Confirm with the user if other client notifications are expected (for example, a position returned for review).
+  - _Requirements: FOR-11-02 R15_
+  - _Depends on: none_
+- [~] 2. For the client, accepted positions show no action buttons, only the history
+  - Triage: observed, buttons are still shown on accepted cards. Expected, an accepted position is read-only with the decision history. Layer: frontend. Suspect: `ClientPositionCard.tsx`, `ClientApprovalsView.tsx`. The backend must also refuse a decision on an accepted position (check `PositionApprovalService`).
+  - _Requirements: FOR-11-02 (client decision)_
+  - _Depends on: none_
+- [~] 3. The client can search for analogs
+  - Triage: feature-sized. Today analog search is in the manager flow (`MaterialAiSearch.tsx`, `ProposeAnalogDialog.tsx`, R9). Expected, the client can run the search for a position and send the chosen analog as a suggestion (`notification.position.suggestionReceived` already exists for the manager/buyer). Layer: both: a client endpoint (`POSITION_APPROVALS` grant for the CLIENT role, scoped to the client's own project), UI entry point on the card. Offer to split into its own spec if the user wants a larger scope (price display, limits).
+  - _Requirements: FOR-11-02 R9 (to be extended to the client)_
+  - _Depends on: 2_
+- [~] 4. For analog search, save the last results per position
+  - Triage: observed, results vanish on close. Expected, the last search result set is stored per position and shown again when the search is reopened, with a refresh action. Layer: both: a persisted result per position (new table or a JSON column, migration), read by the client and the manager. Open question: keep only the last result, or the last N; how long to keep. Feature-sized (migration).
+  - _Requirements: FOR-11-02 R9 (to be extended)_
+  - _Depends on: 3_
+- [ ] V4. Validate Round 4 in the browser
+  - As CLIENT: a sent position raises a bell notification with a link; accepted cards have no actions, history is visible; analog search runs and reopens with the saved results.
+  - _Depends on: 1, 2, 3, 4_
+
+## Parallel execution plan (waves) - Round 4
+- **Wave 1 (parallel):** 1, 2 - independent (backend events, card actions).
+- **Wave 2:** 3.
+- **Wave 3:** 4.
+- **Wave 4:** V4.
+
+## Round 4 - implementation status (2026-12-03)
+
+Decisions: keep one last page of results per position in a JSON column; find out why the agent is slow.
+
+- 1: the existing notifications do reach CLIENT members locally (six rows in `notifications`), so the dev report could not be reproduced. Added the missing client notification `notification.position.decidedOnBehalf` (the manager decided for the client). If another event had no notification on dev, name it.
+- 2: for a client an accepted position has no actions (`ApprovalActionRules`), the server refuses client-own and suggest on it (staff on behalf still may), and "Discuss" is hidden; history stays. Unit tests updated.
+- 3: the client card has "Znajdź analogi": search dialog; picking a result sends it as a suggested link.
+- 4: `purchase_positions.analog_search_last` (jsonb, migration 394) stores the last non-empty result page per position; the search dialog loads it on open (`GET /api/project-materials/ai/last-search`).
+- Slowness: the page checks ran in parallel but `ExecutorService.close()` waited for every slow page (up to four redirects of six seconds each) after the answer was assembled. Now one shared 6 second deadline, `shutdownNow`, and 12 results instead of 20. The Gemini call itself (web search) was not measured.
+- V4 stays open (no client login locally).

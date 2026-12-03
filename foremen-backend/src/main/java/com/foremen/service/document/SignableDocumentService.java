@@ -491,6 +491,11 @@ public class SignableDocumentService
         // non-DRAFT document, leaving the document unchanged.
         DocumentStatus next = statusMachine.transition(doc.getStatus(), DocumentAction.REQUEST_SIGNATURES);
 
+        // The document text is what the user saw in the preview: render the template into the body
+        // when nobody generated or edited it yet. Without it the frozen PDF held only the title.
+        ensureBody(doc);
+        doc.setDraftBody(doc.getDocumentUri());
+
         // R1.5: freeze the immutable PDF of the current body and anchor its content hash.
         FrozenArtifact frozen = pdfFreezeService.freeze(doc);
         doc.setDocumentUri(frozen.storageUri());
@@ -958,6 +963,68 @@ public class SignableDocumentService
         if (doc.getStatus() != DocumentStatus.PENDING_SIGNATURES) {
             throw new ForemenApiException(HttpStatus.CONFLICT, DOCUMENT_NOT_PENDING_MESSAGE);
         }
+    }
+
+    /** Renders the active template into the DRAFT body when the body is still empty. */
+    private void ensureBody(SignableDocumentEntity doc) {
+        if (doc.getStatus() != DocumentStatus.DRAFT) {
+            return;
+        }
+        String body = doc.getDocumentUri();
+        if (body != null && !body.isBlank()) {
+            return;
+        }
+        DocumentTemplateEntity template = requireActiveTemplate(doc);
+        MergeResult result = mergeEngine.render(templateBody(template), buildMergeContext(doc), MergeMode.MARK_BLANK);
+        applyBody(doc, result.body());
+    }
+
+    /**
+     * The PDF of a DRAFT document for download, rendered from its body (the template is merged into the
+     * body first when nobody has done it). Never stored.
+     */
+    @Transactional
+    public byte[] draftPdf(Long id) {
+        SignableDocumentEntity doc = requireDocument(id);
+        assertDraft(doc);
+        // A download must not change the document: render from a detached copy, so a body merged
+        // only for this PDF is not saved (the preview keeps following the template until edited).
+        doc.getFormFields().size();
+        doc.getSignatures().size();
+        entityManager.detach(doc);
+        ensureBody(doc);
+        return pdfFreezeService.renderPdf(doc);
+    }
+
+    /**
+     * "Make edits": takes a document that was sent for signing back to DRAFT so its text can be
+     * changed, then signatures are requested again. Allowed only while no signature is SIGNED; a
+     * signed document is never reopened. The pending signatures are dropped and rebuilt on the next
+     * request.
+     */
+    @Transactional
+    public SignableDocumentDto reopenForEdit(Long id) {
+        SignableDocumentEntity doc = requireDocument(id);
+        assertAllowed(doc, SigningAuthorizationGuard.DocumentAction.REQUEST_SIGNATURES);
+        assertPending(doc);
+        boolean anySigned = doc.getSignatures().stream()
+                .anyMatch(s -> s != null && s.getStatus() == SignatureStatus.SIGNED);
+        if (anySigned) {
+            throw new ForemenApiException(HttpStatus.CONFLICT, DOCUMENT_FROZEN_MESSAGE);
+        }
+        String body = doc.getDraftBody();
+        doc.getSignatures().clear();
+        doc.setStatus(DocumentStatus.DRAFT);
+        doc.setSignedCopyUri(null);
+        doc.setSignedCopyKey(null);
+        applyBody(doc, body == null ? "" : body);
+        if (body == null || body.isBlank()) {
+            ensureBody(doc);
+        }
+        doc.setDraftBody(null);
+        documentDao.save(doc);
+        entityManager.flush();
+        return toDto(doc);
     }
 
     /**

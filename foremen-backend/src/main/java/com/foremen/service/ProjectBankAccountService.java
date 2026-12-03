@@ -11,69 +11,107 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.foremen.dao.ProjectDao;
-import com.foremen.dao.ProjectMemberDao;
-import com.foremen.dao.model.AssignmentStatus;
 import com.foremen.dao.model.ProjectEntity;
+import com.foremen.dao.model.WorkExecutorBankAccountEntity;
 import com.foremen.exception.ForemenApiException;
 import com.foremen.service.bank.link.BankLedgerAudit;
 
 /**
- * FOR-11-06 (R4.1, R4.2): sets or clears the payee bank account of a project. This is the only write
- * path of {@code projects.bank_account}; the generic project update ignores the column.
+ * FOR-11-06b: the payee bank account of a project is chosen from the bank accounts of the project's work
+ * executor. This is the only write path of {@code projects.bank_account} and
+ * {@code projects.work_executor_bank_account_id}; the generic project update ignores both.
  *
- * <p>Authorization is the service-level half of the contract (the controller adds {@code PROJECTS}
- * UPDATE): the caller must be ADMIN, or an {@code ACTIVE} member of the project whose project role is
- * {@code MANAGER}. Every change writes an audit row whose before / after values are masked to the last
- * four characters.
+ * <p>Only an ADMIN may choose or change the account. A project without a work executor cannot have an
+ * account. Every change writes an audit row whose before / after values are masked to the last four
+ * characters.
  */
 @Service
 public class ProjectBankAccountService {
 
     static final String NOT_FOUND = "error.entity.not.found";
     static final String FORBIDDEN = "error.project.bankAccount.forbidden";
-    static final String MANAGER_ROLE = "MANAGER";
+    static final String EXECUTOR_REQUIRED = "error.project.bankAccount.executorRequired";
+    static final String NOT_OF_EXECUTOR = "error.project.bankAccount.notOfExecutor";
     static final String ADMIN_ROLE = "ADMIN";
 
     private final ProjectDao projectDao;
-    private final ProjectMemberDao projectMemberDao;
     private final BankLedgerAudit audit;
 
-    public ProjectBankAccountService(ProjectDao projectDao,
-                                     ProjectMemberDao projectMemberDao,
-                                     BankLedgerAudit audit) {
+    public ProjectBankAccountService(ProjectDao projectDao, BankLedgerAudit audit) {
         this.projectDao = projectDao;
-        this.projectMemberDao = projectMemberDao;
         this.audit = audit;
     }
 
     /**
-     * Sets (or clears, for a {@code null} / blank value) the project's payee account.
+     * Chooses (or clears, for {@code null}) the project's payee account among its executor's accounts.
      *
-     * @param projectId the project
-     * @param rawIban   the submitted IBAN (spaces, case and a bare Polish NRB are normalised)
-     * @return the stored normalised IBAN, or {@code null} when cleared
+     * @param projectId                 the project
+     * @param workExecutorBankAccountId the executor account to use, or {@code null} to clear
+     * @return the stored normalised number, or {@code null} when cleared
      * @throws ForemenApiException 404 unknown project; 403 {@code error.project.bankAccount.forbidden};
-     *                             400 {@code error.project.bankAccount.invalid}
+     *                             409 {@code error.project.bankAccount.executorRequired};
+     *                             400 {@code error.project.bankAccount.notOfExecutor}
      */
     @Transactional
-    public String set(Long projectId, String rawIban) {
+    public String set(Long projectId, Long workExecutorBankAccountId) {
         ProjectEntity project = projectId == null ? null : projectDao.findById(projectId).orElse(null);
         if (project == null) {
             throw new ForemenApiException(HttpStatus.NOT_FOUND, NOT_FOUND);
         }
-        if (!callerMayEdit(projectId)) {
+        if (!callerIsAdmin()) {
             throw new ForemenApiException(HttpStatus.FORBIDDEN, FORBIDDEN);
         }
-        String next = rawIban == null || rawIban.isBlank() ? null : IbanValidator.normalize(rawIban);
         String previous = project.getBankAccount();
-        project.setBankAccount(next);
+        if (workExecutorBankAccountId == null) {
+            apply(project, null);
+        } else {
+            if (project.getWorkExecutor() == null) {
+                throw new ForemenApiException(HttpStatus.CONFLICT, EXECUTOR_REQUIRED);
+            }
+            WorkExecutorBankAccountEntity account = project.getWorkExecutor().getBankAccounts().stream()
+                    .filter(a -> workExecutorBankAccountId.equals(a.getId()))
+                    .findFirst()
+                    .orElseThrow(() -> new ForemenApiException(HttpStatus.BAD_REQUEST, NOT_OF_EXECUTOR));
+            apply(project, account);
+        }
         projectDao.save(project);
-        audit.write(ProjectEntity.class, projectId, "UPDATE", snapshot(previous), snapshot(next));
-        return next;
+        audit.write(ProjectEntity.class, projectId, "UPDATE", snapshot(previous), snapshot(project.getBankAccount()));
+        return project.getBankAccount();
     }
 
-    /** ADMIN, or an ACTIVE MANAGER member of the project. */
-    private boolean callerMayEdit(Long projectId) {
+    /**
+     * Stores {@code account} as the project's payee (link and normalised number), or clears both.
+     * No authorization check: callers (the executor change, the executor account sync) are authorized
+     * themselves.
+     */
+    public void apply(ProjectEntity project, WorkExecutorBankAccountEntity account) {
+        project.setWorkExecutorBankAccount(account);
+        project.setBankAccount(account == null ? null : payeeNumber(account.getAccountNumber()));
+    }
+
+    /** The number as stored on the project: an IBAN when it is one, else the stripped upper-case text. */
+    static String payeeNumber(String accountNumber) {
+        if (accountNumber == null || accountNumber.isBlank()) {
+            return null;
+        }
+        try {
+            return IbanValidator.normalize(accountNumber);
+        } catch (RuntimeException e) {
+            String stripped = accountNumber.replaceAll("\\s+", "").toUpperCase(java.util.Locale.ROOT);
+            return stripped.length() > 34 ? stripped.substring(0, 34) : stripped;
+        }
+    }
+
+    /** Only the last four characters of a number are shown. */
+    public static String mask(String number) {
+        if (number == null || number.isBlank()) {
+            return null;
+        }
+        String compact = number.replaceAll("\\s+", "");
+        return compact.length() <= 4 ? compact : "\u2022\u2022\u2022\u2022" + compact.substring(compact.length() - 4);
+    }
+
+    private static boolean callerIsAdmin() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated()) {
             return false;
@@ -85,43 +123,13 @@ public class ProjectBankAccountService {
                 return true;
             }
         }
-        Long userId = callerUserId(auth);
-        if (userId == null) {
-            return false;
-        }
-        return projectMemberDao.findByUserIdAndProjectId(userId, projectId)
-                .filter(m -> m.getAssignmentStatus() == AssignmentStatus.ACTIVE)
-                .filter(m -> m.getProjectRole() != null && MANAGER_ROLE.equals(m.getProjectRole().getCode()))
-                .isPresent();
-    }
-
-    private static Long callerUserId(Authentication auth) {
-        String name = auth.getName();
-        if (name == null || name.isBlank()) {
-            return null;
-        }
-        try {
-            return Long.parseLong(name.trim());
-        } catch (NumberFormatException e) {
-            return null;
-        }
+        return false;
     }
 
     /** Audit snapshot holding only the masked account. */
-    static Map<String, Object> snapshot(String iban) {
+    static Map<String, Object> snapshot(String account) {
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("bankAccount", mask(iban));
+        m.put("bankAccount", mask(account));
         return m;
-    }
-
-    /** Masks everything but the last four characters; {@code null} stays {@code null}. */
-    static String mask(String iban) {
-        if (iban == null) {
-            return null;
-        }
-        if (iban.length() <= 4) {
-            return "****";
-        }
-        return "*".repeat(iban.length() - 4) + iban.substring(iban.length() - 4);
     }
 }

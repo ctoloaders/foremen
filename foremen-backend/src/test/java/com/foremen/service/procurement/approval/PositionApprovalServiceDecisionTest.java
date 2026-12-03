@@ -332,6 +332,16 @@ class PositionApprovalServiceDecisionTest {
     }
 
     // --- client own ---
+    @Test
+    void clientCannotActOnAnAcceptedPosition() {
+        PurchasePositionEntity p = position(1L, SourcingPath.AGREED, PositionStatus.ACCEPTED);
+        when(positionDao.findAllById(List.of(1L))).thenReturn(List.of(p));
+        assertError(() -> service.declareClientOwn(1L, "buy at OBI", Decider.client(CLIENT_ID)),
+                HttpStatus.CONFLICT, PositionApprovalService.ERROR_CLIENT_OWN_NOT_ALLOWED);
+        assertError(() -> service.suggest(1L, new SuggestCommand("https://a.pl/x", null), Decider.client(CLIENT_ID)),
+                HttpStatus.CONFLICT, PositionApprovalService.ERROR_SEND_NOT_ELIGIBLE);
+        verify(roundDao, never()).save(any());
+    }
 
     @Test
     void clientOwnFromAcceptedSupersedesRoundWalksSystemEdgesAndSwitchesPath() {
@@ -341,7 +351,8 @@ class PositionApprovalServiceDecisionTest {
         PositionApprovalRoundEntity openRound = open(10L, p, ApprovalRoundKind.PROPOSAL);
         when(roundDao.findOpenByPositionId(1L, ApprovalRoundStatus.OPEN)).thenReturn(Optional.of(openRound));
 
-        service.declareClientOwn(1L, "buy at OBI", Decider.client(CLIENT_ID));
+        // On an accepted position only a manager on behalf of the client may still switch the path.
+        service.declareClientOwn(1L, "buy at OBI", Decider.staffOnBehalf(CLIENT_ID));
 
         assertThat(openRound.getStatus()).isEqualTo(ApprovalRoundStatus.SUPERSEDED);
         ArgumentCaptor<PositionApprovalRoundEntity> saved = ArgumentCaptor.forClass(PositionApprovalRoundEntity.class);
@@ -349,7 +360,7 @@ class PositionApprovalServiceDecisionTest {
         PositionApprovalRoundEntity declared = saved.getAllValues().stream()
                 .filter(r -> r.getKind() == ApprovalRoundKind.CLIENT_OWN).findFirst().orElseThrow();
         assertThat(declared.getStatus()).isEqualTo(ApprovalRoundStatus.DECLARED);
-        assertThat(declared.getDecidedSide()).isEqualTo(DecidedSide.CLIENT);
+        assertThat(declared.getDecidedSide()).isEqualTo(DecidedSide.STAFF);
         assertThat(declared.getDecisionComment()).isEqualTo("buy at OBI");
         InOrder order = inOrder(lifecycle);
         order.verify(lifecycle).transition(1L, PositionStatus.PROPOSED, Actor.SYSTEM);
@@ -357,7 +368,7 @@ class PositionApprovalServiceDecisionTest {
         assertThat(p.getSourcingPath()).isEqualTo(SourcingPath.CLIENT_OWN);
         assertThat(p.getDecisionDeadline()).isNull();
         verify(events).publishEvent(new PositionDecisionEvent(7L, 1L, PositionDecisionEvent.Outcome.CLIENT_OWN,
-                false, CLIENT_ID));
+                true, CLIENT_ID));
     }
 
     @Test

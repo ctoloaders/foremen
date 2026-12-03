@@ -75,3 +75,23 @@ Dev (after deploy of root `d29ccff`, frontend `ba22b13`): test users created thr
 
 The estimate masking and the dashboard dataset rule are covered by the local checks and tests (the WORKER role
 cannot reach these resources on dev).
+
+## Round 2 (2026-12-03)
+
+Screen URL: https://dev.foremen.eu/catalog/works
+
+- [~] 1. A worker sees the cost of their own works (by their worker type)
+  - Triage: observed, a WORKER has no cost column in the catalog. Expected, the worker sees, for each work, the amount they are paid, taken from their worker type (and seniority). Layer: both. Backend: a read model that returns the worker's rate for each work item (FOR-06-10 worker cost rates, `WorkerCostService`), exposed only to the caller's own rate, never the sales price or other workers' rates. Frontend: a column in `WorkCatalogList.tsx` shown only for a WORKER. Open question: is the amount the rate per unit of the work, or a derived price (rate x norm)? Needs a money-visibility rule (sensitive field guard).
+  - _Requirements: FOR-04-19 (catalog list); FOR-06-10 (worker rates)_
+  - _Depends on: none_
+- [ ] V2. Validate Round 2 in the browser
+  - As a WORKER with a worker type, open `/catalog/works`: own rate is shown for each work, no sales price; as a manager nothing changes.
+  - _Depends on: 1_
+
+## Parallel execution plan (waves) - Round 2
+- **Wave 1:** 1.
+- **Wave 2:** V2.
+
+## Round 2 - implementation status (2026-12-03)
+
+Decision: the worker sees only the resulting pay (our price through the worker type and seniority). Implemented in `WorkItemService.attachCatalogData` through `WorkerCostService.unitPayResolver`: for a WORKER the labour price field carries the worker's own pay (internal price first), and the catalog column is shown as "Twoja stawka". Never the client price. Unit tests pass; not checked as a worker in the browser (no worker credentials locally). V2 stays open.
