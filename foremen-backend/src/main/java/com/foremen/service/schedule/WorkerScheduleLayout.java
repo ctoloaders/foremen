@@ -143,6 +143,18 @@ public final class WorkerScheduleLayout {
      */
     public static LayoutResult autoLayout(
             List<CategoryWork> categories, CoverageResolver.Coverage coverage) {
+        return autoLayout(categories, coverage, Map.of());
+    }
+
+    /**
+     * Same as {@link #autoLayout(List, CoverageResolver.Coverage)}, but a covered category that has an
+     * entry in {@code workerHalfDays} (member id to half-days) lays exactly those workers out with
+     * exactly those durations (FOR-05-10c round 5, capacity distribution) instead of splitting the
+     * category equally. A worker absent from the entry, or with 0 half-days, gets no bar.
+     */
+    public static LayoutResult autoLayout(
+            List<CategoryWork> categories, CoverageResolver.Coverage coverage,
+            Map<Long, Map<Long, Integer>> workerHalfDays) {
         Objects.requireNonNull(categories, "categories must not be null");
         Objects.requireNonNull(coverage, "coverage must not be null");
 
@@ -188,7 +200,20 @@ public final class WorkerScheduleLayout {
                     : Math.max(1, predecessorLastFinish + 1 - overlap);
 
             int categoryLastFinish = 0;
-            if (coveredCategory) {
+            Map<Long, Integer> explicit = workerHalfDays.get(categoryId);
+            if (coveredCategory && explicit != null && !explicit.isEmpty()) {
+                currentWorkers.clear();
+                for (Long memberId : coveringWorkers) {
+                    Integer halfDays = explicit.get(memberId);
+                    if (halfDays == null || halfDays < 1) {
+                        continue;
+                    }
+                    currentWorkers.add(memberId);
+                    categoryLastFinish = Math.max(categoryLastFinish, placeBar(
+                            bars, workerCursor, memberId, memberId, categoryId,
+                            categoryProvisionalStart, halfDays));
+                }
+            } else if (coveredCategory) {
                 int perWorkerHalfDays = perWorkerHalfDays(category.categoryHalfDays(),
                         coveringWorkers.size());
                 for (Long memberId : coveringWorkers) {

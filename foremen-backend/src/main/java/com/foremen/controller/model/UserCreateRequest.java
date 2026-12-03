@@ -30,5 +30,14 @@ public record UserCreateRequest(
         Long workerTypeId,
         // FOR-07-06 (R3.1–R3.3) — OPTIONAL seniority supplement as a fraction (0.02 = 2%), applied
         // only for a WORKER user; null/omitted = 0, outside [0, 1] -> 400. Validation in UserService.
-        java.math.BigDecimal seniorityPct
-) {}
+        java.math.BigDecimal seniorityPct,
+        // FOR-05-10c bugfix: OPTIONAL worker output norm per day (sales price), WORKER only, > 0.
+        java.math.BigDecimal dailyOutputNorm
+) {
+    public UserCreateRequest(String name, String email, String phone, Long roleId, String locale,
+                             Map<String, Object> displayPreferences, List<Long> workCategoryIds,
+                             Long workerTypeId, java.math.BigDecimal seniorityPct) {
+        this(name, email, phone, roleId, locale, displayPreferences, workCategoryIds,
+                workerTypeId, seniorityPct, null);
+    }
+}

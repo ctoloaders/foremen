@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!-- FOR-05-10c bugfix round 5: per-worker output norm (net sales value per working day). -->
+    <changeSet id="392-add-users-daily-output-norm" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="users" columnName="daily_output_norm"/></not>
+        </preConditions>
+        <addColumn tableName="users">
+            <column name="daily_output_norm" type="NUMERIC(12,2)"/>
+        </addColumn>
+        <sql>ALTER TABLE users ADD CONSTRAINT ck_users_daily_output_norm CHECK (daily_output_norm IS NULL OR daily_output_norm &gt; 0)</sql>
+    </changeSet>
+</databaseChangeLog>

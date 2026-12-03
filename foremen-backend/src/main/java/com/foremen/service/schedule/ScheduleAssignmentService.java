@@ -89,12 +89,13 @@ public class ScheduleAssignmentService {
      * is not incremented.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void adoptIfNeeded(Long projectId) {
+    public boolean adoptIfNeeded(Long projectId) {
         ProjectScheduleEntity existing = scheduleDao.findByProjectId(projectId).orElse(null);
         if (existing == null || existing.isAssignmentsAdopted()) {
-            return;
+            return false;
         }
         adoptInside(existing);
+        return true;
     }
 
     private void adoptInside(ProjectScheduleEntity existing) {
@@ -352,7 +353,7 @@ public class ScheduleAssignmentService {
         return scheduleProperties.dailyOutputPerWorker();
     }
 
-    static List<RoomWork> derive(List<EstimateLineEntity> lines) {
+    public static List<RoomWork> derive(List<EstimateLineEntity> lines) {
         Map<String, RoomWork> merged = new LinkedHashMap<>();
         for (EstimateLineEntity line : lines) {
             if (line.getWorkItem() == null || line.getWorkItem().getWorkCategory() == null

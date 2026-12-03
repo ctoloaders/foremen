@@ -97,6 +97,8 @@ class ProjectScheduleServiceTest {
     @Mock
     private com.foremen.service.audit.AuditLogDao auditLogDao;
     @Mock
+    private com.foremen.dao.ProjectScheduleAssignmentDao assignmentDao;
+    @Mock
     private jakarta.persistence.EntityManager entityManager;
 
     private ProjectScheduleService service;
@@ -113,7 +115,8 @@ class ProjectScheduleServiceTest {
                 permissionEvaluator,
                 serviceMapper,
                 auditLogDao,
-                entityManager);
+                entityManager,
+                assignmentDao);
         // Default to an ADMIN caller so getView() reaches the body without an access rejection;
         // tests that need a non-ADMIN role re-authenticate explicitly.
         authenticate("1", "ROLE_ADMIN");

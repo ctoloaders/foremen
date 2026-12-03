@@ -93,6 +93,7 @@ public abstract class UserServiceMapper
     @Mapping(target = "workerType", ignore = true)
     // FOR-07-06 (R3.2) — the service applies the role-gated, validated seniority (resolveSeniority).
     @Mapping(target = "seniorityPct", ignore = true)
+    @Mapping(target = "dailyOutputNorm", ignore = true)
     public abstract UserEntity toCreateDaoModel(UserServiceExtendedModel source);
 
     @Override
@@ -102,6 +103,7 @@ public abstract class UserServiceMapper
     @Mapping(target = "workCategories", ignore = true)
     @Mapping(target = "workerType", ignore = true)
     @Mapping(target = "seniorityPct", ignore = true)
+    @Mapping(target = "dailyOutputNorm", ignore = true)
     public abstract void updateFields(UserServiceExtendedModel source, @MappingTarget UserEntity target);
 
     /**

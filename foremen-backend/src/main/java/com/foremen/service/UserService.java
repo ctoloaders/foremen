@@ -114,6 +114,7 @@ public class UserService implements AdminService<
         resolveWorkerType(role, model.workerTypeId());
         // FOR-07-06 (R3.3) — reject an out-of-range seniority before anything is persisted.
         resolveSeniority(role, model.seniorityPct());
+        resolveDailyOutputNorm(role, model.dailyOutputNorm());
     }
 
     /**
@@ -141,6 +142,7 @@ public class UserService implements AdminService<
         resolveWorkerType(targetRole, update.workerTypeId());
         // FOR-07-06 (R3.3) — reject an out-of-range seniority before any field is changed.
         resolveSeniority(targetRole, update.seniorityPct());
+        resolveDailyOutputNorm(targetRole, update.dailyOutputNorm());
     }
 
     /**
@@ -159,9 +161,10 @@ public class UserService implements AdminService<
         WorkerTypeEntity workerType = resolveWorkerType(role, model.workerTypeId());
         // FOR-07-06 (R3.1–R3.2) — role-gated seniority (0 for a non-WORKER user / no value).
         BigDecimal seniority = resolveSeniority(role, model.seniorityPct());
+        BigDecimal outputNorm = resolveDailyOutputNorm(role, model.dailyOutputNorm());
         UserServiceExtendedModel created = AdminService.super.create(model);
         publishUserCreated(created.id());
-        if (!categories.isEmpty() || workerType != null || seniority.signum() != 0) {
+        if (!categories.isEmpty() || workerType != null || seniority.signum() != 0 || outputNorm != null) {
             UserEntity entity = dao.findById(created.id())
                     .orElseThrow(() -> new ForemenApiException(
                             HttpStatus.INTERNAL_SERVER_ERROR, "error.entity.not.found", created.id()));
@@ -170,6 +173,7 @@ public class UserService implements AdminService<
             // FOR-02-07 — set the optional worker type (null for a non-WORKER user / no selection).
             entity.setWorkerType(workerType);
             entity.setSeniorityPct(seniority);
+            entity.setDailyOutputNorm(outputNorm);
             dao.save(entity);
             entityManager.flush();
             // Re-read so the returned model carries the persisted categories (R1.5) + worker type.
@@ -201,6 +205,7 @@ public class UserService implements AdminService<
         entity.setWorkerType(resolveWorkerType(entity.getRole(), model.workerTypeId()));
         // FOR-07-06 (R3.1–R3.2) — replace the seniority; a non-WORKER user / no value stores 0.
         entity.setSeniorityPct(resolveSeniority(entity.getRole(), model.seniorityPct()));
+        entity.setDailyOutputNorm(resolveDailyOutputNorm(entity.getRole(), model.dailyOutputNorm()));
         dao.save(entity);
         entityManager.flush();
         // FOR-05-14 (R2.1) - a user who receives the CLIENT role gets a client profile.
@@ -272,6 +277,8 @@ public class UserService implements AdminService<
                 null,
                 null,
                 // FOR-07-06 — nor a seniority (a CLIENT user always stores 0).
+                null,
+                // FOR-05-10c — nor an output norm.
                 null
         );
         UserServiceExtendedModel created;
@@ -525,6 +532,22 @@ public class UserService implements AdminService<
         entity.setSeniorityPct(resolveSeniority(entity.getRole(), seniorityPct));
         dao.save(entity);
         entityManager.flush();
+    }
+
+    /**
+     * FOR-05-10c bugfix: the worker's output norm per day. Worker-only: a non-WORKER role or an empty
+     * value stores {@code null}; a value that is not strictly positive is rejected with 400.
+     */
+    BigDecimal resolveDailyOutputNorm(RoleEntity role, BigDecimal value) {
+        boolean worker = role != null && WORKER_ROLE_CODE.equals(role.getCode());
+        if (!worker || value == null) {
+            return null;
+        }
+        if (value.signum() <= 0) {
+            throw new ForemenApiException(
+                    HttpStatus.BAD_REQUEST, "error.user.dailyOutputNorm.invalid", value);
+        }
+        return value;
     }
 
     BigDecimal resolveSeniority(RoleEntity role, BigDecimal value) {

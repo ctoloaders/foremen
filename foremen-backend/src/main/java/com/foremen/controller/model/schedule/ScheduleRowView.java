@@ -55,5 +55,13 @@ public record ScheduleRowView(
         BigDecimal categoryValue,
         boolean covered,
         List<ScheduleBarView> bars,
-        List<ScheduleLineView> lines
-) {}
+        List<ScheduleLineView> lines,
+        List<ScheduleCellView> cells
+) {
+    public ScheduleRowView(Long workCategoryId, String code, Integer orderNo, String name,
+                           int lineCount, Integer suggestedDurationDays, BigDecimal categoryValue,
+                           boolean covered, List<ScheduleBarView> bars, List<ScheduleLineView> lines) {
+        this(workCategoryId, code, orderNo, name, lineCount, suggestedDurationDays, categoryValue,
+                covered, bars, lines, List.of());
+    }
+}

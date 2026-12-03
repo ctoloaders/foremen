@@ -61,6 +61,13 @@ public class UserEntity extends BaseEntity {
     @Column(name = "seniority_pct", nullable = false, precision = 6, scale = 4)
     private java.math.BigDecimal seniorityPct = java.math.BigDecimal.ZERO;
 
+    /**
+     * FOR-05-10c bugfix: the worker's output norm, the net sales value one worker produces per
+     * working day. Schedule auto-create uses it as the worker's capacity; {@code null} means the
+     * global default ({@code foremen.schedule.daily-output-per-worker}). WORKER users only.
+     */
+    @Column(name = "daily_output_norm", precision = 12, scale = 2)
+    private java.math.BigDecimal dailyOutputNorm;
     @Column(nullable = false)
     private boolean active = true;
 

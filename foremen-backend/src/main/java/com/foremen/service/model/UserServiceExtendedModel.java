@@ -39,5 +39,17 @@ public record UserServiceExtendedModel(
         RefDto workerType,
         // FOR-07-06 (R3) — seniority supplement fraction: inbound on the write path (resolved by
         // UserService.resolveSeniority), outbound from users.seniority_pct on the read path.
-        java.math.BigDecimal seniorityPct
-) {}
+        java.math.BigDecimal seniorityPct,
+        // FOR-05-10c bugfix: worker output norm per day (sales price), inbound and outbound.
+        java.math.BigDecimal dailyOutputNorm
+) {
+    public UserServiceExtendedModel(Long id, String name, String email, String phone, Long roleId,
+                                    String roleName, boolean active, String locale,
+                                    Map<String, Object> displayPreferences,
+                                    List<Long> workCategoryIds, List<RefDto> workCategories,
+                                    Long workerTypeId, RefDto workerType,
+                                    java.math.BigDecimal seniorityPct) {
+        this(id, name, email, phone, roleId, roleName, active, locale, displayPreferences,
+                workCategoryIds, workCategories, workerTypeId, workerType, seniorityPct, null);
+    }
+}

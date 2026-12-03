@@ -70,7 +70,12 @@ public class ProjectScheduleController {
     @GetMapping
     @PermissionOperation(READ)
     public ResponseEntity<ScheduleView> getView(@RequestParam Long projectId) {
-        return ResponseEntity.ok(projectScheduleService.getView(projectId));
+        ScheduleView view = projectScheduleService.getView(projectId);
+        // The schedule design screen shows room assignments; adopt category bars into them first.
+        if (scheduleAssignmentService.adoptIfNeeded(projectId)) {
+            view = projectScheduleService.getView(projectId);
+        }
+        return ResponseEntity.ok(view);
     }
 
     /**

@@ -1087,4 +1087,6 @@
     <include file="database_files/changesets/390-address-place-fields.xml"/>
     <!-- FOR-05-14 bugfix round 2: executor and client contract fields. -->
     <include file="database_files/changesets/391-executor-client-contract-fields.xml"/>
+    <!-- FOR-05-10c bugfix round 5: worker output norm. -->
+    <include file="database_files/changesets/392-users-daily-output-norm.xml"/>
 </databaseChangeLog>

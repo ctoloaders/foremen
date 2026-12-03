@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -29,7 +30,9 @@ import com.foremen.controller.model.schedule.AutoCreateResult;
 import com.foremen.controller.model.schedule.BarEntry;
 import com.foremen.controller.model.schedule.SaveBarsRequest;
 import com.foremen.controller.model.schedule.ScheduleBarView;
+import com.foremen.controller.model.schedule.ScheduleCellView;
 import com.foremen.controller.model.schedule.ScheduleLineView;
+import com.foremen.controller.model.schedule.ScheduleWorkerSummary;
 import com.foremen.controller.model.schedule.ScheduleReadiness;
 import com.foremen.controller.model.schedule.ScheduleRowView;
 import com.foremen.controller.model.schedule.ScheduleView;
@@ -39,10 +42,14 @@ import com.foremen.dao.AdminDao;
 import com.foremen.dao.EstimateLineDao;
 import com.foremen.dao.ProjectDao;
 import com.foremen.dao.ProjectMemberDao;
+import com.foremen.dao.ProjectScheduleAssignmentDao;
 import com.foremen.dao.ProjectScheduleDao;
 import com.foremen.dao.model.AssignmentStatus;
 import com.foremen.dao.model.EstimateLineEntity;
+import com.foremen.dao.model.EstimateLineRoomQtyEntity;
 import com.foremen.dao.model.MeasurementUnitEntity;
+import com.foremen.dao.model.ProjectScheduleAssignmentEntity;
+import com.foremen.dao.model.RoomEntity;
 import com.foremen.dao.model.ProjectEntity;
 import com.foremen.dao.model.ProjectMemberEntity;
 import com.foremen.dao.model.ProjectScheduleBarEntity;
@@ -62,6 +69,12 @@ import com.foremen.service.schedule.CoverageResolver;
 import com.foremen.service.schedule.ScheduleCalculator;
 import com.foremen.service.schedule.ScheduleReadinessState;
 import com.foremen.service.schedule.ScheduleRowDerivation;
+import com.foremen.service.schedule.CapacityAllocator;
+import com.foremen.service.schedule.NaturalCodeComparator;
+import com.foremen.service.schedule.RoomAllocator;
+import com.foremen.service.schedule.RoomValueCalculator;
+import com.foremen.service.schedule.RoomWork;
+import com.foremen.service.schedule.ScheduleAssignmentService;
 import com.foremen.service.schedule.WorkerScheduleLayout;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -202,6 +215,7 @@ public class ProjectScheduleService
     private final ProjectScheduleServiceMapper serviceMapper;
     private final AuditLogDao auditLogDao;
     private final EntityManager entityManager;
+    private final ProjectScheduleAssignmentDao assignmentDao;
 
     public ProjectScheduleService(ProjectScheduleDao projectScheduleDao,
                                   ProjectDao projectDao,
@@ -212,7 +226,9 @@ public class ProjectScheduleService
                                   ForemenPermissionEvaluator permissionEvaluator,
                                   ProjectScheduleServiceMapper serviceMapper,
                                   AuditLogDao auditLogDao,
-                                  EntityManager entityManager) {
+                                  EntityManager entityManager,
+                                  ProjectScheduleAssignmentDao assignmentDao) {
+        this.assignmentDao = assignmentDao;
         this.projectScheduleDao = projectScheduleDao;
         this.projectDao = projectDao;
         this.estimateLineDao = estimateLineDao;
@@ -494,6 +510,15 @@ public class ProjectScheduleService
         boolean russian = isRussianLocale();
         boolean editable = EDITABLE_STATUSES.contains(project.getStatus()) && callerCanUpdateSchedule();
 
+        // 5b — room assignments (cell owners), only once the schedule has been adopted/auto-created.
+        Map<String, ProjectMemberEntity> ownerByCell = new HashMap<>();
+        if (schedule != null && schedule.isAssignmentsAdopted()) {
+            for (ProjectScheduleAssignmentEntity assignment
+                    : assignmentDao.findByScheduleId(schedule.getId())) {
+                ownerByCell.put(cellKey(assignment.getWorkItem().getId(), assignment.getRoom().getId()),
+                        assignment.getProjectMember());
+            }
+        }
         // 6 — map each row to its per-worker bars (incl. the virtual uncovered bar) and the covered
         //     flag; collect every laid-out bar's half-day finish for the schedule-wide finish.
         List<ScheduleRowView> rows = new ArrayList<>(rowSources.size());
@@ -546,14 +571,17 @@ public class ProjectScheduleService
                     moneyViewer ? source.categoryValue() : null,
                     covered,
                     barViews,
-                    toLineViews(source.lines(), russian)));
+                    toLineViews(source.lines(), russian),
+                    toCellViews(source.lines(), russian, moneyViewer, ownerByCell)));
         }
 
         // 7 — the worker legend (one entry per ACTIVE WORKER member; color computed client-side).
         List<ScheduleWorkerView> workers = new ArrayList<>(workerMembers.size());
         for (ProjectMemberEntity member : workerMembers) {
             workers.add(new ScheduleWorkerView(
-                    member.getId(), memberUserId(member), memberDisplayName(member), null));
+                    member.getId(), memberUserId(member), memberDisplayName(member), null,
+                    List.copyOf(new java.util.TreeSet<>(memberCategoryIds(member))),
+                    workerSummary(member.getId(), rows, moneyViewer)));
         }
 
         // 8 — schedule-wide finish (half-day grid), finishDate, exceedsProjectEnd, and the currency.
@@ -1149,10 +1177,33 @@ public class ProjectScheduleService
                     source.category().getId(), categoryHalfDays));
         }
 
+        // 4c2 — capacity distribution (FOR-05-10c round 5): each category's value is divided among its
+        //       covering workers in team order by output norm; whole works (or whole rooms) are handed
+        //       over until a worker's share is used up. The per-worker half-days follow from the cells
+        //       a worker received, priced against the worker's own norm.
+        CapacityAllocator.Mode mode = request.mode() == null ? CapacityAllocator.Mode.BY_WORK : request.mode();
+        List<RoomWork> works = ScheduleAssignmentService.derive(lines);
+        List<RoomAllocator.WorkerRef> workerRefs = new ArrayList<>(workerMembers.size());
+        Map<Long, BigDecimal> norms = new HashMap<>();
+        for (ProjectMemberEntity member : workerMembers) {
+            workerRefs.add(new RoomAllocator.WorkerRef(member.getId(), memberCategoryIds(member)));
+            BigDecimal norm = member.getUser() == null ? null : member.getUser().getDailyOutputNorm();
+            norms.put(member.getId(), norm != null && norm.signum() > 0 ? norm : rate);
+        }
+        List<RoomAllocator.Allocation> allocations =
+                CapacityAllocator.allocate(works, workerRefs, norms, mode);
+        Map<Long, Map<Long, Integer>> workerHalfDays = new HashMap<>();
+        for (RoomAllocator.Allocation allocation : allocations) {
+            workerHalfDays
+                    .computeIfAbsent(allocation.room().categoryId(), id -> new LinkedHashMap<>())
+                    .merge(allocation.memberId(),
+                            RoomValueCalculator.halfDays(allocation.room().value(), norms.get(allocation.memberId())),
+                            Integer::sum);
+        }
         // 4d — lay the per-worker bars out (R4.1-R4.4); throws 409 error.schedule.too.long on an
         //      overrun past the 3650-day (7300 half-day) horizon (R4.4). Still nothing mutated.
         WorkerScheduleLayout.LayoutResult layout =
-                WorkerScheduleLayout.autoLayout(categoryWork, coverage);
+                WorkerScheduleLayout.autoLayout(categoryWork, coverage, workerHalfDays);
 
         // Replace-all desired set (R4.1): exactly the laid-out per-worker bars, keyed by
         // (member, category). A null member is the virtual Uncovered_Category bar (D-uncovered).
@@ -1184,6 +1235,9 @@ public class ProjectScheduleService
             throw mapWriteConflict(e);
         }
 
+        // Room assignments (FOR-05-10c round 5): replace them with the capacity distribution. Each
+        // worker's cells are laid end to end inside the worker's bar of that category.
+        replaceAssignments(schedule, allocations, layout, norms, mode);
         // One AUTO_CREATE audit row per committed auto-create (R4.7): the after-snapshot is the
         // laid-out bar set, in row order; a rejected auto-create never reaches this point (R13.4).
         String after = barsSnapshot(currentRows, indexBarsByKey(schedule, currentRows.keySet()));
@@ -1197,6 +1251,50 @@ public class ProjectScheduleService
         // would give the client a stale version and a false 409 on its next save. See withVersion /
         // the note in saveBars (R11.1/R11.2).
         return new AutoCreateResult(withVersion(getView(projectId), request.version() + 1), alert);
+    }
+
+    /**
+     * Replaces every room assignment of {@code schedule} with {@code allocations} and marks the
+     * schedule adopted. A cell starts where the worker's previous cell of the same category ended,
+     * beginning at the worker's bar start, so the cells fill exactly the bar.
+     */
+    private void replaceAssignments(ProjectScheduleEntity schedule,
+                                    List<RoomAllocator.Allocation> allocations,
+                                    WorkerScheduleLayout.LayoutResult layout,
+                                    Map<Long, BigDecimal> norms,
+                                    CapacityAllocator.Mode mode) {
+        assignmentDao.deleteAll(assignmentDao.findByScheduleId(schedule.getId()));
+        entityManager.flush();
+        Map<BarKey, Integer> cursor = new HashMap<>();
+        for (WorkerScheduleLayout.WorkerBarLayout bar : layout.bars()) {
+            if (bar.projectMemberId() != null) {
+                cursor.put(new BarKey(bar.projectMemberId(), bar.workCategoryId()), bar.startHalfDays());
+            }
+        }
+        Comparator<RoomWork> order = mode == CapacityAllocator.Mode.BY_ROOM
+                ? Comparator.comparingInt(RoomWork::roomSortOrder).thenComparingLong(RoomWork::roomId)
+                        .thenComparing(RoomWork::code, NaturalCodeComparator.INSTANCE)
+                : Comparator.comparing(RoomWork::code, NaturalCodeComparator.INSTANCE)
+                        .thenComparingInt(RoomWork::roomSortOrder).thenComparingLong(RoomWork::roomId);
+        List<RoomAllocator.Allocation> sorted = new ArrayList<>(allocations);
+        sorted.sort(Comparator.comparing(RoomAllocator.Allocation::room, order));
+        for (RoomAllocator.Allocation allocation : sorted) {
+            RoomWork cell = allocation.room();
+            BarKey key = new BarKey(allocation.memberId(), cell.categoryId());
+            int duration = RoomValueCalculator.halfDays(cell.value(), norms.get(allocation.memberId()));
+            int start = cursor.getOrDefault(key, 1);
+            ProjectScheduleAssignmentEntity row = new ProjectScheduleAssignmentEntity();
+            row.setSchedule(schedule);
+            row.setProjectMember(entityManager.getReference(ProjectMemberEntity.class, allocation.memberId()));
+            row.setWorkItem(entityManager.getReference(WorkItemEntity.class, cell.workItemId()));
+            row.setRoom(entityManager.getReference(RoomEntity.class, cell.roomId()));
+            row.setStartHalfDays(start);
+            row.setDurationHalfDays(duration);
+            assignmentDao.save(row);
+            cursor.put(key, start + duration);
+        }
+        schedule.setAssignmentsAdopted(true);
+        entityManager.flush();
     }
 
     /**
@@ -1479,6 +1577,87 @@ public class ProjectScheduleService
     }
 
     /** Projects a category's estimate lines onto the localized {@link ScheduleLineView} read model. */
+    private static String cellKey(Long workItemId, Long roomId) {
+        return workItemId + ":" + roomId;
+    }
+
+    /**
+     * Estimate cells (work item x room) of one category row, merged across lines, with the owner of
+     * each cell taken from {@code ownerByCell} (FOR-05-10c round 5).
+     */
+    private static List<ScheduleCellView> toCellViews(
+            List<EstimateLineEntity> lines, boolean russian, boolean moneyViewer,
+            Map<String, ProjectMemberEntity> ownerByCell) {
+        Map<String, ScheduleCellView> merged = new LinkedHashMap<>();
+        for (EstimateLineEntity line : lines) {
+            WorkItemEntity workItem = line.getWorkItem();
+            if (workItem == null || line.getRoomQtys() == null) {
+                continue;
+            }
+            BigDecimal price = line.getUnitPriceOverride() != null
+                    ? line.getUnitPriceOverride() : line.getUnitPrice();
+            for (EstimateLineRoomQtyEntity qty : line.getRoomQtys()) {
+                if (qty.getRoom() == null || qty.getRoom().getId() == null) {
+                    continue;
+                }
+                BigDecimal quantity = qty.getQuantity() == null ? BigDecimal.ZERO : qty.getQuantity();
+                BigDecimal value = price == null ? BigDecimal.ZERO : price.multiply(quantity);
+                String key = cellKey(workItem.getId(), qty.getRoom().getId());
+                ScheduleCellView prior = merged.get(key);
+                if (prior != null) {
+                    merged.put(key, new ScheduleCellView(
+                            prior.workItemId(), prior.workItemName(), prior.unit(), prior.roomId(),
+                            prior.roomName(), prior.plannedQuantity().add(quantity),
+                            moneyViewer ? prior.value().add(value) : null,
+                            prior.projectMemberId(), prior.workerName()));
+                    continue;
+                }
+                ProjectMemberEntity owner = ownerByCell.get(key);
+                RoomEntity room = qty.getRoom();
+                String roomName = room.getLabel() != null && !room.getLabel().isBlank()
+                        ? room.getLabel() : "#" + room.getId();
+                merged.put(key, new ScheduleCellView(
+                        workItem.getId(),
+                        localizedWorkItemName(workItem, russian),
+                        localizedUnitLabel(line.getUnit(), russian),
+                        room.getId(),
+                        roomName,
+                        quantity,
+                        moneyViewer ? value : null,
+                        owner == null ? null : owner.getId(),
+                        owner == null ? null : memberDisplayName(owner)));
+            }
+        }
+        return new ArrayList<>(merged.values());
+    }
+
+    /** Totals of the cells a worker owns across all rows; null while no cell has an owner. */
+    private static ScheduleWorkerSummary workerSummary(
+            Long memberId, List<ScheduleRowView> rows, boolean moneyViewer) {
+        int cells = 0;
+        Set<Long> works = new HashSet<>();
+        Set<Long> rooms = new HashSet<>();
+        BigDecimal value = BigDecimal.ZERO;
+        for (ScheduleRowView row : rows) {
+            for (ScheduleCellView cell : row.cells()) {
+                if (!memberId.equals(cell.projectMemberId())) {
+                    continue;
+                }
+                cells++;
+                works.add(cell.workItemId());
+                rooms.add(cell.roomId());
+                if (cell.value() != null) {
+                    value = value.add(cell.value());
+                }
+            }
+        }
+        if (cells == 0) {
+            return null;
+        }
+        return new ScheduleWorkerSummary(cells, works.size(), rooms.size(),
+                moneyViewer ? value.setScale(2, java.math.RoundingMode.HALF_UP) : null);
+    }
+
     private static List<ScheduleLineView> toLineViews(List<EstimateLineEntity> lines, boolean russian) {
         List<ScheduleLineView> views = new ArrayList<>(lines.size());
         for (EstimateLineEntity line : lines) {
