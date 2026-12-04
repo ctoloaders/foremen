@@ -66,6 +66,12 @@ public class ClientProformaEntity extends BaseEntity {
     @Column(name = "cancel_reason", length = 500)
     private String cancelReason;
 
+    /** FOR-11-07 (R13.1): optional delivery charge to the client, net; client revenue only. */
+    @Column(name = "delivery_net", precision = 14, scale = 2)
+    private BigDecimal deliveryNet;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "delivery_vat_rate_id")
+    private VatRateEntity deliveryVatRate;
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "issued_by")
     private UserEntity issuedBy;

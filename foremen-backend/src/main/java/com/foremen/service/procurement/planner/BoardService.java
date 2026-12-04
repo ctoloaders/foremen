@@ -67,15 +67,18 @@ public class BoardService {
     private final PlannerQueryService plannerQueryService;
     private final PositionAudienceResolver audienceResolver;
     private final PlannerSliceRules sliceRules;
+    private final PositionChainAssembler chainAssembler;
 
     public BoardService(EntityManager entityManager,
                         PlannerQueryService plannerQueryService,
                         PositionAudienceResolver audienceResolver,
-                        PlannerSliceRules sliceRules) {
+                        PlannerSliceRules sliceRules,
+                        PositionChainAssembler chainAssembler) {
         this.entityManager = entityManager;
         this.plannerQueryService = plannerQueryService;
         this.audienceResolver = audienceResolver;
         this.sliceRules = sliceRules;
+        this.chainAssembler = chainAssembler;
     }
 
     /** One board column. {@code cards} is empty for {@code RECEIVED} when delivered positions are hidden. */
@@ -91,7 +94,7 @@ public class BoardService {
                        String sellerName, BigDecimal quantity, String unitName, Long requestId,
                        String requestReferenceNumber, LocalDate siteDeliveryDate, boolean late,
                        boolean deliveryRisk, LocalDate orderByDate, SourcingPath sourcingPath, Money money,
-                       boolean clientUnpaid) {
+                       boolean clientUnpaid, PositionChainDto chain) {
     }
 
     /** Material label of a card: model, producer and photo. */
@@ -174,15 +177,17 @@ public class BoardService {
         List<PurchasePositionEntity> entities = entityManager.createQuery(query).setMaxResults(limit)
                 .getResultList();
         java.util.Set<Long> risk = plannerQueryService.deliveryRiskIds(entities);
+        Map<Long, PositionChainDto> chains = audience == Audience.CLIENT || entities.isEmpty() ? Map.of()
+                : chainAssembler.assemble(entities.stream().map(PurchasePositionEntity::getId).toList());
         List<Card> cards = new ArrayList<>(entities.size());
         for (PurchasePositionEntity p : entities) {
-            cards.add(card(p, audience, today, ru, risk.contains(p.getId())));
+            cards.add(card(p, audience, today, ru, risk.contains(p.getId()), chains.get(p.getId())));
         }
         return List.copyOf(cards);
     }
 
     private static Card card(PurchasePositionEntity p, Audience audience, LocalDate today, boolean ru,
-                             boolean deliveryRisk) {
+                             boolean deliveryRisk, PositionChainDto chain) {
         PositionSnapshot snapshot = new PositionSnapshot(p.getSourcingPath(), p.getStatus(), p.getNeedByDate(),
                 p.getOrderByDate(), p.getPlannedDeliveryDate(), 0, p.isClientUnpaid());
         FinishingMaterialEntity effective = p.getActualMaterial() != null ? p.getActualMaterial()
@@ -210,7 +215,8 @@ public class BoardService {
                 p.getOrderByDate(),
                 p.getSourcingPath(),
                 money(p, audience),
-                audience == Audience.STAFF_FULL && p.isClientUnpaid());
+                audience == Audience.STAFF_FULL && p.isClientUnpaid(),
+                chain);
     }
 
     private static Money money(PurchasePositionEntity p, Audience audience) {

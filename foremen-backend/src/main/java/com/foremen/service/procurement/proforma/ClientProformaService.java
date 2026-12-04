@@ -1,5 +1,6 @@
 package com.foremen.service.procurement.proforma;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -26,6 +27,8 @@ import com.foremen.dao.model.ProjectEntity;
 import com.foremen.dao.model.ProjectStatus;
 import com.foremen.dao.model.PurchasePositionEntity;
 import com.foremen.dao.model.SourcingPath;
+import com.foremen.dao.model.VatRateEntity;
+import com.foremen.service.procurement.planner.PositionMoneyMath;
 import com.foremen.exception.ForemenApiException;
 import com.foremen.mapper.ServiceToDaoMapper;
 import com.foremen.service.ProjectScopedService;
@@ -59,6 +62,8 @@ public class ClientProformaService implements ProjectScopedService<ClientProform
     static final String NOT_DRAFT = "error.proforma.notDraft";
     static final String PROJECT_NOT_ACTIVE = "error.proforma.project.notActive";
     static final String POSITIONS_INVALID = "error.proforma.positions.invalid";
+    static final String DELIVERY_NEGATIVE = "error.proforma.deliveryNegative";
+    static final String DELIVERY_VAT_REQUIRED = "error.proforma.deliveryVatRequired";
     static final String FIELD_READ_ONLY = "error.proforma.field.readOnly";
     static final String POSITION_PROJECT_MISMATCH = "error.proforma.position.projectMismatch";
     static final String POSITION_NOT_AGREED = "error.proforma.position.notAgreed";
@@ -168,7 +173,9 @@ public class ClientProformaService implements ProjectScopedService<ClientProform
         requireProjectAccess(projectId);
         List<PurchasePositionEntity> positions = validatePositions(projectId, model.getPositionIds(), null);
 
-        ClientProformaEntity entity = dao.save(mapper.toCreateDaoModel(model));
+        ClientProformaEntity created = mapper.toCreateDaoModel(model);
+        applyDeliveryCharge(created, model);
+        ClientProformaEntity entity = dao.save(created);
         replaceLines(entity, positions, List.of());
         saveAudit(null, entity, "CREATE");
         return mapper.toServiceExtendedModel(entity);
@@ -197,11 +204,15 @@ public class ClientProformaService implements ProjectScopedService<ClientProform
         String beforeSnapshot = serializeEntity(entity);
 
         mapper.updateFields(model, entity);
+        boolean deliveryChanged = applyDeliveryCharge(entity, model);
         if (model.getPositionIds() != null) {
             List<ClientProformaLineEntity> existing = lineDao.findByProformaIdOrderByLineNo(id);
             List<PurchasePositionEntity> positions = validatePositions(projectId, model.getPositionIds(), id);
             replaceLines(entity, positions, existing);
         } else {
+            if (deliveryChanged) {
+                refreshTotals(entity, lineDao.findByProformaIdOrderByLineNo(id));
+            }
             dao.save(entity);
             entityManager.flush();
         }
@@ -230,6 +241,62 @@ public class ClientProformaService implements ProjectScopedService<ClientProform
         assertProjectAccess(id);
         requireDraft(load(id));
         ProjectScopedService.super.setPropertiesToNull(id, propertyNames);
+    }
+
+    // --- Delivery charge (FOR-11-07 R13.1) ---
+
+    /**
+     * Applies {@code deliveryNet} / {@code deliveryVatRateId} of the model. A {@code null} net leaves the
+     * charge unchanged and zero clears it; a {@code null} rate id keeps the stored rate. A negative net is
+     * 400 {@code deliveryNegative}; a positive net needs a known VAT rate. The charge is client revenue only:
+     * no position is touched.
+     *
+     * @return true when the stored charge changed
+     */
+    private boolean applyDeliveryCharge(ClientProformaEntity entity, ClientProformaServiceExtendedModel model) {
+        BigDecimal net = model.getDeliveryNet();
+        Long rateId = model.getDeliveryVatRateId();
+        if (net == null && rateId == null) {
+            return false;
+        }
+        if (net != null && net.signum() < 0) {
+            throw new ForemenApiException(HttpStatus.BAD_REQUEST, DELIVERY_NEGATIVE)
+                    .withParams(Map.of("field", "deliveryNet"));
+        }
+        BigDecimal newNet = net != null ? net : entity.getDeliveryNet();
+        if (newNet == null || newNet.signum() == 0) {
+            boolean had = entity.getDeliveryNet() != null || entity.getDeliveryVatRate() != null;
+            entity.setDeliveryNet(null);
+            entity.setDeliveryVatRate(null);
+            return had;
+        }
+        VatRateEntity rate = rateId != null ? entityManager.find(VatRateEntity.class, rateId)
+                : entity.getDeliveryVatRate();
+        if (rate == null) {
+            if (rateId != null) {
+                throw new ForemenApiException(HttpStatus.NOT_FOUND, ENTITY_NOT_FOUND, rateId);
+            }
+            throw new ForemenApiException(HttpStatus.BAD_REQUEST, DELIVERY_VAT_REQUIRED)
+                    .withParams(Map.of("field", "deliveryVatRateId"));
+        }
+        boolean changed = entity.getDeliveryNet() == null || entity.getDeliveryNet().compareTo(newNet) != 0
+                || entity.getDeliveryVatRate() == null || !rate.getId().equals(entity.getDeliveryVatRate().getId());
+        entity.setDeliveryNet(newNet);
+        entity.setDeliveryVatRate(rate);
+        return changed;
+    }
+
+    /** Recomputes the draft totals from the stored lines plus the delivery charge. */
+    private void refreshTotals(ClientProformaEntity entity, List<ClientProformaLineEntity> lines) {
+        PositionMoneyMath.Totals positions = PositionMoneyMath.sum(lines.stream()
+                .filter(ClientProformaLineEntity::isActive)
+                .map(l -> new PositionMoneyMath.Line(l.getNet(), l.getVat(), l.getGross())).toList());
+        BigDecimal rate = entity.getDeliveryVatRate() == null ? null : entity.getDeliveryVatRate().getRate();
+        PositionMoneyMath.Totals totals =
+                ProformaTotalsCalculator.withDelivery(positions, entity.getDeliveryNet(), rate);
+        entity.setTotalNet(totals.net());
+        entity.setTotalVat(totals.vat());
+        entity.setTotalGross(totals.gross());
     }
 
     // --- Delete (R3.6) ---
@@ -427,6 +494,8 @@ public class ClientProformaService implements ProjectScopedService<ClientProform
         snap.put("totalNet", e.getTotalNet());
         snap.put("totalVat", e.getTotalVat());
         snap.put("totalGross", e.getTotalGross());
+        snap.put("deliveryNet", e.getDeliveryNet());
+        snap.put("deliveryVatRateId", e.getDeliveryVatRate() == null ? null : e.getDeliveryVatRate().getId());
         snap.put("paidGross", e.getPaidGross());
         snap.put("cancelReason", e.getCancelReason());
         try {

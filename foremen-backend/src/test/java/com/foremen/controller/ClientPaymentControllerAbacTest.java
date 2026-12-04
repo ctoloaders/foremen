@@ -54,6 +54,9 @@ class ClientPaymentControllerAbacTest {
         EXPECTED.put("delete", DELETE);
         EXPECTED.put("issue", UPDATE);
         EXPECTED.put("cancel", UPDATE);
+        EXPECTED.put("addCashPayment", UPDATE);
+        EXPECTED.put("voidCashPayment", UPDATE);
+        EXPECTED.put("acceptOffer", UPDATE);
         EXPECTED.put("createSchedule", CREATE);
         EXPECTED.put("getScheduleByProject", READ);
         EXPECTED.put("getSchedule", READ);
@@ -74,7 +77,7 @@ class ClientPaymentControllerAbacTest {
     private final PermissionResolver resolver = new PermissionResolver();
 
     // Bare instances used solely as the bean of a HandlerMethod; the null collaborators are never touched.
-    private final ClientPaymentController controller = new ClientPaymentController(null, null, null, null, null,
+    private final ClientPaymentController controller = new ClientPaymentController(null, null, null, null, null, null,
             null, null, null, null, null, null, null);
     private final BankFeedIngestController bankFeed = new BankFeedIngestController(null, null);
     private final PaymentWebhookController webhook = new PaymentWebhookController(null, null);

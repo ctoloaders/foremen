@@ -1097,4 +1097,8 @@
     <include file="database_files/changesets/395-signable-documents-draft-body.xml"/>
     <!-- FOR-11-06b: project payee account chosen from the executor accounts. -->
     <include file="database_files/changesets/396-add-project-executor-bank-account.xml"/>
+    <!-- FOR-11-07: proforma delivery charge. -->
+    <include file="database_files/changesets/397-add-proforma-delivery-charge.xml"/>
+    <!-- FOR-11-07: cash payments against a client proforma. -->
+    <include file="database_files/changesets/398-create-client-proforma-cash-payments.xml"/>
 </databaseChangeLog>

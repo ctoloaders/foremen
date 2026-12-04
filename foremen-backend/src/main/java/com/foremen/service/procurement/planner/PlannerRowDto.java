@@ -15,6 +15,7 @@ import com.foremen.service.procurement.proforma.ProformaStatus;
  * except {@code STAFF_FULL} (R4.4, R9.2). The last four fields are the FOR-11-03 additions (R18.4); they are
  * {@code null} for every audience except {@code STAFF_FULL}. {@code clientUnpaid} (FOR-11-06 R10.4, the
  * buyer-added position not yet paid by the client) is {@code false} for every other audience. Names are resolved to the caller's locale (R1.8).
+ * {@code chain} (FOR-11-07 R13.4) is {@code null} for the CLIENT audience and carries no money.
  */
 public record PlannerRowDto(
         Long positionId,
@@ -57,7 +58,8 @@ public record PlannerRowDto(
         String proformaNumber,
         ProformaStatus proformaStatus,
         Integer externalOrderCount,
-        boolean clientUnpaid) {
+        boolean clientUnpaid,
+        PositionChainDto chain) {
 
     /** Effective material label: {@code COALESCE(actualMaterial, plannedMaterial)} plus the planned id. */
     public record Material(Long plannedMaterialId, Long actualMaterialId, String model, String sku,

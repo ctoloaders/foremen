@@ -1,5 +1,6 @@
 package com.foremen.service.procurement.proforma;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -65,7 +66,10 @@ public class ProformaLineSnapshotBuilder {
             line.setActive(true);
             lines.add(line);
         }
-        return new Snapshot(lines, math.totals());
+        BigDecimal deliveryRate = proforma.getDeliveryVatRate() == null ? null : proforma.getDeliveryVatRate().getRate();
+        // FOR-11-07 (R13.1): the delivery charge is part of the totals; it is not a position line.
+        return new Snapshot(lines, ProformaTotalsCalculator.withDelivery(
+                math.totals(), proforma.getDeliveryNet(), deliveryRate));
     }
 
     static String description(FinishingMaterialEntity m, boolean pl) {

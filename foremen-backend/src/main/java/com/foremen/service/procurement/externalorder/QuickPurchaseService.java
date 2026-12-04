@@ -46,6 +46,7 @@ public class QuickPurchaseService {
     static final String SELLER_REQUIRED = "error.quickPurchase.sellerRequired";
     static final String PRICE_REQUIRED = "error.quickPurchase.priceRequired";
     static final String POSITIONS_INVALID = "error.quickPurchase.positions.invalid";
+    static final String QUANTITY_EXCEEDS = "error.quickPurchase.quantityExceeds";
 
     static final int MAX_POSITIONS = 200;
 
@@ -75,9 +76,18 @@ public class QuickPurchaseService {
      * @param sellerByPosition         optional seller per position
      * @param defaultSellerId          optional seller for positions without an own one
      * @param acknowledgedPositionIds  positions whose price above the ceiling the buyer acknowledged
+     * @param quantityByPosition       optional quantity per position (default: the whole remaining quantity)
+     * @param purchaseNetByPosition    optional unit purchase net per position (default: the planned price)
      */
     public record Request(List<Long> positionIds, Map<Long, Long> sellerByPosition, Long defaultSellerId,
-                          Set<Long> acknowledgedPositionIds, Header header) {
+                          Set<Long> acknowledgedPositionIds, Header header,
+                          Map<Long, BigDecimal> quantityByPosition, Map<Long, BigDecimal> purchaseNetByPosition) {
+
+        /** Pre-FOR-11-07 shape: no quantity and price overrides. */
+        public Request(List<Long> positionIds, Map<Long, Long> sellerByPosition, Long defaultSellerId,
+                       Set<Long> acknowledgedPositionIds, Header header) {
+            this(positionIds, sellerByPosition, defaultSellerId, acknowledgedPositionIds, header, null, null);
+        }
     }
 
     public record OrderRef(Long id, Long sellerId, int lineCount) {
@@ -104,23 +114,48 @@ public class QuickPurchaseService {
         Map<Long, Long> sellerByPosition = request.sellerByPosition() == null ? Map.of() : request.sellerByPosition();
         Set<Long> acknowledged = request.acknowledgedPositionIds() == null ? Set.of() : request.acknowledgedPositionIds();
 
+        Map<Long, BigDecimal> quantityByPosition = request.quantityByPosition() == null
+                ? Map.of() : request.quantityByPosition();
+        Map<Long, BigDecimal> purchaseNetByPosition = request.purchaseNetByPosition() == null
+                ? Map.of() : request.purchaseNetByPosition();
+        Map<Long, BigDecimal> coverage = new LinkedHashMap<>();
+        if (!quantityByPosition.isEmpty()) {
+            for (Object[] row : lineDao.sumQuantityByPositionExcluding(ids, -1L)) {
+                coverage.put((Long) row[0], (BigDecimal) row[1]);
+            }
+        }
+
         Map<Long, List<PurchasePositionEntity>> groups = new LinkedHashMap<>();
         Set<Long> aboveCeiling = new TreeSet<>();
         for (PurchasePositionEntity p : positions) {
             if (p.getPlannedMaterial() == null) {
                 throw conflict(PositionLabel.MATERIAL_REQUIRED, p.getId());
             }
-            if (p.getStatus() != PositionStatus.WITH_BUYER || lineDao.existsLiveByPositionId(p.getId())) {
+            BigDecimal quantityOverride = quantityByPosition.get(p.getId());
+            if (p.getStatus() != PositionStatus.WITH_BUYER
+                    || (lineDao.existsLiveByPositionId(p.getId()) && quantityOverride == null)) {
                 throw conflict(ExternalOrderService.POSITION_NOT_PURCHASABLE, p.getId());
             }
-            if (p.getPlannedPurchasePrice() == null || p.getPlannedPurchasePrice().signum() < 0) {
+            if (quantityOverride != null) {
+                if (quantityOverride.signum() <= 0) {
+                    throw new ForemenApiException(HttpStatus.BAD_REQUEST, POSITIONS_INVALID);
+                }
+                BigDecimal remaining = ExternalOrderCoverageValidator.remaining(p.getQuantity(),
+                        coverage.get(p.getId()));
+                if (quantityOverride.setScale(3, RoundingMode.HALF_UP).compareTo(remaining) > 0) {
+                    throw conflict(QUANTITY_EXCEEDS, p.getId());
+                }
+            }
+            BigDecimal netOverride = purchaseNetByPosition.get(p.getId());
+            if (netOverride != null ? netOverride.signum() < 0
+                    : (p.getPlannedPurchasePrice() == null || p.getPlannedPurchasePrice().signum() < 0)) {
                 throw conflict(PRICE_REQUIRED, p.getId());
             }
             Long sellerId = sellerOf(p, sellerByPosition, request.defaultSellerId());
             if (sellerId == null) {
                 throw conflict(SELLER_REQUIRED, p.getId());
             }
-            if (CeilingCheck.exceeds(unitNet(p), p.getSalePrice()) && !acknowledged.contains(p.getId())) {
+            if (CeilingCheck.exceeds(unitNet(p, netOverride), p.getSalePrice()) && !acknowledged.contains(p.getId())) {
                 aboveCeiling.add(p.getId());
             }
             groups.computeIfAbsent(sellerId, k -> new ArrayList<>()).add(p);
@@ -138,7 +173,10 @@ public class QuickPurchaseService {
             model.setProjectId(projectId);
             model.setSellerId(group.getKey());
             applyHeader(model, request.header(), first);
-            model.setLines(group.getValue().stream().map(p -> line(p, acknowledged)).toList());
+            model.setLines(group.getValue().stream()
+                    .map(p -> line(p, acknowledged, quantityByPosition.get(p.getId()),
+                            purchaseNetByPosition.get(p.getId())))
+                    .toList());
             ExternalOrderServiceExtendedModel order = orderService.create(model);
             created.add(new OrderRef(order.getId(), group.getKey(), group.getValue().size()));
             first = false;
@@ -176,15 +214,16 @@ public class QuickPurchaseService {
         return seller == null ? null : seller.getId();
     }
 
-    private static BigDecimal unitNet(PurchasePositionEntity p) {
-        return p.getPlannedPurchasePrice().setScale(2, RoundingMode.HALF_UP);
+    private static BigDecimal unitNet(PurchasePositionEntity p, BigDecimal override) {
+        return (override != null ? override : p.getPlannedPurchasePrice()).setScale(2, RoundingMode.HALF_UP);
     }
 
-    private static ExternalOrderLineServiceModel line(PurchasePositionEntity p, Set<Long> acknowledged) {
+    private static ExternalOrderLineServiceModel line(PurchasePositionEntity p, Set<Long> acknowledged,
+                                                      BigDecimal quantity, BigDecimal netOverride) {
         ExternalOrderLineServiceModel l = new ExternalOrderLineServiceModel();
         l.setPositionId(p.getId());
-        l.setQuantity(p.getQuantity());
-        l.setUnitPurchaseNet(unitNet(p));
+        l.setQuantity(quantity != null ? quantity.setScale(3, RoundingMode.HALF_UP) : p.getQuantity());
+        l.setUnitPurchaseNet(unitNet(p, netOverride));
         l.setPurchaseVatRateId(p.getPurchaseVatRate() == null ? null : p.getPurchaseVatRate().getId());
         l.setAboveCeilingAcknowledged(acknowledged.contains(p.getId()));
         return l;

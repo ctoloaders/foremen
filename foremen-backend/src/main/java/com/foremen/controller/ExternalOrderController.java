@@ -156,7 +156,8 @@ public class ExternalOrderController {
                         request.header().note());
         return ResponseEntity.ok(quickPurchaseService.createOrders(new QuickPurchaseService.Request(
                 request.positionIds(), request.sellerByPosition(), request.sellerId(),
-                request.acknowledgedPositionIds(), header)));
+                request.acknowledgedPositionIds(), header,
+                request.quantityByPosition(), request.purchaseNetByPosition())));
     }
 
     @DeleteMapping("/{id}")
@@ -232,7 +233,9 @@ public class ExternalOrderController {
     /** Body of {@code POST /from-positions} (FOR-11-06 R11.2); there is no {@code createShipment} flag. */
     public record FromPositionsRequest(@NotNull @Size(min = 1, max = 200) List<Long> positionIds,
                                        java.util.Map<Long, Long> sellerByPosition, Long sellerId,
-                                       java.util.Set<Long> acknowledgedPositionIds, @Valid Header header) {
+                                       java.util.Set<Long> acknowledgedPositionIds, @Valid Header header,
+                                       java.util.Map<Long, java.math.BigDecimal> quantityByPosition,
+                                       java.util.Map<Long, java.math.BigDecimal> purchaseNetByPosition) {
     }
 
     public record CreateRequest(@NotNull Long projectId, @NotNull Long sellerId, Long purchaseRequestId,

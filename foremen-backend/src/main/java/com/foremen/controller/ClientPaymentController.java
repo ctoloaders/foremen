@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.foremen.config.security.PermissionOperation;
 import com.foremen.config.security.PermissionResource;
+import com.foremen.controller.model.ClientPaymentDto;
 import com.foremen.controller.model.ClientPaymentView;
 import com.foremen.dao.PaymentScheduleDao;
 import com.foremen.dao.PaymentTransactionDao;
@@ -32,6 +33,7 @@ import com.foremen.service.clientpayment.ClientPaymentService;
 import com.foremen.service.clientpayment.ClientPaymentService.StoredPdf;
 import com.foremen.service.clientpayment.ClientPaymentService.TrancheRef;
 import com.foremen.service.clientpayment.ClientPaymentSummary;
+import com.foremen.service.clientpayment.ProformaCashPaymentService;
 import com.foremen.service.clientpayment.DisplayStatus;
 import com.foremen.service.model.ClientProformaServiceExtendedModel;
 import com.foremen.service.payment.ManualSchedulerService;
@@ -84,6 +86,7 @@ public class ClientPaymentController {
 
     private final ClientPaymentService service;
     private final ClientProformaService proformaService;
+    private final ProformaCashPaymentService cashPaymentService;
     private final ProformaIssueService issueService;
     private final ProformaCancelService cancelService;
     private final PaymentScheduleService paymentScheduleService;
@@ -136,7 +139,18 @@ public class ClientPaymentController {
     @PermissionOperation(READ)
     @Operation(summary = "One client payment (staff or client-safe view)")
     public ResponseEntity<ClientPaymentView> get(@PathVariable Long id) {
-        return ResponseEntity.ok(service.get(id));
+        ClientPaymentView view = service.get(id);
+        if (view instanceof ClientPaymentDto dto && dto.proforma() != null) {
+            ClientPaymentDto.ProformaBlock b = dto.proforma();
+            ClientPaymentDto.ProformaBlock withCash = new ClientPaymentDto.ProformaBlock(b.proformaId(), b.number(),
+                    b.issueDate(), b.totalNet(), b.totalVat(), b.releasedAt(), b.cancelledAt(), b.cancelReason(),
+                    b.pdfLanguage(), b.hasPdf(), b.bankAccountSnapshot(), b.lines(), b.payments(),
+                    b.deliveryNet(), b.deliveryVatRateId(), cashPaymentService.listByProformaId(b.proformaId()));
+            view = new ClientPaymentDto(dto.id(), dto.projectId(), dto.kind(), dto.status(), dto.storedStatus(),
+                    dto.overdue(), dto.dueDate(), dto.currency(), dto.amountGross(), dto.paidGross(),
+                    dto.remainingGross(), dto.note(), dto.effectiveBankAccount(), dto.works(), withCash);
+        }
+        return ResponseEntity.ok(view);
     }
 
     @GetMapping("/{id}/pdf")
@@ -163,6 +177,8 @@ public class ClientPaymentController {
         model.setPositionIds(request.positionIds());
         model.setDueDate(request.dueDate());
         model.setNote(request.note());
+        model.setDeliveryNet(request.deliveryNet());
+        model.setDeliveryVatRateId(request.deliveryVatRateId());
         return ResponseEntity.ok(service.withPaymentId(proformaService.create(model)));
     }
 
@@ -181,6 +197,8 @@ public class ClientPaymentController {
         model.setPositionIds(request.positionIds());
         model.setDueDate(request.dueDate());
         model.setNote(request.note());
+        model.setDeliveryNet(request.deliveryNet());
+        model.setDeliveryVatRateId(request.deliveryVatRateId());
         return ResponseEntity.ok(service.withPaymentId(proformaService.update(proformaId, model)));
     }
 
@@ -216,6 +234,26 @@ public class ClientPaymentController {
         Long proformaId = service.materialsProformaIdForWrite(id);
         return ResponseEntity.ok(service.withPaymentId(
                 cancelService.cancel(proformaId, request == null ? null : request.reason())));
+    }
+
+    /** FOR-11-07 (R4.3): MATERIALS only; MANAGER, ADMIN and FINANCIER (checked in the service). */
+    @PostMapping("/{id}/cash-payments")
+    @PermissionOperation(UPDATE)
+    @Operation(summary = "Record a cash payment against an issued materials proforma")
+    public ResponseEntity<ProformaCashPaymentService.CashPaymentView> addCashPayment(
+            @PathVariable Long id, @Valid @RequestBody ProformaCashPaymentRequest request) {
+        return ResponseEntity.ok(cashPaymentService.add(id, new ProformaCashPaymentService.CashInput(
+                request.amount(), request.paidOn(), request.receivedByUserId(), request.note())));
+    }
+
+    /** FOR-11-07 (R4.4): voids a cash payment; the reason is mandatory. */
+    @PostMapping("/{id}/cash-payments/{cashId}/void")
+    @PermissionOperation(UPDATE)
+    @Operation(summary = "Void a cash payment of a materials proforma")
+    public ResponseEntity<ProformaCashPaymentService.CashPaymentView> voidCashPayment(
+            @PathVariable Long id, @PathVariable Long cashId,
+            @Valid @RequestBody VoidCashPaymentRequest request) {
+        return ResponseEntity.ok(cashPaymentService.voidPayment(id, cashId, request.reason()));
     }
 
     // ------------------------------------------------------------------ works: schedule lifecycle
@@ -370,17 +408,28 @@ public class ClientPaymentController {
     // ------------------------------------------------------------------ requests
 
     public record CreateMaterialsRequest(@NotNull Long projectId, @NotEmpty @Size(max = 200) List<Long> positionIds,
-                                         LocalDate dueDate, @Size(max = 1000) String note) {
+                                         LocalDate dueDate, @Size(max = 1000) String note,
+                                         BigDecimal deliveryNet, Long deliveryVatRateId) {
     }
 
     /** Materials: {@code positionIds}, {@code dueDate}, {@code note}; works: {@code amountGross}, {@code dueDate}. */
     public record UpdateRequest(@Size(max = 200) List<Long> positionIds, LocalDate dueDate,
-                                @Size(max = 1000) String note, BigDecimal amountGross) {
+                                @Size(max = 1000) String note, BigDecimal amountGross,
+                                BigDecimal deliveryNet, Long deliveryVatRateId) {
     }
 
     public record IssueRequest(@Size(max = 2) String language) {
     }
 
     public record CancelRequest(@Size(max = 500) String reason) {
+    }
+
+    /** FOR-11-07 (R4.3): body of {@code POST /{id}/cash-payments}. */
+    public record ProformaCashPaymentRequest(@NotNull BigDecimal amount, @NotNull LocalDate paidOn,
+                                             Long receivedByUserId, @Size(max = 500) String note) {
+    }
+
+    /** FOR-11-07 (R4.4): body of {@code POST /{id}/cash-payments/{cashId}/void}; a blank reason answers 400. */
+    public record VoidCashPaymentRequest(@Size(max = 500) String reason) {
     }
 }

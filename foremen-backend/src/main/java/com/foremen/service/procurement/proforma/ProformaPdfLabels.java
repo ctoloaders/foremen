@@ -22,7 +22,7 @@ public final class ProformaPdfLabels {
             "title", "seller", "buyer", "nip", "bankAccount", "issueDate", "dueDate",
             "paymentTitle", "colName", "colSku", "colQty", "colUnit", "colUnitNet", "colVat",
             "colNet", "colVatAmount", "colGross", "totalNet", "totalVat", "totalGross",
-            "vatSummary", "notVatInvoice");
+            "vatSummary", "notVatInvoice", "delivery");
 
     private static final ProformaPdfLabels PL = load("pl");
     private static final ProformaPdfLabels RU = load("ru");

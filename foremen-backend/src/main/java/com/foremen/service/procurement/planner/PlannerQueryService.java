@@ -110,6 +110,7 @@ public class PlannerQueryService {
     private final WorkConsumptionLookup consumptionLookup;
     private final WorkStartResolver workStartResolver;
     private final ForemenPermissionEvaluator permissionEvaluator;
+    private final PositionChainAssembler chainAssembler;
     private final WorkCategoryResolver categoryResolver = new WorkCategoryResolver();
 
     public PlannerQueryService(EntityManager entityManager,
@@ -122,7 +123,8 @@ public class PlannerQueryService {
                                ScheduledCategoryService scheduledCategoryService,
                                WorkConsumptionLookup consumptionLookup,
                                WorkStartResolver workStartResolver,
-                               ForemenPermissionEvaluator permissionEvaluator) {
+                               ForemenPermissionEvaluator permissionEvaluator,
+                               PositionChainAssembler chainAssembler) {
         this.entityManager = entityManager;
         this.projectAccess = projectAccess;
         this.audienceResolver = audienceResolver;
@@ -134,6 +136,7 @@ public class PlannerQueryService {
         this.consumptionLookup = consumptionLookup;
         this.workStartResolver = workStartResolver;
         this.permissionEvaluator = permissionEvaluator;
+        this.chainAssembler = chainAssembler;
     }
 
     // ------------------------------------------------------------------ page
@@ -240,6 +243,9 @@ public class PlannerQueryService {
             }
             if (f.projectId() != null) {
                 where.add(cb.equal(root.get("project").get("id"), f.projectId()));
+            }
+            if (f.positionId() != null) {
+                where.add(cb.equal(root.get("id"), f.positionId()));
             }
             if (f.statuses() != null && !f.statuses().isEmpty()) {
                 where.add(root.get("status").in(f.statuses()));
@@ -417,6 +423,8 @@ public class PlannerQueryService {
         boolean staff = audience == Audience.STAFF_FULL;
         Map<Long, ProformaRef> proformas = staff ? proformaRefs(entities) : Map.of();
         Map<Long, Integer> orderCounts = staff ? externalOrderCounts(entities) : Map.of();
+        Map<Long, PositionChainDto> chains = audience == Audience.CLIENT ? Map.of()
+                : chainAssembler.assemble(entities.stream().map(PurchasePositionEntity::getId).toList());
 
         List<PlannerRowDto> rows = new ArrayList<>(entities.size());
         for (PurchasePositionEntity p : entities) {
@@ -473,7 +481,8 @@ public class PlannerQueryService {
                     staff && proformas.containsKey(p.getId()) ? proformas.get(p.getId()).number() : null,
                     staff && proformas.containsKey(p.getId()) ? proformas.get(p.getId()).status() : null,
                     staff ? orderCounts.getOrDefault(p.getId(), 0) : null,
-                    staff && p.isClientUnpaid()));
+                    staff && p.isClientUnpaid(),
+                    chains.get(p.getId())));
         }
         return rows;
     }

@@ -88,9 +88,12 @@ public class PurchasePlannerController {
             @RequestParam(name = "noProforma", required = false, defaultValue = "false") boolean noProforma,
             @Parameter(description = "Only positions without a line on a non-cancelled external order")
             @RequestParam(name = "noExternalOrder", required = false, defaultValue = "false") boolean noExternalOrder,
+            @Parameter(description = "Only this position (material card, FOR-11-07 R16)")
+            @RequestParam(name = "positionId", required = false) Long positionId,
             Authentication authentication) {
         PlannerFilter filter = filter(projectId, status, sourcingPath, requestId, noRequest, buyer, slice,
-                urgent, q, hideDelivered, proformaId, externalOrderId, noProforma, noExternalOrder);
+                urgent, q, hideDelivered, proformaId, externalOrderId, noProforma, noExternalOrder)
+                .withPositionId(positionId);
         return ResponseEntity.ok(plannerQueryService.plan(filter, pageable, authentication));
     }
 

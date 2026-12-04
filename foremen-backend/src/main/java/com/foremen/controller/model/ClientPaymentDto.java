@@ -56,7 +56,10 @@ public record ClientPaymentDto(
             boolean hasPdf,
             String bankAccountSnapshot,
             List<ClientPaymentLineSummaryDto> lines,
-            List<PaymentSummary> payments) {
+            List<PaymentSummary> payments,
+            BigDecimal deliveryNet,
+            Long deliveryVatRateId,
+            List<com.foremen.service.clientpayment.ProformaCashPaymentService.CashPaymentView> cashPayments) {
     }
 
     /**

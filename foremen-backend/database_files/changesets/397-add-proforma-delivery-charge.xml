@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!-- FOR-11-07: optional delivery charge on a client proforma (net amount and its VAT rate). Additive, nullable. -->
+    <changeSet id="397-add-client-proformas-delivery-net" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="client_proformas" columnName="delivery_net"/></not>
+        </preConditions>
+        <addColumn tableName="client_proformas">
+            <column name="delivery_net" type="NUMERIC(14,2)"/>
+        </addColumn>
+        <sql>ALTER TABLE client_proformas ADD CONSTRAINT chk_client_proformas_delivery_net CHECK (delivery_net IS NULL OR delivery_net &gt;= 0)</sql>
+    </changeSet>
+    <changeSet id="397-add-client-proformas-delivery-vat-rate-id" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="client_proformas" columnName="delivery_vat_rate_id"/></not>
+        </preConditions>
+        <addColumn tableName="client_proformas">
+            <column name="delivery_vat_rate_id" type="BIGINT"/>
+        </addColumn>
+        <addForeignKeyConstraint baseTableName="client_proformas" baseColumnNames="delivery_vat_rate_id"
+                                 constraintName="fk_client_proformas_delivery_vat_rate"
+                                 referencedTableName="vat_rates" referencedColumnNames="id"/>
+    </changeSet>
+</databaseChangeLog>

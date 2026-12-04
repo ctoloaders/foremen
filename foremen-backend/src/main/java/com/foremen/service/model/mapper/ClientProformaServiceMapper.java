@@ -100,6 +100,11 @@ public class ClientProformaServiceMapper implements ServiceToDaoMapper<ClientPro
         t.setTotalVat(s.getTotalVat());
         t.setTotalGross(s.getTotalGross());
         t.setPaidGross(s.getPaidGross());
+        t.setDeliveryNet(s.getDeliveryNet());
+        if (s.getDeliveryVatRate() != null) {
+            t.setDeliveryVatRateId(s.getDeliveryVatRate().getId());
+            t.setDeliveryVatRatePercent(s.getDeliveryVatRate().getRate());
+        }
         t.setPaidAt(s.getPaidAt());
         t.setReleasedAt(s.getReleasedAt());
         t.setPdfLanguage(s.getPdfLanguage());

@@ -1,0 +1,674 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foremen · FOR-11-07 · Полный процесс закупок и доставки (v8)</title>
+<style>
+:root{--background:#fff;--foreground:#09090b;--border:#e4e4e7;--muted:#f4f4f5;--muted-foreground:#71717a;
+--destructive:#dc2626;--success:#16a34a;--warning:#ca8a04;--info:#2563eb;--primary:#18181b;--primary-foreground:#fafafa;--ring:#a1a1aa;--radius:8px}
+*{box-sizing:border-box;margin:0}
+body{font-family:Inter,-apple-system,BlinkMacSystemFont,sans-serif;font-size:14px;line-height:1.5;color:var(--foreground);background:#e9e9ec;padding:20px}
+h1{font-size:18px;font-weight:600;margin-bottom:2px}
+.lead{color:var(--muted-foreground);margin-bottom:12px;max-width:1100px}
+button{font:inherit;color:inherit;cursor:pointer}
+a{color:var(--info);cursor:pointer;font-weight:500}
+.btn{height:36px;border-radius:var(--radius);border:1px solid var(--border);background:#fff;padding:0 12px;font-weight:500;display:inline-flex;align-items:center;gap:6px;font-size:14px;white-space:nowrap}
+.btn.pri{background:var(--primary);color:var(--primary-foreground);border-color:var(--primary)}
+.btn.sm{height:28px;padding:0 10px;font-size:13px}.btn.ghost{border-color:transparent;color:var(--muted-foreground)}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.ib{width:36px;height:36px;border:1px solid var(--border);border-radius:var(--radius);display:grid;place-items:center;position:relative;background:#fff;font-size:15px;cursor:pointer}
+.ib .dot{position:absolute;top:-4px;right:-4px;background:var(--destructive);color:#fff;border-radius:99px;font-size:10px;min-width:16px;height:16px;display:grid;place-items:center;padding:0 4px}
+.input{height:36px;border:1px solid var(--border);border-radius:var(--radius);padding:0 10px;display:flex;align-items:center;gap:6px;color:var(--muted-foreground);background:#fff}
+.input input,.input select{border:0;outline:0;flex:1;font:inherit;min-width:0;background:transparent;color:var(--foreground)}
+.chip{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:99px;font-size:11px;font-weight:500;white-space:nowrap;background:var(--muted);color:#3f3f46}
+.chip.info{background:#dbeafe;color:#1d4ed8}.chip.warn{background:#fef3c7;color:#92400e}.chip.ok{background:#dcfce7;color:#166534}.chip.bad{background:#fee2e2;color:#991b1b}.chip.dark{background:var(--primary);color:#fff}.chip.out{background:#fff;border:1px solid #f59e0b;color:#b45309}.chip.req{background:#ede9fe;color:#5b21b6}
+.meta{color:var(--muted-foreground);font-size:12px}
+.demo{background:#fff;border:1px dashed var(--ring);border-radius:var(--radius);padding:8px 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;font-size:13px;color:var(--muted-foreground)}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+.seg button{border:0;background:#fff;height:32px;padding:0 12px;font-size:13px;font-weight:500;color:var(--muted-foreground)}
+.seg button.on{background:var(--primary);color:#fff}
+.desk{width:1480px;background:#fff;border:1px solid var(--border);border-radius:12px;overflow:hidden;display:flex;min-height:760px;position:relative}
+.side{width:210px;border-right:1px solid var(--border);padding:12px;display:flex;flex-direction:column;gap:2px;flex:none}
+.side .logo{font-weight:700;font-size:16px;padding:6px 8px 12px}
+.side .n{height:34px;border-radius:var(--radius);display:flex;align-items:center;gap:8px;padding:0 8px;color:#3f3f46;cursor:pointer}
+.side .n.on{background:var(--muted);font-weight:600;color:var(--foreground)}.side .n.dis{opacity:.4;cursor:default}
+.side .sec{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--muted-foreground);padding:12px 8px 4px}
+.main{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
+.bar{display:flex;gap:8px;align-items:center;padding:12px 16px 8px;flex-wrap:wrap}
+.tabs{display:inline-flex;min-height:36px;align-items:center;border-radius:var(--radius);background:var(--muted);padding:3px;color:var(--muted-foreground);overflow-x:auto;max-width:100%}
+.tabs button{border:0;background:none;height:30px;padding:0 14px;border-radius:6px;font-size:14px;font-weight:500;white-space:nowrap}
+.tabs button.on{background:#fff;color:var(--foreground);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.stages{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;max-width:100%}
+.stage{flex:none;border:1px solid var(--border);border-radius:99px;height:32px;padding:0 12px;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:500;color:var(--muted-foreground);background:#fff}
+.stage b{font-weight:600;color:var(--foreground)}.stage.on{background:var(--primary);border-color:var(--primary);color:#fff}.stage.on b{color:#fff}
+.summary{margin:0 16px 8px;padding:6px 12px;background:var(--muted);border-radius:var(--radius);display:flex;gap:10px;align-items:center;font-size:13px;color:var(--muted-foreground)}
+.summary a{margin-left:auto;color:var(--foreground);font-weight:500;text-decoration:underline}
+.selbar{position:sticky;bottom:12px;margin:0 16px 12px;padding:10px 14px;border:1px solid var(--primary);border-radius:var(--radius);background:#fff;box-shadow:0 8px 24px rgba(0,0,0,.14);display:flex;gap:12px;align-items:center;z-index:5;flex-wrap:wrap}
+.selbar .sp{flex:1}
+.tw{overflow:auto;flex:1;min-height:300px}
+table.tb{width:100%;border-collapse:collapse}
+table.tb th{font-size:12px;font-weight:600;color:var(--muted-foreground);text-align:left;padding:6px 10px;background:var(--muted);border-top:1px solid var(--border);border-bottom:1px solid var(--border);white-space:nowrap;position:relative}
+table.tb th .h{display:flex;align-items:center;gap:4px}
+table.tb th .s{display:flex;align-items:center;gap:3px;border:0;background:none;font-weight:600;font-size:12px;color:inherit}
+table.tb th .s .ar{opacity:0}table.tb th .s:hover .ar{opacity:.6}table.tb th .s .ar.on{opacity:1;color:var(--foreground)}
+table.tb th .f{margin-left:auto;border:0;background:none;width:22px;height:22px;border-radius:6px;display:grid;place-items:center;color:var(--muted-foreground);font-size:12px}
+table.tb th .f:hover{background:#e4e4e7}table.tb th .f.on{color:var(--primary)}
+table.tb td{padding:9px 10px;border-bottom:1px solid var(--border);white-space:nowrap;vertical-align:middle}
+tr.sel td{background:#f4f4f5}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+tr.slot td:first-child{border-left:3px dashed var(--ring)}
+.cb{width:16px;height:16px;border:1.5px solid var(--ring);border-radius:4px;display:inline-grid;place-items:center;font-size:11px;background:#fff;cursor:pointer;flex:none;vertical-align:middle}
+.cb.on{background:var(--primary);border-color:var(--primary);color:#fff}.cb.off{opacity:.35;cursor:not-allowed;background:var(--muted)}
+.pop{position:absolute;top:36px;right:0;z-index:7;width:240px;background:#fff;border:1px solid var(--border);border-radius:var(--radius);box-shadow:0 8px 24px rgba(0,0,0,.12);padding:12px;display:flex;flex-direction:column;gap:8px;font-weight:400;color:var(--foreground);white-space:normal}
+.pop.inl{position:static;width:auto;box-shadow:none;border:0;padding:6px 0 0}
+.pop label{display:flex;gap:8px;align-items:center;font-size:13px}.pop .t{font-weight:600;font-size:13px}
+.pager{display:flex;justify-content:space-between;align-items:center;padding:8px 16px;border-top:1px solid var(--border);font-size:13px;color:var(--muted-foreground)}
+.foot{padding:6px 16px;font-size:11px;color:var(--muted-foreground);border-top:1px solid var(--border);background:#fafafa}
+.foot code{background:var(--muted);padding:0 4px;border-radius:4px}
+.empty{padding:40px;text-align:center;color:var(--muted-foreground)}
+.cards{display:none;padding:0 12px 12px;flex-direction:column;gap:8px}
+.card{background:#fff;border:1px solid var(--border);border-radius:var(--radius);padding:12px;display:flex;flex-direction:column;gap:6px}
+.card.sel{border-color:var(--primary);box-shadow:0 0 0 1px var(--primary)}.card.slot{border-style:dashed}
+.card .tt{display:flex;gap:8px;justify-content:space-between;align-items:flex-start}
+.card .kvr{display:flex;justify-content:space-between;gap:10px;font-size:12px}.card .kvr span:first-child{color:var(--muted-foreground)}
+/* board */
+.board{display:grid;grid-auto-flow:column;grid-auto-columns:250px;gap:10px;overflow-x:auto;padding:4px 16px 16px;flex:1;align-items:start}
+.colh{display:flex;justify-content:space-between;align-items:center;padding:0 2px 8px;font-weight:600;font-size:13px}
+.colh .n{background:var(--muted);border-radius:99px;font-size:11px;padding:0 8px;color:var(--muted-foreground)}
+.col{background:#fafafa;border:1px solid var(--border);border-radius:var(--radius);padding:8px;display:flex;flex-direction:column;gap:8px;min-height:420px}
+.col.hl{border-color:var(--primary);box-shadow:0 0 0 1px var(--primary)}
+.grp{border:1px solid var(--border);border-radius:var(--radius);background:#fff;padding:6px;display:flex;flex-direction:column;gap:6px}
+.gh{display:flex;flex-direction:column;gap:2px;padding:2px 4px;cursor:pointer}.gh .l1{display:flex;justify-content:space-between;align-items:center}
+.gact{margin:0 2px 2px;display:flex;gap:6px}.gact .btn{flex:1;justify-content:center}
+.cardw{position:relative}
+.bc{width:100%;text-align:left;border:1px solid var(--border);border-radius:6px;background:#fff;padding:8px 10px;font-size:13px;display:block}
+.bc:hover{background:#fafafa}.bc.sel{border-color:var(--primary);box-shadow:0 0 0 1px var(--primary)}.bc.new{border-left:3px solid var(--info)}
+.bc .nm{font-weight:600;padding-right:20px}.bc .mt{font-size:11px;color:var(--muted-foreground)}.bc .bd{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.cardw .cb{position:absolute;right:8px;top:8px;z-index:2}
+.mcols{display:none;gap:6px;overflow-x:auto;padding:4px 12px 8px;scrollbar-width:none}
+.mcols button{flex:none;height:32px;border:1px solid var(--border);border-radius:99px;background:#fff;padding:0 12px;font-size:13px;font-weight:500;color:var(--muted-foreground)}
+.mcols button.on{background:var(--primary);color:#fff;border-color:var(--primary)}
+.bottomnav{display:none;height:58px;border-top:1px solid var(--border);flex:none;background:#fff}
+.bottomnav div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;color:var(--muted-foreground);cursor:pointer}.bottomnav div.on{color:var(--foreground);font-weight:600}
+/* mobile mode */
+.desk.m{width:400px;min-height:780px;max-height:780px;border:8px solid #18181b;border-radius:28px}
+.desk.m .side{display:none}.desk.m .bottomnav{display:flex}
+.desk.m .main{overflow:auto}
+.desk.m .tw{display:none}.desk.m .cards{display:flex}.desk.m .pager{display:none}.desk.m .foot{display:none}
+.desk.m .mcols{display:flex}.desk.m .board{display:block;padding:0 12px 12px}.desk.m .boardcol{display:none}.desk.m .boardcol.act{display:block}
+.desk.m .bar .input{width:auto!important;flex:1}.desk.m .tabs button{padding:0 10px;font-size:13px}
+.desk.m .dsk{display:none!important}.mob{display:none}.desk.m .mob{display:inline-flex}
+.desk.m .nt{width:340px;right:8px}
+.desk.m .selbar{position:sticky;bottom:6px}
+.desk.m .stages{padding:0}
+/* drawer & modal */
+.dr{position:fixed;top:0;right:0;bottom:0;width:560px;max-width:96vw;background:#fff;border-left:1px solid var(--border);box-shadow:-8px 0 24px rgba(0,0,0,.12);z-index:40;display:none;flex-direction:column}
+.dr.on{display:flex}
+.dr .hd{padding:16px 20px;border-bottom:1px solid var(--border);display:flex;gap:10px;align-items:center}.dr .hd h3{font-size:16px;font-weight:600;flex:1}
+.dr .bdy{padding:16px 20px;overflow:auto;flex:1;display:flex;flex-direction:column;gap:14px}
+.dr .ft{padding:12px 20px;border-top:1px solid var(--border);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.kv{border:1px solid var(--border);border-radius:var(--radius)}.kv div{display:flex;justify-content:space-between;gap:12px;padding:7px 12px;border-top:1px solid var(--border)}
+.kv div:first-child{border-top:0}.kv span:first-child{color:var(--muted-foreground)}
+.cap{font-size:12px;font-weight:600;color:var(--muted-foreground);text-transform:uppercase;letter-spacing:.04em}
+.step{display:flex;gap:12px}.step .rail{display:flex;flex-direction:column;align-items:center}
+.step .pt{width:18px;height:18px;border-radius:99px;border:2px solid var(--border);background:#fff;display:grid;place-items:center;font-size:10px;flex:none}
+.step .pt.d{background:var(--primary);border-color:var(--primary);color:#fff}.step .pt.c{border-color:var(--info);background:#dbeafe}
+.step .ln{width:2px;flex:1;background:var(--border);min-height:16px}.step .ln.d{background:var(--primary)}
+.step .bd2{padding-bottom:10px;font-size:13px}.step .bd2 b{font-weight:600}.step .bd2 small{display:block;color:var(--muted-foreground);font-size:12px}.step.todo .bd2 b{color:var(--muted-foreground);font-weight:500}
+.lt{width:100%;border:1px solid var(--border);border-radius:var(--radius);border-collapse:separate;border-spacing:0;font-size:13px}
+.lt th{font-size:12px;color:var(--muted-foreground);text-align:left;padding:6px 8px;background:var(--muted)}.lt td{padding:6px 8px;border-top:1px solid var(--border)}
+.lt tfoot td{font-weight:600;background:#fafafa}.lt input{height:28px;border:1px solid var(--border);border-radius:6px;padding:0 6px;font:inherit}
+.modalbg{position:fixed;inset:0;background:rgba(9,9,11,.5);display:none;place-items:center;z-index:60}.modalbg.on{display:grid}
+.modal{width:620px;max-width:94vw;background:#fff;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:12px;max-height:92vh;overflow:auto}
+.modal.wide{width:1120px;padding:0;gap:0;height:86vh}.modal h3{font-size:16px;font-weight:600}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.fld{display:flex;flex-direction:column;gap:4px;font-size:13px}.fld>span{color:var(--muted-foreground);font-size:12px}
+.radio{display:flex;gap:8px;align-items:center;padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius);font-size:13px;cursor:pointer}.radio.on{border-color:var(--primary);background:#fafafa}
+.file{border:1px dashed var(--ring);border-radius:var(--radius);padding:12px;display:flex;align-items:center;gap:10px;background:#fafafa;cursor:pointer}
+.callout{background:#eff6ff;color:#1e40af;border-radius:var(--radius);padding:8px 12px;font-size:13px}.callout.w{background:#fef3c7;color:#92400e}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--primary);color:#fff;padding:10px 16px;border-radius:var(--radius);z-index:80;display:none;max-width:90vw}.toast.on{display:block}
+.nt{position:absolute;right:16px;top:56px;width:380px;background:#fff;border:1px solid var(--border);border-radius:var(--radius);box-shadow:0 12px 32px rgba(0,0,0,.16);z-index:30;display:none}.nt.on{display:block}
+.nt .h{padding:10px 12px;font-weight:600;border-bottom:1px solid var(--border)}.nt .i{padding:10px 12px;border-bottom:1px solid var(--border);cursor:pointer;font-size:13px}
+.nt .i.u{background:#eff6ff}.nt .i small{display:block;color:var(--muted-foreground)}
+/* builder */
+.bh{padding:14px 20px;border-bottom:1px solid var(--border);display:flex;gap:12px;align-items:center;flex-wrap:wrap}.bh h3{margin-right:8px}
+.bb{display:grid;grid-template-columns:1.05fr 1fr;flex:1;min-height:0}
+.bp{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--border)}.bp.r{border-right:0;background:#fafafa}
+.bp .t{padding:10px 16px;display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--border);font-weight:600;flex-wrap:wrap}
+.bp .sc{overflow:auto;flex:1;padding:8px 12px;display:flex;flex-direction:column;gap:6px}
+.pr{display:flex;gap:10px;align-items:center;border:1px solid var(--border);border-radius:var(--radius);padding:8px 10px;background:#fff;font-size:13px;cursor:pointer}
+.pr.on{border-color:var(--primary);background:#fafafa}.pr .g{flex:1;min-width:0}.pr .g b{display:block}
+.sh{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--muted-foreground);padding:6px 2px 0}
+.bf{padding:12px 20px;border-top:1px solid var(--border);display:flex;gap:16px;align-items:center;background:#fff;flex-wrap:wrap}
+.bf .sp{flex:1}.bf .tt{font-size:12px;color:var(--muted-foreground)}.bf .tt b{display:block;font-size:15px;color:var(--foreground)}
+.sel-r{background:#fff;border:1px solid var(--border);border-radius:var(--radius);padding:8px 10px;font-size:13px;display:grid;grid-template-columns:1fr auto;gap:6px 10px}
+.sel-r .ins{grid-column:1/3;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sel-r input{height:28px;border:1px solid var(--border);border-radius:6px;padding:0 6px;font:inherit;width:70px}
+.blk{background:#fff;border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px;display:flex;flex-direction:column;gap:8px;margin-top:6px}.blk .bt{font-weight:600;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.exr{display:grid;grid-template-columns:1.4fr .8fr .7fr .7fr auto;gap:6px;align-items:center;font-size:12px}.exr .input{height:30px;padding:0 6px}
+.mhead{display:flex;gap:14px;align-items:flex-start}.mimg{width:120px;height:120px;border-radius:10px;border:1px solid var(--border);flex:none;object-fit:cover}
+.mimg.slot{display:grid;place-items:center;border-style:dashed;color:var(--muted-foreground);font-size:12px;text-align:center;padding:8px}
+.mtitle{font-size:17px;font-weight:600;line-height:1.3}.hist{display:flex;flex-direction:column;gap:0}
+.hi{display:flex;gap:10px;font-size:13px;padding:8px 0;border-top:1px solid var(--border)}.hi:first-child{border-top:0}.hi .dt{width:46px;color:var(--muted-foreground);flex:none;font-size:12px}
+tr[data-mat],.card[data-mat]{cursor:pointer}tr[data-mat]:hover td{background:#fafafa}
+.pt2{width:100%;border-collapse:collapse;font-size:13px}.pt2 td,.pt2 th{padding:6px 10px;border-top:1px solid var(--border);text-align:right}.pt2 th{background:var(--muted);font-size:12px;color:var(--muted-foreground);border-top:0}.pt2 td:first-child,.pt2 th:first-child{text-align:left}
+.pt2 tr.tot td{font-weight:600;background:#fafafa}.pt2 tr.mg td{font-weight:600}
+.modal.wide.mm{width:96vw}.desk.m ~ .modalbg .bb{grid-template-columns:1fr}
+@media (max-width:900px){.bb{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<h1>Полный процесс: от назначения материала до транспортной доставки (FOR-11-07 · v8)</h1>
+<p class="lead">Два экрана: <b>Доставки</b> (менеджер: закупки, проформы; финансист: проформы и поставки) и <b>Доска доставщика</b> (закупщик). Переключайте роль и режим Desktop/Mobile. Всё кликабельно, состояние таблиц хранится в localStorage.
+Путь: слот → выбрать материал → согласование (или аналог) → проформа с доставкой → оплата (проводка или наличные) → заявка закупщику → поставка (доставка в себестоимость, допы) → счёт → оплата финансистом → перевозчик и трекинг → доставка.</p>
+<div class="demo">Роль: <div class="seg" id="roles"><button data-role="MGR" class="on">Менеджер</button><button data-role="BUY">Закупщик</button><button data-role="FIN">Финансист</button></div>
+ Вид: <div class="seg" id="vp"><button data-vp="d" class="on">Desktop</button><button data-vp="m">Mobile</button></div>
+ <button class="btn sm" id="reset">⟲ Сбросить демо</button><span id="hint"></span></div>
+
+<div class="desk" id="desk">
+  <div class="side" id="side"></div>
+  <div class="main">
+    <div class="bar"><div class="input dsk" style="width:240px">🏠 <span style="color:var(--foreground);font-weight:600">Все проекты</span><span style="margin-left:auto">▾</span></div><div style="flex:1"></div><div class="ib" id="bellb">🔔<span class="dot" id="bell"></span></div></div>
+    <div class="nt" id="nt"></div>
+    <div id="view" style="flex:1;display:flex;flex-direction:column;min-width:0"></div>
+    <div id="selwrap"></div>
+    <div class="foot">Ключи состояния: <code id="keyname"></code></div>
+    <div class="bottomnav" id="bnav"></div>
+  </div>
+</div>
+<div class="dr" id="dr"></div>
+<div class="modalbg" id="m"><div class="modal" id="mc"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* =============== util =============== */
+const money=n=>n==null?'—':Math.round(n).toLocaleString('ru')+' zł';
+const el=id=>document.getElementById(id);
+const P1='ЖК Нова, кв. 54',P2='Дом на Мокотове';
+const toast=t=>{const e=el('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),3200)};
+/* =============== state =============== */
+const KEYS={items:'delivery-items',pf:'delivery-proformas',req:'delivery-requests',sup:'delivery-supplies',dl:'delivery-shipments',board:'delivery-board'};
+const SKEY='foremen:ui:delivery-v8';
+function init(){const d=init0();d.POS.forEach(seedMeta);return d}
+function init0(){return{
+ POS:[
+ {id:1,pj:P1,slotName:'Ванная',mat:null,work:'Установка ванной',room:'Ванная',q:1,u:'шт.',status:'PLANNED'},
+ {id:2,pj:P1,slotName:'Унитаз',mat:null,work:'Монтаж сантехники',room:'Санузел',q:1,u:'шт.',status:'PLANNED'},
+ {id:3,pj:P1,mat:'Плитка напольная 60×60',work:'Укладка плитки',room:'Ванная',q:18,u:'м²',seller:'Leroy Merlin',sale:2340,status:'PLANNED'},
+ {id:4,pj:P1,mat:'Светильник потолочный',work:'Электрика',room:'Гостиная',q:6,u:'шт.',seller:'OBI',sale:480,status:'PROPOSED',round:'PROPOSAL'},
+ {id:5,pj:P1,mat:'Смеситель для раковины',work:'Монтаж сантехники',room:'Ванная',q:1,u:'шт.',seller:'Castorama',sale:412,status:'ACCEPTED'},
+ {id:6,pj:P1,mat:'Краска матовая 10 л',work:'Покраска стен',room:'Кухня',q:3,u:'шт.',seller:'Leroy Merlin',sale:540,status:'ACCEPTED'},
+ {id:7,pj:P1,mat:'Розетки Legrand',work:'Электрика',room:'Гостиная',q:12,u:'шт.',seller:'OBI',sale:186,status:'ACCEPTED'},
+ {id:8,pj:P1,mat:'Ламинат 33 класс',work:'Укладка пола',room:'Гостиная',q:12,u:'м²',seller:'Leroy Merlin',sale:1180,status:'ACCEPTED'},
+ {id:9,pj:P1,mat:'Плинтус 2,5 м',work:'Укладка пола',room:'Гостиная',q:20,u:'шт.',seller:'OBI',sale:340,status:'ACCEPTED'},
+ {id:10,pj:P1,mat:'Грунтовка 5 л',work:'Подготовка стен',room:'Кухня',q:4,u:'шт.',seller:'Leroy Merlin',sale:220,status:'IN_PROFORMA',pf:'PF-117'},
+ {id:11,pj:P1,mat:'Радиатор 500×1000',work:'Монтаж отопления',room:'Гостиная',q:2,u:'шт.',seller:'Castorama',sale:960,status:'WITH_BUYER',pf:'PF-121',req:'BR-43'},
+ {id:12,pj:P1,mat:'Гипсокартон 12,5 мм',work:'Обшивка стен',room:'Спальня',q:30,u:'шт.',seller:'Leroy Merlin',sale:870,status:'WITH_BUYER',pf:'PF-121',req:'BR-43'},
+ {id:13,pj:P1,mat:'Штукатурка гипсовая 30 кг',work:'Подготовка стен',room:'Спальня',q:12,u:'шт.',seller:'Leroy Merlin',sale:1400,buy:1120,cost:1120,status:'ORDERED',pf:'PF-109',req:'BR-36',ord:'SP-34'},
+ {id:14,pj:P1,mat:'Смеситель кухонный',work:'Монтаж сантехники',room:'Кухня',q:1,u:'шт.',seller:'Castorama',sale:520,buy:410,cost:410,status:'SUPPLIER_PAID',pf:'PF-109',req:'BR-36',ord:'SP-35'},
+ {id:15,pj:P1,mat:'Раковина',work:'Монтаж сантехники',room:'Ванная',q:1,u:'шт.',seller:'Castorama',sale:390,buy:300,cost:300,status:'IN_DELIVERY',pf:'PF-109',req:'BR-36',ord:'SP-28',ship:'DL-28'},
+ {id:16,pj:P1,mat:'Краска белая 10 л',work:'Покраска стен',room:'Спальня',q:3,u:'шт.',seller:'Dulux',sale:540,buy:410,cost:410,status:'IN_DELIVERY',pf:'PF-109',req:'BR-36',ord:'SP-29',ship:'DL-29'},
+ {id:17,pj:P1,mat:'Клей плиточный 25 кг',work:'Укладка плитки',room:'Ванная',q:10,u:'меш.',seller:'Leroy Merlin',sale:310,buy:240,cost:240,status:'RECEIVED',pf:'PF-109',req:'BR-36',ord:'SP-30',ship:'DL-30'},
+ {id:22,pj:P1,mat:'Шпаклёвка финиш 25 кг',work:'Подготовка стен',room:'Спальня',q:5,u:'меш.',seller:'Leroy Merlin',sale:300,buy:230,cost:230,status:'WITH_BUYER',pf:'PF-118',req:'BR-38',ord:'SP-32'},
+ {id:20,pj:P2,mat:'Кабель NYM 3×2,5',work:'Электрика',room:'Дом',q:100,u:'м',seller:'OBI',sale:420,status:'WITH_BUYER',pf:'PF-201',req:'BR-44'},
+ {id:21,pj:P2,mat:'Инсталляция WC',work:'Монтаж сантехники',room:'Санузел',q:1,u:'шт.',seller:'Castorama',sale:980,status:'WITH_BUYER',pf:'PF-201',req:'BR-44'}],
+ PFS:[
+ {id:'PF-109',pj:P1,delivery:0,vat:8,status:'PAID',pay:[{kind:'Банк',amt:2760,date:'28.05',ref:'Проводка 28.05'}],issued:'25.05'},
+ {id:'PF-117',pj:P1,delivery:0,vat:8,status:'ISSUED',pay:[],issued:'05.06'},
+ {id:'PF-118',pj:P1,delivery:0,vat:8,status:'PAID',pay:[{kind:'Банк',amt:300,date:'04.06',ref:'Проводка 04.06'}],issued:'03.06'},
+ {id:'PF-121',pj:P1,delivery:60,vat:8,status:'PAID',pay:[{kind:'Наличные',amt:1895,date:'04.06',ref:'Принял Анна К.'}],issued:'02.06'},
+ {id:'PF-201',pj:P2,delivery:0,vat:8,status:'PAID',pay:[{kind:'Банк',amt:1400,date:'05.06',ref:'Проводка 05.06'}],issued:'03.06'}],
+ REQS:[{id:'BR-36',pj:P1,pf:'PF-109',mgr:'Анна К.',created:'28.05'},{id:'BR-38',pj:P1,pf:'PF-118',mgr:'Анна К.',created:'04.06'},{id:'BR-43',pj:P1,pf:'PF-121',mgr:'Пётр Н.',created:'04.06'},{id:'BR-44',pj:P2,pf:'PF-201',mgr:'Пётр Н.',created:'05.06'}],
+ ORD:[
+ {id:'SP-32',pj:P1,seller:'Leroy Merlin',status:'DRAFT',created:'08.06',del:0},
+ {id:'SP-34',pj:P1,seller:'Leroy Merlin',status:'SENT',created:'06.06',del:0,invoice:{file:'Счёт_LM_0611.pdf',no:'LM/0611',amount:1120,due:'12.06'}},
+ {id:'SP-35',pj:P1,seller:'Castorama',status:'PAID',created:'03.06',del:0,invoice:{file:'Счёт_CAS_88.pdf',no:'CAS/88',amount:410,due:'08.06'},pay:{kind:'Банк',ref:'Проводка 05.06 · Castorama',date:'05.06'}},
+ {id:'SP-28',pj:P1,seller:'Castorama',status:'PAID',created:'27.05',del:0,invoice:{file:'Счёт_CAS_71.pdf',no:'CAS/71',amount:300,due:'30.05'},pay:{kind:'Банк',ref:'Проводка 29.05',date:'29.05'}},
+ {id:'SP-29',pj:P1,seller:'Dulux',status:'PAID',created:'27.05',del:0,invoice:{file:'Счёт_DUL_12.pdf',no:'DUL/12',amount:410,due:'30.05'},pay:{kind:'Наличные',ref:'Касса офиса',date:'29.05'}},
+ {id:'SP-30',pj:P1,seller:'Leroy Merlin',status:'PAID',created:'27.05',del:0,invoice:{file:'Счёт_LM_0401.pdf',no:'LM/0401',amount:240,due:'30.05'},pay:{kind:'Банк',ref:'Проводка 28.05',date:'28.05'}}],
+ SHIP:[
+ {id:'DL-28',ord:'SP-28',carrier:'DPD',track:'1Z999AA10123456784',window:'10.06 · 10:00–14:00',driver:'Marek W. +48 600 100 200',status:'IN_TRANSIT'},
+ {id:'DL-29',ord:'SP-29',carrier:'DHL',track:'JD014600006281',window:'08.06 · 12:00–16:00',driver:'',status:'EXCEPTION'},
+ {id:'DL-30',ord:'SP-30',carrier:'DPD',track:'1Z999AA10123450001',window:'08.06',driver:'',status:'DELIVERED'}],
+ NOTES:{MGR:[],BUY:[],FIN:[{t:'Поставка SP-34 ожидает оплаты',s:'Leroy Merlin · 1 120 zł · счёт LM/0611',open:'SP-34',u:true}]},
+ seq:{pos:100,pf:122,br:45,sp:36,dl:31}}}
+const PROD=[['Плитка','Cersanit'],['Светильник','Philips'],['Смеситель','Grohe'],['Краска','Dulux'],['Розетки','Legrand'],['Ламинат','Quick-Step'],['Плинтус','Cezar'],['Грунтовка','Ceresit'],['Радиатор','Purmo'],['Гипсокартон','Knauf'],['Штукатурка','Knauf'],['Раковина','Roca'],['Клей','Ceresit'],['Шпаклёвка','Knauf'],['Кабель','Elektrokabel'],['Инсталляция','Geberit'],['Ванна','Cersanit'],['Унитаз','Roca']];
+const producerOf=n=>{const m=n&&PROD.find(x=>n.includes(x[0]));return m?m[1]:'—'};
+function imgOf(p){const t=p.mat||'?';const h=[...t].reduce((a,c)=>a+c.charCodeAt(0),0)%360;const ini=t.slice(0,2).toUpperCase();
+  const svg=`<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='hsl(${h},45%,86%)'/><stop offset='1' stop-color='hsl(${(h+40)%360},45%,68%)'/></linearGradient></defs><rect width='240' height='240' fill='url(#g)'/><text x='120' y='142' font-size='76' text-anchor='middle' font-family='Arial' fill='rgba(0,0,0,.42)'>${ini}</text></svg>`;
+  return 'data:image/svg+xml;utf8,'+encodeURIComponent(svg)}
+function seedMeta(p){p.rounds=[];p.alts=[];if(!p.mat)return;
+  const past=['ACCEPTED','IN_PROFORMA','WITH_BUYER','ORDERED','SUPPLIER_PAID','IN_DELIVERY','RECEIVED'];
+  if(p.id===6){p.alts=[{d:'27.05',mat:'Краска Tikkurila Optiva 9 л',seller:'OBI',price:498,result:'Предложен клиенту, отклонён'},{d:'27.05',mat:'Краска Beckers 10 л',seller:'Castorama',price:610,result:'Найден, не предложен (дороже)'}];
+    p.rounds.push({kind:'ANALOG',sent:'27.05',decision:'Отклонено клиентом',decided:'28.05',by:'Клиент (чат)',mat:'Краска Tikkurila Optiva 9 л',price:498})}
+  if(p.id===8){p.alts=[{d:'26.05',mat:'Ламинат Kronopol 32 класс',seller:'OBI',price:1020,result:'Найден, не предложен (ниже класс)'}]}
+  if(p.id===3){p.alts=[{d:'09.06',mat:'Плитка Paradyz 60×60',seller:'OBI',price:2190,result:'Найден, не предложен'},{d:'09.06',mat:'Плитка Opoczno 60×60',seller:'Castorama',price:2480,result:'Найден, не предложен'}]}
+  if(past.includes(p.status))p.rounds.push({kind:'PROPOSAL',sent:'28.05',decision:'Принято клиентом',decided:'30.05',by:'Клиент (чат)',mat:p.mat,price:p.sale});
+  if(p.status==='PROPOSED')p.rounds.push({kind:p.round||'PROPOSAL',sent:'09.06',decision:'Ждёт клиента',by:'—',mat:p.mat,price:p.sale})}
+let D=init();
+const load=(k,d)=>{try{return{...d,...JSON.parse(localStorage.getItem(k)||'{}')}}catch(e){return d}};
+let ui=load(SKEY,{tab:'items',stage:'all'});
+const ts={};Object.keys(KEYS).forEach(t=>ts[t]=load('foremen:table:'+KEYS[t],{q:'',filters:{},sorts:[]}));
+let role='MGR',view='tabs',mobile=false,selected=new Set(),openF=null,mcol='TO_PURCHASE',B=null,ctx={},mfOpen=false;
+const save=()=>{localStorage.setItem(SKEY,JSON.stringify(ui));Object.keys(KEYS).forEach(t=>localStorage.setItem('foremen:table:'+KEYS[t],JSON.stringify(ts[t])))};
+/* =============== lookups =============== */
+const P=id=>D.POS.find(p=>p.id===id),PF=id=>D.PFS.find(x=>x.id===id),RQ=id=>D.REQS.find(x=>x.id===id),OR=id=>D.ORD.find(x=>x.id===id),SH=id=>D.SHIP.find(x=>x.id===id);
+const posOf={pf:id=>D.POS.filter(p=>p.pf===id),req:id=>D.POS.filter(p=>p.req===id),ord:id=>D.POS.filter(p=>p.ord===id)};
+const name=p=>p.mat||(p.slotName+' · материал не выбран');
+const qt=p=>`${p.q} ${p.u}`;
+const pfTotal=f=>posOf.pf(f.id).reduce((a,p)=>a+p.sale,0)+f.delivery*(1+f.vat/100);
+const pfPaid=f=>f.pay.reduce((a,x)=>a+x.amt,0);
+const ordBuy=o=>posOf.ord(o.id).reduce((a,p)=>a+(p.buy||0),0)+(o.del||0);
+const shipOf=o=>D.SHIP.find(s=>s.ord===o.id);
+const uid=()=>++D.seq.pos;
+/* =============== chain (mirrors design: deriveChainStatus / deriveRowAction / boardColumnOf) =============== */
+function chain(p){
+  if(!p.mat)return'REQUIREMENT';const o=p.ord&&OR(p.ord),sh=p.ship&&SH(p.ship);
+  switch(p.status){case'PLANNED':return'PLANNED';case'PROPOSED':return p.round==='ANALOG'?'ANALOG_WAITING_CLIENT':'WAITING_CLIENT';case'ACCEPTED':return'ACCEPTED';
+  case'IN_PROFORMA':return'WAITING_PAYMENT';case'WITH_BUYER':return o&&o.status==='DRAFT'?'SUPPLY_FORMING':'AT_BUYER';case'ORDERED':return'WAITING_SUPPLIER_PAYMENT';
+  case'SUPPLIER_PAID':return'WAITING_CARRIER';case'IN_DELIVERY':return sh&&sh.status==='EXCEPTION'?'DELAYED':'IN_TRANSIT';case'RECEIVED':return p.unpaid?'DELIVERED_UNPAID':'RECEIVED'}}
+const CS={REQUIREMENT:['Требование',''],PLANNED:['Запланировано',''],WAITING_CLIENT:['Ждёт клиента','warn'],ANALOG_WAITING_CLIENT:['Аналог ждёт клиента','warn'],ACCEPTED:['Утверждено','ok'],WAITING_PAYMENT:['Ждёт оплаты','warn'],
+ AT_BUYER:['У закупщика: к закупке','info'],SUPPLY_FORMING:['Поставка формируется','info'],WAITING_SUPPLIER_PAYMENT:['Ждёт оплаты поставщику','info'],WAITING_CARRIER:['Ждёт перевозчика','warn'],
+ IN_TRANSIT:['В пути','info'],DELAYED:['Задержка','bad'],DELIVERED_UNPAID:['Доставлено, не оплачено','bad'],RECEIVED:['Принято','dark']};
+const SG={REQUIREMENT:'need',PLANNED:'appr',WAITING_CLIENT:'appr',ANALOG_WAITING_CLIENT:'appr',ACCEPTED:'appr',WAITING_PAYMENT:'prof',AT_BUYER:'buy',SUPPLY_FORMING:'buy',WAITING_SUPPLIER_PAYMENT:'buy',WAITING_CARRIER:'buy',IN_TRANSIT:'deliv',DELAYED:'deliv',DELIVERED_UNPAID:'recv',RECEIVED:'recv'};
+const SN={need:'Требование',appr:'Согласование',prof:'Проформа',buy:'Закупка',deliv:'Доставка',recv:'Приёмка'};
+function rowAction(p){ // {k,l,pri}
+  const c=chain(p);
+  if(role==='MGR'){
+    if(p.extra&&p.unpaid&&!p.pf&&p.mat)return{k:'toPf',l:'В проформу',pri:1};
+    if(c==='REQUIREMENT')return{k:'choose',l:'Выбрать материал',pri:1};
+    if(c==='PLANNED')return{k:'sendAppr',l:'На согласование',pri:1};
+    if(c==='WAITING_CLIENT'||c==='ANALOG_WAITING_CLIENT')return{k:'accept',l:'Принять от имени клиента',pri:1};
+    if(c==='ACCEPTED'&&p.pf)return{k:'issue',l:'Выставить проформу',pri:1,arg:p.pf};
+    if(c==='ACCEPTED')return{k:'toPf',l:'В проформу',pri:1};
+    if(c==='WAITING_PAYMENT')return{k:'payPf',l:'Отметить оплату',pri:1};
+    if(c==='DELAYED')return{k:'contact',l:'Связаться'};
+    if(c==='IN_TRANSIT')return{k:'openDl',l:'Открыть доставку'};
+    if(c==='AT_BUYER'||c==='SUPPLY_FORMING'||c==='WAITING_SUPPLIER_PAYMENT'||c==='WAITING_CARRIER')return{k:'openBoard',l:'Открыть на доске'};
+  }
+  if(role==='BUY'){
+    if(c==='AT_BUYER')return{k:'toSup',l:'В поставку',pri:1};
+    if(c==='SUPPLY_FORMING'||c==='WAITING_SUPPLIER_PAYMENT')return{k:'openSup',l:'Открыть поставку'};
+    if(c==='WAITING_CARRIER')return{k:'carrier',l:'Внести перевозчика',pri:1};
+    if(c==='IN_TRANSIT'||c==='DELAYED')return{k:'openDl',l:'Открыть доставку'};
+  }
+  if(role==='FIN'&&c==='WAITING_SUPPLIER_PAYMENT')return{k:'paySup',l:'Оплатить',pri:1};
+  return null}
+const selKind=p=>{const a=rowAction(p);return a&&(a.k==='toPf'||a.k==='toSup')?a.k:null};
+function docsCell(p){const l=[];if(p.pf)l.push(`<a data-open="${p.pf}">${p.pf}</a>`);if(p.req)l.push(`<a data-open="${p.req}">${p.req}</a>`);if(p.ord)l.push(`<a data-open="${p.ord}">${p.ord}</a>`);if(p.ship)l.push(`<a data-open="${p.ship}">${p.ship}</a>`);
+  const c=chain(p);return `<span class="chip ${CS[c][1]}">${CS[c][0]}</span>${p.extra?' <span class="chip warn">Доп. закупка</span>':''}${p.unpaid&&c!=='RECEIVED'?' <span class="chip out">Не оплачено клиентом</span>':''} <span style="margin-left:4px">${l.join(' · ')}</span>`}
+/* =============== tabs config =============== */
+const TABS={
+ items:{label:'Закупки',roles:['MGR','BUY'],rows:()=>D.POS,cols:{
+  mat:{l:'Материал',t:'s',v:p=>name(p),r:p=>p.mat?`<b>${p.mat}</b>`:`<i style="color:var(--muted-foreground)">${name(p)}</i>`},
+  work:{l:'Работа',t:'s',v:p=>p.work},qty:{l:'Кол-во',t:'s',v:p=>qt(p)},sup:{l:'Поставщик',t:'e',v:p=>p.seller||'—'},
+  pj:{l:'Проект',t:'e',v:p=>p.pj},sale:{l:'Цена клиенту',t:'n',num:1,v:p=>p.sale||0,r:p=>p.sale?money(p.sale):'—'},
+  doc:{l:'Статус и документы',t:'e',v:p=>CS[chain(p)][0],r:docsCell}},order:['mat','work','qty','sup','sale','doc']},
+ pf:{label:'Проформы',roles:['MGR','BUY','FIN'],rows:()=>D.PFS,cols:{
+  id:{l:'Проформа',t:'s',v:f=>f.id,r:f=>`<a data-open="${f.id}"><b>${f.id}</b></a>`},pj:{l:'Проект',t:'e',v:f=>f.pj},
+  n:{l:'Позиций',t:'n',v:f=>posOf.pf(f.id).length},goods:{l:'Товары',t:'n',num:1,v:f=>posOf.pf(f.id).reduce((a,p)=>a+p.sale,0),r:f=>money(posOf.pf(f.id).reduce((a,p)=>a+p.sale,0))},
+  del:{l:'Доставка клиенту',t:'n',num:1,v:f=>f.delivery,r:f=>f.delivery?money(f.delivery*(1+f.vat/100)):'—'},
+  total:{l:'Итого',t:'n',num:1,v:pfTotal,r:f=>`<b>${money(pfTotal(f))}</b>`},
+  status:{l:'Статус',t:'e',v:f=>PST[f.status][0],r:f=>`<span class="chip ${PST[f.status][1]}">${PST[f.status][0]}</span>`},
+  pay:{l:'Оплата',t:'e',v:f=>f.pay.length?[...new Set(f.pay.map(x=>x.kind))].join('+'):'—'}},order:['id','pj','n','goods','del','total','status','pay']},
+ req:{label:'Заявки',roles:['MGR','BUY'],rows:()=>D.REQS,cols:{
+  id:{l:'Заявка',t:'s',v:r=>r.id,r:r=>`<a data-open="${r.id}"><b>${r.id}</b></a>`},pj:{l:'Проект',t:'e',v:r=>r.pj},pf:{l:'Проформа',t:'s',v:r=>r.pf,r:r=>`<a data-open="${r.pf}">${r.pf}</a>`},
+  mgr:{l:'Менеджер',t:'e',v:r=>r.mgr},n:{l:'Позиций',t:'n',v:r=>posOf.req(r.id).length},free:{l:'К закупке',t:'n',v:r=>posOf.req(r.id).filter(p=>!p.ord).length},
+  limit:{l:'Лимит продажи',t:'n',num:1,v:r=>posOf.req(r.id).reduce((a,p)=>a+p.sale,0),r:r=>money(posOf.req(r.id).reduce((a,p)=>a+p.sale,0))},
+  status:{l:'Статус',t:'e',v:r=>reqSt(r)[0],r:r=>`<span class="chip ${reqSt(r)[1]}">${reqSt(r)[0]}</span>`}},order:['id','pj','pf','mgr','n','free','limit','status']},
+ sup:{label:'Поставки',roles:['MGR','BUY','FIN'],rows:()=>D.ORD,cols:{
+  id:{l:'Поставка',t:'s',v:o=>o.id,r:o=>`<a data-open="${o.id}"><b>${o.id}</b></a>`},pj:{l:'Проект',t:'e',v:o=>o.pj},seller:{l:'Поставщик',t:'e',v:o=>o.seller},
+  n:{l:'Позиций',t:'n',v:o=>posOf.ord(o.id).length},buy:{l:'Закупка нетто',t:'n',num:1,v:o=>ordBuy(o),r:o=>money(ordBuy(o))},
+  del:{l:'Доставка',t:'n',num:1,v:o=>o.del||0,r:o=>o.del?money(o.del):'—'},inv:{l:'Счёт',t:'s',v:o=>o.invoice?o.invoice.no:(o.ref||'—'),r:o=>o.invoice?'📎 '+o.invoice.no:(o.ref||'—')},
+  status:{l:'Статус',t:'e',v:o=>OST[o.status][0],r:o=>`<span class="chip ${OST[o.status][1]}">${OST[o.status][0]}</span>`},
+  sh:{l:'Доставка',t:'s',v:o=>shipOf(o)?shipOf(o).id:'—',r:o=>shipOf(o)?`<a data-open="${shipOf(o).id}">${shipOf(o).id}</a>`:(o.status==='PAID'?'<span class="chip warn">Ждёт перевозчика</span>':'—')}},order:['id','pj','seller','n','buy','del','inv','status','sh']},
+ dl:{label:'Доставки',roles:['MGR','BUY'],rows:()=>D.SHIP,cols:{
+  id:{l:'Доставка',t:'s',v:s=>s.id,r:s=>`<a data-open="${s.id}"><b>${s.id}</b></a>`},ord:{l:'Из поставки',t:'s',v:s=>s.ord,r:s=>`<a data-open="${s.ord}">${s.ord}</a>`},
+  seller:{l:'Поставщик',t:'e',v:s=>OR(s.ord).seller},carrier:{l:'Перевозчик',t:'e',v:s=>s.carrier},track:{l:'Трекинг',t:'s',v:s=>s.track},win:{l:'План',t:'s',v:s=>s.window},
+  drv:{l:'Курьер',t:'s',v:s=>s.driver||'—'},status:{l:'Статус',t:'e',v:s=>SST[s.status][0],r:s=>`<span class="chip ${SST[s.status][1]}">${SST[s.status][0]}</span>`}},order:['id','ord','seller','carrier','track','win','drv','status']}
+};
+const PST={DRAFT:['Черновик',''],ISSUED:['Выставлена','warn'],PARTIALLY_PAID:['Частично оплачена','warn'],PAID:['Оплачена','ok']};
+const OST={DRAFT:['Формируется',''],SENT:['Ожидает оплаты','warn'],PAID:['Оплачена','ok']};
+const SST={IN_TRANSIT:['В пути','info'],EXCEPTION:['Задержка','bad'],DELIVERED:['Доставлена','dark'],ACCEPTED:['Принята','dark']};
+function reqSt(r){const ps=posOf.req(r.id),k=ps.filter(p=>p.ord).length;if(!k)return['Новая','warn'];if(k<ps.length)return['Частично закуплена','info'];return ps.every(p=>p.status==='RECEIVED')?['Закрыта','dark']:['В закупке','info']}
+const TAB_ORDER=['items','pf','req','sup','dl'];
+const visTabs=()=>TAB_ORDER.filter(t=>TABS[t].roles.includes(role));
+/* =============== table engine =============== */
+function filtered(tab){const T=TABS[tab],S=ts[tab];
+  return T.rows().filter(r=>{
+    if(S.q&&!Object.values(T.cols).map(c=>String(c.v(r))).join(' ').toLowerCase().includes(S.q.toLowerCase()))return false;
+    for(const[k,f]of Object.entries(S.filters)){const v=String(T.cols[k].v(r));if(f.type==='s'&&!v.toLowerCase().includes(f.v.toLowerCase()))return false;if(f.type==='e'&&!f.v.includes(v))return false}
+    return true})}
+function popup(tab,k,inl){const c=TABS[tab].cols[k],f=ts[tab].filters[k],cl=inl?'pop inl':'pop';
+  if(c.t==='e'){const vals=[...new Set(TABS[tab].rows().map(r=>String(c.v(r))))].sort();const cur=f?f.v:[];
+    return `<div class="${cl}">${inl?'':`<div class="t">${c.l}</div>`}${vals.map(v=>`<label><input type="checkbox" data-ev="${v}" ${cur.includes(v)?'checked':''}> ${v}</label>`).join('')}<div style="display:flex;gap:8px"><button class="btn sm" data-pclr="${k}">Сбросить</button><button class="btn sm pri" data-papply="${k}">Применить</button></div></div>`}
+  if(c.t==='s')return `<div class="${cl}">${inl?'':`<div class="t">${c.l}</div>`}<div class="input" style="height:32px"><input data-pv value="${f?f.v:''}" placeholder="Содержит…"></div><div style="display:flex;gap:8px"><button class="btn sm" data-pclr="${k}">Сбросить</button><button class="btn sm pri" data-papply="${k}">Применить</button></div></div>`;
+  return `<div class="${cl}"><div class="t">${c.l}</div><div style="display:flex;gap:6px"><div class="input" style="height:32px"><input placeholder="от"></div><div class="input" style="height:32px"><input placeholder="до"></div></div><button class="btn sm pri" data-pclose>Применить</button><span class="meta">В мокапе диапазон не применяется</span></div>`}
+function actionsHtml(tab,r){
+  if(tab==='items'){const a=rowAction(r);let h=a?`<button class="btn sm ${a.pri?'pri':''}" data-act="${a.k}:${a.arg||r.id}">${a.l}</button>`:'';
+    if(role==='MGR'&&['PLANNED','PROPOSED','ACCEPTED'].includes(r.status)&&r.mat&&!r.pf)h+=` <button class="btn sm ghost" data-act="analog:${r.id}">Аналог</button>`;return h}
+  if(tab==='pf'){let h=`<button class="btn sm" data-dl="${r.id}">⬇ PDF</button>`;if(r.status==='DRAFT'&&role==='MGR')h+=` <button class="btn sm pri" data-act="issue:${r.id}">Выставить</button>`;
+    if((r.status==='ISSUED'||r.status==='PARTIALLY_PAID')&&(role==='MGR'||role==='FIN'))h+=` <button class="btn sm pri" data-act="payPf:${r.id}">Отметить оплату</button>`;return h}
+  if(tab==='req'){const free=posOf.req(r.id).filter(p=>!p.ord);return role==='BUY'&&free.length?`<button class="btn sm pri" data-act="buildReq:${r.id}">Сформировать поставку</button>`:`<button class="btn sm" data-open="${r.id}">Открыть</button>`}
+  if(tab==='sup'){const a=supAction(r);return a?`<button class="btn sm pri" data-act="${a.k}:${r.id}">${a.l}</button>`:`<button class="btn sm" data-open="${r.id}">Открыть</button>`}
+  if(tab==='dl'){return `<button class="btn sm" data-open="${r.id}">Открыть</button>${r.status!=='ACCEPTED'&&(role==='MGR'||role==='BUY')?` <button class="btn sm ${r.status==='DELIVERED'?'pri':''}" data-act="accept:${r.id}">Принять</button>`:''}`}}
+function supAction(o){
+  if(role==='BUY'&&o.status==='DRAFT')return o.invoice||o.ref?{k:'sendSup',l:'Отправить на оплату'}:{k:'invoice',l:'Прикрепить счёт'};
+  if(role==='FIN'&&o.status==='SENT')return{k:'paySup',l:'Оплатить'};
+  if(role==='BUY'&&o.status==='PAID'&&!shipOf(o))return{k:'carrier',l:'Внести перевозчика'};return null}
+function renderTabs(){
+  const vt=visTabs();if(!vt.includes(ui.tab))ui.tab=vt[0];
+  const tab=ui.tab,T=TABS[tab],S=ts[tab];
+  el('keyname').textContent='foremen:table:'+KEYS[tab];
+  let rows=filtered(tab);
+  const cnt=k=>k==='all'?rows.length:rows.filter(p=>SG[chain(p)]===k).length;
+  if(tab==='items'&&ui.stage!=='all')rows=rows.filter(p=>SG[chain(p)]===ui.stage);
+  [...S.sorts].reverse().forEach(s=>rows.sort((a,b)=>{const x=T.cols[s.k].v(a),y=T.cols[s.k].v(b);return(typeof x==='number'?x-y:String(x).localeCompare(String(y),'ru'))*(s.d==='asc'?1:-1)}));
+  const nf=Object.keys(S.filters).length,ns=S.sorts.length;
+  const selRows=[...selected].map(P),kind=selRows[0]&&selKind(selRows[0]);
+  const hasSel=tab==='items'&&(role==='MGR'||role==='BUY');
+  const tabBar=`<div class="tabs">${vt.map(t=>`<button class="${t===tab?'on':''}" data-tab="${t}">${TABS[t].label}</button>`).join('')}</div>`;
+  const stages=tab==='items'?`<div class="stages">${['all','need','appr','prof','buy','deliv','recv'].map(k=>`<button class="stage ${ui.stage===k?'on':''}" data-stage="${k}">${k==='all'?'Все':SN[k]} <b>${cnt(k)}</b></button>`).join('')}</div>`:'';
+  let h=`<div class="bar" style="padding-top:0">${tabBar}<div style="flex:1"></div>${tab==='items'&&role==='BUY'?'<button class="btn pri" data-act="build:">＋ Поставка</button>':''}<button class="btn sm" id="resetView">⟲ Сбросить вид</button></div>
+  <div class="bar" style="padding-top:0"><div class="input" style="width:280px;flex:0 1 280px">🔍 <input id="q" placeholder="Поиск" value="${S.q}"></div><button class="btn mob" data-mf>⚙ Фильтры${nf?` (${nf})`:''}</button>${stages}</div>`;
+  if(nf||ns)h+=`<div class="summary">${nf} ${nf===1?'фильтр':'фильтра'} · ${ns} сортировка<a id="clr">Очистить всё</a></div>`;
+  if(hasSel&&!selRows.length)h+=`<div class="summary" style="background:#fff;border:1px dashed var(--ring)">ⓘ ${role==='MGR'?'Отметьте утверждённые позиции, чтобы создать проформу.':'Отметьте позиции «У закупщика», чтобы собрать поставку (один проект).'}</div>`;
+  const cb=r=>{if(!hasSel)return'';const k=selKind(r);if(!k)return`<span class="cb off"></span>`;const on=selected.has(r.id),first=selRows[0];const ok=!first||(kind===k&&first.pj===r.pj);return `<span class="cb ${on?'on':ok?'':'off'}" ${ok||on?`data-sel="${r.id}"`:'title="Другой проект или тип действия"'}>${on?'✓':''}</span>`};
+  // table
+  h+=`<div class="tw"><table class="tb"><thead><tr>${hasSel?'<th style="width:34px"></th>':''}`;
+  T.order.forEach(k=>{const c=T.cols[k],s=S.sorts.find(x=>x.k===k),f=S.filters[k];
+    h+=`<th class="${c.num?'num':''}"><div class="h" style="${c.num?'justify-content:flex-end':''}"><button class="s" data-sort="${k}">${c.l}<span class="ar ${s?'on':''}">${s?(s.d==='asc'?'↑':'↓'):'↑'}</span></button><button class="f ${f?'on':''}" data-filter="${k}" style="margin-left:${c.num?'0':'auto'}">⏷</button>${f?`<button class="f" data-clrf="${k}" style="margin-left:0">✕</button>`:''}</div>${openF===k?popup(tab,k):''}</th>`});
+  h+='<th>Действие</th></tr></thead><tbody>';
+  rows.forEach(r=>{const on=tab==='items'&&selected.has(r.id);h+=`<tr ${tab==='items'?`data-mat="${r.id}"`:''} class="${on?'sel':''} ${tab==='items'&&!r.mat?'slot':''}">${hasSel?`<td>${cb(r)}</td>`:''}`;T.order.forEach(k=>{const c=T.cols[k];h+=`<td class="${c.num?'num':''}">${c.r?c.r(r):c.v(r)}</td>`});h+=`<td>${actionsHtml(tab,r)}</td></tr>`});
+  h+=`</tbody></table>${rows.length?'':'<div class="empty">Нет данных по текущим фильтрам</div>'}</div>`;
+  // cards (mobile)
+  h+=`<div class="cards">${rows.map(r=>{const on=tab==='items'&&selected.has(r.id);const ks=T.order;const first=ks[0];
+    return `<div ${tab==='items'?`data-mat="${r.id}"`:''} class="card ${on?'sel':''} ${tab==='items'&&!r.mat?'slot':''}"><div class="tt"><div>${hasSel?cb(r)+' ':''}${T.cols[first].r?T.cols[first].r(r):T.cols[first].v(r)}</div>${tab==='items'?'':''}</div>${ks.slice(1).map(k=>`<div class="kvr"><span>${T.cols[k].l}</span><span>${T.cols[k].r?T.cols[k].r(r):T.cols[k].v(r)}</span></div>`).join('')}<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">${actionsHtml(tab,r)}</div></div>`}).join('')||'<div class="empty">Нет данных</div>'}</div>`;
+  h+=`<div class="pager"><span>Показано ${rows.length} из ${T.rows().length}</span><span>Строк на странице: 25 ▾</span></div>`;
+  el('view').innerHTML=h;
+  const qi=el('q');qi.oninput=e=>{S.q=e.target.value;render();const n=el('q');n.focus();n.setSelectionRange(S.q.length,S.q.length)};
+  if(mfOpen)mobileFilters();
+}
+/* =============== board =============== */
+const BCOLS=[['TO_PURCHASE','К закупке'],['SUPPLY_FORMING','Поставка формируется'],['WAITING_PAYMENT','Ожидает оплаты'],['WAITING_CARRIER','Ждёт перевозчика'],['IN_DELIVERY','В доставке'],['PARTLY','Частично принято'],['RECEIVED','Принято']];
+const colOf=p=>{const c=chain(p);return{AT_BUYER:'TO_PURCHASE',SUPPLY_FORMING:'SUPPLY_FORMING',WAITING_SUPPLIER_PAYMENT:'WAITING_PAYMENT',WAITING_CARRIER:'WAITING_CARRIER',IN_TRANSIT:'IN_DELIVERY',DELAYED:'IN_DELIVERY',RECEIVED:'RECEIVED',DELIVERED_UNPAID:'RECEIVED'}[c]};
+function boardAction(o){const a=supAction(o);return a}
+function renderBoard(){
+  const S=ts.board;el('keyname').textContent='foremen:table:'+KEYS.board;
+  const selRows=[...selected].map(P);
+  const mk=p=>{const sel=selected.has(p.id),first=selRows[0];const can=role==='BUY'&&chain(p)==='AT_BUYER';const dis=can&&!sel&&first&&first.pj!==p.pj;
+    return `<div class="cardw">${can?`<span class="cb ${sel?'on':dis?'off':''}" ${dis?'title="Другой проект"':`data-sel="${p.id}"`}>${sel?'✓':''}</span>`:''}<button class="bc ${sel?'sel':''} ${p.isNew?'new':''}" data-card="${p.id}"><div class="nm">${p.mat}</div><div class="mt">${qt(p)}${p.rest?' (остаток)':''}${chain(p)==='AT_BUYER'?' · '+money(p.sale):''}</div><div class="bd">${p.extra?'<span class="chip warn">Доп. закупка</span>':p.req?`<span class="chip req">${p.req}</span>`:''}${p.changed?'<span class="chip out">Поставщик изменён</span>':''}${chain(p)==='DELAYED'?'<span class="chip bad">Задержка</span>':''}${p.isNew?'<span class="chip dark">Новое</span>':''}</div></button></div>`};
+  const vis=D.POS.filter(p=>p.mat&&colOf(p)&&(!S.q||(p.mat+(p.seller||'')+(p.ord||'')+(p.req||'')).toLowerCase().includes(S.q.toLowerCase())));
+  const body=BCOLS.map(([k,l])=>{const cs=vis.filter(p=>colOf(p)===k);let inner='';
+    if(k==='TO_PURCHASE'){const keys=[...new Set(cs.map(p=>p.pj+'|'+p.seller))];
+      inner=keys.map(key=>{const[pj,sl]=key.split('|'),g=cs.filter(p=>p.pj===pj&&p.seller===sl);
+        return `<div class="grp"><div class="gh"><div class="l1"><b>${sl}</b><span class="meta">${g.length} поз.</span></div><span class="meta">${pj}</span></div>${g.map(mk).join('')}${role==='BUY'?`<div class="gact"><button class="btn sm" data-act="selAll:${pj}|${sl}">Выбрать всё</button><button class="btn sm pri" data-act="build:${pj}|${sl}">Поставка</button></div>`:''}</div>`}).join('')}
+    else{const ids=[...new Set(cs.map(p=>p.ord||p.id))];
+      inner=ids.map(id=>{const o=OR(id);if(!o)return cs.filter(p=>p.id===id).map(mk).join('');const a=boardAction(o);
+        return `<div class="grp"><div class="gh" data-open="${id}"><div class="l1"><b>${id}</b><span class="meta">${money(ordBuy(o))}</span></div><span class="meta">${o.seller} · ${o.pj}</span><span class="meta">${o.invoice?'📎 '+o.invoice.no:'без счёта'}${o.del?' · 🚚 '+money(o.del):''}${shipOf(o)?' · ✈ '+shipOf(o).track.slice(0,10)+'…':''}</span></div>${cs.filter(p=>p.ord===id).map(mk).join('')}${a?`<div class="gact"><button class="btn sm pri" data-act="${a.k}:${id}">${a.l}</button></div>`:(role==='BUY'&&o.status==='SENT'?'<div class="gact"><span class="meta">Ждёт финансиста</span></div>':'')}</div>`}).join('')}
+    return `<div class="boardcol ${k===mcol?'act':''}"><div class="colh"><span>${l}</span><span class="n">${cs.length}</span></div><div class="col ${k==='TO_PURCHASE'&&selected.size?'hl':''}">${inner||'<div class="meta" style="text-align:center;padding:20px">Нет позиций</div>'}</div></div>`}).join('');
+  const cnt=k=>vis.filter(p=>colOf(p)===k).length;
+  el('view').innerHTML=`<div class="bar" style="padding-top:0"><b style="font-size:16px">Доска доставщика</b><div style="flex:1"></div>${role==='BUY'?'<button class="btn pri" data-act="build:">＋ Поставка</button>':''}<button class="btn sm" id="resetView">⟲ Сбросить вид</button></div>
+  <div class="bar" style="padding-top:0"><div class="input" style="width:280px;flex:0 1 280px">🔍 <input id="q" placeholder="Поиск по доске" value="${S.q}"></div></div>
+  <div class="mcols">${BCOLS.map(([k,l])=>`<button class="${k===mcol?'on':''}" data-mcol="${k}">${l} ${cnt(k)}</button>`).join('')}</div><div class="board">${body}</div>`;
+  const qi=el('q');qi.oninput=e=>{S.q=e.target.value;render();const n=el('q');n.focus();n.setSelectionRange(S.q.length,S.q.length)}}
+/* =============== shell =============== */
+function renderShell(){
+  const navTabs=role!=='FIN'||true;const boardOk=role==='MGR'||role==='BUY';
+  el('side').innerHTML=`<div class="logo">Foremen</div><div class="n dis">▦ Проекты</div><div class="n dis">📅 График</div><div class="n ${view==='tabs'?'on':''}" data-nav="tabs">📦 Доставки</div>${boardOk?`<div class="n ${view==='board'?'on':''}" data-nav="board">🚚 Доска доставщика</div>`:''}<div class="n dis">✓ Приёмка</div><div class="sec">Закупки</div><div class="n dis">🛒 Внешние заказы</div><div class="n dis">🚛 Отгрузки</div>`;
+  el('bnav').innerHTML=`<div class="dis">Проекты</div><div class="${view==='tabs'?'on':''}" data-nav="tabs">Доставки</div>${boardOk?`<div class="${view==='board'?'on':''}" data-nav="board">Доска</div>`:''}<div>Меню</div>`;
+  el('desk').classList.toggle('m',mobile);
+  document.querySelectorAll('#roles button').forEach(b=>b.classList.toggle('on',b.dataset.role===role));
+  document.querySelectorAll('#vp button').forEach(b=>b.classList.toggle('on',(b.dataset.vp==='m')===mobile));
+  el('hint').textContent={MGR:'Менеджер: согласование, проформы, оплата клиента.',BUY:'Закупщик: поставки, счета, перевозчик.',FIN:'Финансист: оплата поставок (Проформы и Поставки).'}[role];
+}
+function renderNotes(){const n=D.NOTES[role],un=n.filter(x=>x.u).length;el('bell').textContent=un;el('bell').style.display=un?'':'none';
+  el('nt').innerHTML=`<div class="h">Уведомления</div>${n.length?n.map((x,i)=>`<div class="i ${x.u?'u':''}" data-note="${i}"><b>${x.t}</b><small>${x.s}</small></div>`).join(''):'<div class="i meta">Нет уведомлений</div>'}`}
+function render(){
+  save();if(view==='board'&&!(role==='MGR'||role==='BUY'))view='tabs';
+  renderShell();view==='board'?renderBoard():renderTabs();renderNotes();
+  const sel=[...selected].map(P);
+  if(sel.length&&(view==='board'||ui.tab==='items')){const k=selKind(sel[0]);el('selwrap').innerHTML=`<div class="selbar"><b>Выбрано ${sel.length}</b><span class="meta">${sel[0].pj} · ${money(sel.reduce((a,p)=>a+(p.sale||0),0))}</span><a id="unsel">Снять выбор</a><span class="sp"></span><button class="btn pri" data-act="${k==='toPf'?'toPfSel':'toSupSel'}:">${k==='toPf'?'Создать проформу':'Сформировать поставку'}</button></div>`}else el('selwrap').innerHTML='';
+}
+/* =============== drawers =============== */
+const kv=rows=>`<div class="kv">${rows.map(r=>`<div><span>${r[0]}</span><span>${r[1]}</span></div>`).join('')}</div>`;
+const lt=(head,rows,foot)=>`<table class="lt"><thead><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody>${foot?`<tfoot><tr>${foot.map(c=>`<td>${c}</td>`).join('')}</tr></tfoot>`:''}</table>`;
+function steps(items,idx){return items.map((s,i)=>`<div class="step ${i>idx?'todo':''}"><div class="rail"><div class="pt ${i<idx||(i===idx&&idx===items.length-1)?'d':i===idx?'c':''}">${i<idx||(i===idx&&idx===items.length-1)?'✓':''}</div>${i<items.length-1?`<div class="ln ${i<idx?'d':''}"></div>`:''}</div><div class="bd2"><b>${s[0]}</b><small>${s[1]}</small></div></div>`).join('')}
+function openDoc(id){let h='',ft='';
+  if(id.startsWith('PF')){const f=PF(id),ps=posOf.pf(id),paid=pfPaid(f);
+    h=`<div class="hd"><h3>Проформа ${id}</h3><span class="chip ${PST[f.status][1]}">${PST[f.status][0]}</span><button class="btn sm" data-dclose>✕</button></div><div class="bdy">${kv([['Проект',f.pj],['Выставлена',f.issued||'—'],['Оплачено / итого',`${money(paid)} / <b>${money(pfTotal(f))}</b>`]])}
+    ${lt(['Позиция','Кол-во','Цена клиенту'],ps.map(p=>[name(p)+(p.extra?' <span class="chip warn">доп.</span>':''),qt(p),money(p.sale)]).concat(f.delivery?[['Доставка клиенту','',money(f.delivery*(1+f.vat/100))]]:[]))}
+    <div><p class="cap">Платежи</p>${f.pay.length?lt(['Тип','Сумма','Дата','Основание'],f.pay.map(x=>[x.kind,money(x.amt),x.date,x.ref])):'<div class="meta">Платежей нет</div>'}</div></div>`;
+    ft=`<button class="btn" data-dl="${id}">⬇ Скачать PDF</button>${(f.status==='ISSUED'||f.status==='PARTIALLY_PAID')&&(role==='MGR'||role==='FIN')?`<button class="btn pri" data-act="payPf:${id}">Отметить оплату</button>`:''}${f.status==='DRAFT'&&role==='MGR'?`<button class="btn pri" data-act="issue:${id}">Выставить клиенту</button>`:''}`}
+  else if(id.startsWith('BR')){const r=RQ(id),ps=posOf.req(id),st=reqSt(r);
+    h=`<div class="hd"><h3>Заявка ${id}</h3><span class="chip ${st[1]}">${st[0]}</span><button class="btn sm" data-dclose>✕</button></div><div class="bdy">${kv([['Проект',r.pj],['Проформа',`<a data-open="${r.pf}">${r.pf}</a> · оплачена`],['Менеджер',r.mgr],['Создана',r.created]])}
+    ${lt(['Позиция','Кол-во','Поставщик','Поставка'],ps.map(p=>[name(p),qt(p),p.seller,p.ord?`<a data-open="${p.ord}">${p.ord}</a>`:'<span class="chip warn">К закупке</span>']))}</div>`;
+    const free=ps.filter(p=>!p.ord);ft=role==='BUY'&&free.length?`<button class="btn pri" data-act="buildReq:${id}">Сформировать поставку</button>`:''}
+  else if(id.startsWith('SP')){const o=OR(id),ps=posOf.ord(id),sh=shipOf(o);const idx=o.status==='DRAFT'?0:o.status==='SENT'?1:sh?3:2;
+    h=`<div class="hd"><h3>Поставка ${id}</h3><span class="chip ${OST[o.status][1]}">${OST[o.status][0]}</span><button class="btn sm" data-dclose>✕</button></div><div class="bdy">
+    ${kv([['Проект',o.pj],['Поставщик',o.seller],['Сумма к оплате (нетто, с доставкой)',`<b>${money(ordBuy(o))}</b>`],['Доставка поставщика (в себестоимость)',o.del?money(o.del):'—'],['Счёт',o.invoice?`<a>📎 ${o.invoice.file}</a> · №${o.invoice.no}`:(o.ref?'№ '+o.ref:'не прикреплён')],...(o.pay?[['Оплата',`${o.pay.kind} · ${o.pay.ref}`]]:[]),...(o.returnReason?[['Возврат',o.returnReason]]:[]),['Доставка',sh?`<a data-open="${sh.id}">${sh.id}</a>`:(o.status==='PAID'?'ждёт перевозчика':'—')]])}
+    <div><p class="cap">Путь поставки</p>${steps([['Формируется',o.created],['Ожидает оплаты',o.invoice?`Счёт ${o.invoice.no}`:'Нужен счёт или номер'],['Оплачена',o.pay?`${o.pay.kind}, ${o.pay.date}`:'После оплаты финансистом'],['В доставке',sh?`${sh.carrier} · ${sh.track}`:'Закупщик вносит перевозчика']],idx)}</div>
+    ${lt(['Позиция','Заявка','Кол-во','Закупка','Себестоимость'],ps.map(p=>[name(p)+(p.extra?' <span class="chip warn">доп.</span>':'')+(p.changed?' <span class="chip out">пост. изменён</span>':''),p.req?`<a data-open="${p.req}">${p.req}</a>`:'—',qt(p),money(p.buy),money(p.cost||p.buy)]))}</div>`;
+    const a=supAction(o);ft=(a?`<button class="btn pri" data-act="${a.k}:${id}">${a.l}</button>`:'')+(role==='BUY'&&o.status==='DRAFT'?`<button class="btn" data-act="invoice:${id}">${o.invoice?'Изменить счёт':'Счёт / номер'}</button>`:'')+(role==='FIN'&&o.status==='SENT'?`<button class="btn" data-act="retSup:${id}">Вернуть</button>`:'')}
+  else{const s=SH(id),o=OR(s.ord),ps=posOf.ord(o.id);
+    h=`<div class="hd"><h3>Доставка ${id}</h3><span class="chip ${SST[s.status][1]}">${SST[s.status][0]}</span><button class="btn sm" data-dclose>✕</button></div><div class="bdy">${kv([['Из поставки',`<a data-open="${o.id}">${o.id}</a> · ${o.seller}`],['Перевозчик',s.carrier],['Трекинг',`<a>${s.track}</a>`],['План (дата, время)',s.window],['Курьер',s.driver||'—']])}
+    ${lt(['Позиция','Кол-во'],ps.map(p=>[name(p),qt(p)]))}</div>`;
+    ft=s.status!=='ACCEPTED'&&(role==='MGR'||role==='BUY')?`<button class="btn pri" data-act="accept:${id}">Принять</button>`:''}
+  el('dr').innerHTML=h+(ft?`<div class="ft">${ft}</div>`:'');el('dr').classList.add('on')}
+/* =============== material card =============== */
+let matView='staff';
+function openMat(id){const p=P(id);ctx.matId=id;const cl=matView==='client';const c=chain(p);
+  const unit=n=>p.q?money(n/p.q):'—';
+  const plan=Math.round((p.sale||0)*0.78),buy=p.buy,cost=p.cost||p.buy,ship=cost&&buy?cost-buy:0,base=cost||plan,mg=(p.sale||0)-base;
+  const prices=cl?`<table class="pt2"><tr><th>Цена</th><th>Всего</th><th>За ед.</th></tr><tr class="tot"><td>Цена для клиента</td><td>${p.sale?money(p.sale):'—'}</td><td>${p.sale?unit(p.sale):'—'}</td></tr>${p.pf?`<tr><td>Включена в проформу</td><td colspan="2"><a data-open="${p.pf}">${p.pf}</a></td></tr>`:''}</table>`
+   :`<table class="pt2"><tr><th>Цена</th><th>Всего</th><th>За ед.</th></tr>
+   <tr><td>Цена клиенту (лимит закупки)</td><td>${p.sale?money(p.sale):'—'}</td><td>${p.sale?unit(p.sale):'—'}</td></tr>
+   <tr><td>Закупка плановая</td><td>${p.sale?money(plan):'—'}</td><td>${p.sale?unit(plan):'—'}</td></tr>
+   <tr><td>Закупка фактическая (поставка)</td><td>${buy?money(buy):'—'}</td><td>${buy?unit(buy):'—'}</td></tr>
+   <tr><td>Доля доставки поставщика</td><td>${buy?money(ship):'—'}</td><td>${buy?unit(ship):'—'}</td></tr>
+   <tr class="tot"><td>Себестоимость ${cost?'':'(по плану)'}</td><td>${p.sale?money(base):'—'}</td><td>${p.sale?unit(base):'—'}</td></tr>
+   <tr class="mg"><td>Маржа ${cost?'':'(прогноз)'}</td><td style="color:${mg>=0?'var(--success)':'var(--destructive)'}">${p.sale?money(mg)+' · '+Math.round(mg/p.sale*100)+'%':'—'}</td><td>${p.sale?unit(mg):'—'}</td></tr></table>`;
+  const rounds=p.rounds.length?`<div class="hist">${[...p.rounds].reverse().map(r=>`<div class="hi"><span class="dt">${r.decided||r.sent}</span><div><b>${r.kind==='ANALOG'?'Аналог':'Предложение'}: ${r.mat}</b> · ${money(r.price)}<div class="meta">${r.decision}${r.by&&r.by!=='—'?' · '+r.by:''} · отправлено ${r.sent}</div></div></div>`).join('')}</div>`:'<div class="meta">Согласований ещё не было</div>';
+  const alts=p.alts.length?`<table class="pt2"><tr><th>Дата / аналог</th><th>Поставщик</th><th>Цена</th><th>Итог</th></tr>${[...p.alts].reverse().map(a=>`<tr><td>${a.d} · ${a.mat}</td><td style="text-align:left">${a.seller}</td><td>${money(a.price)}</td><td style="text-align:left">${a.result}</td></tr>`).join('')}</table>`:'<div class="meta">Поиск аналогов не проводился</div>';
+  const docs=[p.pf&&`<a data-open="${p.pf}">${p.pf}</a>`,p.req&&`<a data-open="${p.req}">${p.req}</a>`,p.ord&&`<a data-open="${p.ord}">${p.ord}</a>`,p.ship&&`<a data-open="${p.ship}">${p.ship}</a>`].filter(Boolean).join(' → ')||'пока нет';
+  const a=rowAction(p);let ft='';
+  if(!cl){if(a)ft+=`<button class="btn pri" data-act="${a.k}:${a.arg||p.id}">${a.l}</button>`;
+    if(role==='MGR'&&['PLANNED','PROPOSED','ACCEPTED'].includes(p.status)&&p.mat&&!p.pf)ft+=`<button class="btn" data-act="analog:${p.id}">Найти / предложить аналог</button>`;
+    if(!ft)ft='<span class="meta">Для вашей роли действий нет</span>'}else ft='<span class="meta">Так материал видит клиент: без закупки, маржи и поиска аналогов</span>';
+  el('dr').innerHTML=`<div class="hd"><h3>Карточка материала</h3><div class="seg"><button data-mview="staff" class="${!cl?'on':''}">Сотрудник</button><button data-mview="client" class="${cl?'on':''}">Как клиент</button></div><button class="btn sm" data-dclose>✕</button></div><div class="bdy">
+  <div class="mhead">${p.mat?`<img class="mimg" src="${imgOf(p)}" alt="">`:`<div class="mimg slot">Материал не выбран</div>`}<div style="min-width:0"><div class="mtitle">${name(p)}</div><div class="meta" style="margin:2px 0 6px">Производитель: <b style="color:var(--foreground)">${p.mat?producerOf(p.mat):'—'}</b> · Поставщик: ${p.seller||'—'}</div><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="chip ${CS[c][1]}">${CS[c][0]}</span>${p.extra?'<span class="chip warn">Доп. закупка</span>':''}${p.unpaid?'<span class="chip out">Не оплачено клиентом</span>':''}${p.changed?'<span class="chip out">Поставщик изменён</span>':''}</div><div class="meta" style="margin-top:6px">${p.pj} · ${p.work} · ${p.room} · ${qt(p)}</div></div></div>
+  <div><p class="cap">Цены</p>${prices}</div>
+  <div><p class="cap">Документы цепочки</p><div>${docs}</div></div>
+  <div><p class="cap">История согласований</p>${rounds}</div>
+  ${cl?'':`<div><p class="cap">История поиска аналогов</p>${alts}</div>`}</div><div class="ft">${ft}</div>`;el('dr').classList.add('on')}
+/* =============== modals =============== */
+const modal=(h,cls)=>{el('mc').className='modal'+(cls?' '+cls:'');el('mc').innerHTML=h;el('m').classList.add('on')};
+const closeM=()=>{el('m').classList.remove('on');B=null};
+const mfoot=(label,c,extra)=>`<div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn" data-closem>Отмена</button>${extra||''}<button class="btn pri" data-confirm="${c}">${label}</button></div>`;
+const CAT=[['Ванна акриловая 170×70','Castorama',1850],['Ванна стальная 170×70','Leroy Merlin',1240],['Унитаз подвесной','Castorama',690],['Унитаз напольный','OBI',520],['Плитка настенная 30×60','Leroy Merlin',690]];
+function mChoose(id){const p=P(id);ctx={id,pick:0};
+  const opts=CAT.filter(c=>p.slotName==='Ванная'?c[0].startsWith('Ванна'):c[0].startsWith('Унитаз'));ctx.opts=opts;
+  modal(`<h3>Выбрать материал · ${p.slotName}</h3><div class="meta">Работа: ${p.work}. Материал сметы не выбран, выберите из справочника проекта.</div>${opts.map((o,i)=>`<div class="radio ${i===0?'on':''}" data-pickopt="${i}"><input type="radio" ${i===0?'checked':''}> <b>${o[0]}</b> · ${o[1]} · <b>${money(o[2])}</b></div>`).join('')}`+mfoot('Выбрать','choose'))}
+function mAnalog(id){const p=P(id);ctx={id,pick:0};const base=p.sale;
+  const opts=[[p.mat+' (аналог A)',p.seller==='OBI'?'Castorama':'OBI',Math.round(base*0.92)],[p.mat+' (аналог B)','Leroy Merlin',Math.round(base*1.08)]];ctx.opts=opts;
+  modal(`<h3>Предложить аналог · ${p.mat}</h3><div class="callout">Клиент должен принять и материал, и цену (FOR-11-02). До ответа позиция в статусе «Аналог ждёт клиента».</div>${opts.map((o,i)=>`<div class="radio ${i===0?'on':''}" data-pickopt="${i}"><input type="radio" ${i===0?'checked':''}> <b>${o[0]}</b> · ${o[1]} · <b>${money(o[2])}</b> <span class="meta">(было ${money(base)})</span></div>`).join('')}`+mfoot('Отправить клиенту','analog'))}
+function mAccept(id){const p=P(id);const pend=p.pending;
+  modal(`<h3>Принять от имени клиента</h3>${kv([['Позиция',pend?pend.mat:p.mat],['Поставщик',pend?pend.seller:p.seller],['Цена клиенту',`<b>${money(pend?pend.sale:p.sale)}</b>`],['Основание','Решение клиента в переписке']])}${pend?`<div class="callout w">Было: ${p.mat}, ${money(p.sale)}. Будет заменено.</div>`:''}`+mfoot('Подтвердить решение','accept'));ctx={id}}
+function mToPf(ids){ctx={ids};const ps=ids.map(P);
+  modal(`<h3>Новая проформа клиенту</h3><div class="meta">${ps[0].pj}</div>
+  <table class="lt"><thead><tr><th>Позиция</th><th>Кол-во</th><th>Цена клиенту</th></tr></thead><tbody>${ps.map(p=>`<tr><td>${name(p)}${p.extra?' <span class="chip warn">доп.</span>':''}</td><td>${qt(p)}</td><td>${p.extra?`<input type="number" data-sp="${p.id}" value="${p.sale}" style="width:90px"> zł <span class="meta">предложено закупщиком</span>`:money(p.sale)}</td></tr>`).join('')}</tbody></table>
+  <div class="two"><div class="fld"><span>Стоимость доставки клиенту, нетто</span><div class="input"><input id="pdel" type="number" min="0" value="0"><span>zł</span></div></div><div class="fld"><span>НДС доставки</span><div class="input"><select id="pvat"><option value="8">8%</option><option value="23">23%</option></select></div></div></div>
+  <div style="display:flex;justify-content:space-between;font-weight:600"><span>Итого</span><span id="ptot"></span></div>`+mfoot('Создать и выставить','toPf','<button class="btn" data-confirm="toPfDraft">Сохранить черновик</button>'));pfTot()}
+function pfTot(){const ps=ctx.ids.map(P);let g=0;ps.forEach(p=>{const i=document.querySelector(`[data-sp="${p.id}"]`);g+=i?+i.value||0:p.sale});const d=+el('pdel').value||0,v=+el('pvat').value;el('ptot').textContent=money(g+d*(1+v/100))+(d?` (доставка ${money(d*(1+v/100))})`:'')}
+function mPayPf(id){const f=PF(id),rest=pfTotal(f)-pfPaid(f);ctx={id,kind:'Банк'};const tx=[['07.06','Kowalski J.',rest],['09.06','Nowak A.',140],['10.06','Kowalski J.',Math.round(rest/2)]];
+  modal(`<h3>Отметить оплату · ${id}</h3>${kv([['К оплате (остаток)',`<b>${money(rest)}</b>`],['Всего / оплачено',`${money(pfTotal(f))} / ${money(pfPaid(f))}`]])}
+  <div class="radio on" data-kind="Банк"><input type="radio" checked> Банковская проводка</div>
+  <div id="pBank" class="fld"><span>Входящие проводки без привязки</span>${tx.map((t,i)=>`<label class="radio ${i===0?'on':''}" data-tx="${i}"><input type="radio" name="tx" ${i===0?'checked':''}> ${t[0]} · ${t[1]} · <b>${money(t[2])}</b>${i===0?' <span class="chip ok">совпадает по сумме</span>':''}</label>`).join('')}</div>
+  <div class="radio" data-kind="Наличные"><input type="radio"> Оплачено наличными</div>
+  <div id="pCash" class="two" style="display:none"><div class="fld"><span>Сумма</span><div class="input"><input id="cashAmt" type="number" value="${Math.round(rest)}"><span>zł</span></div></div><div class="fld"><span>Дата</span><div class="input"><input value="10.06.2025"></div></div><div class="fld" style="grid-column:1/3"><span>Кто принял</span><div class="input"><input id="cashBy" value="Анна К."></div></div></div>`+mfoot('Отметить оплату','payPf'));ctx.tx=tx;ctx.txi=0}
+function mInvoice(id){const o=OR(id);ctx={id};
+  modal(`<h3>Счёт поставщика · ${id}</h3><div class="meta">${o.seller} · сумма поставки ${money(ordBuy(o))}</div><div class="file">📎 <div><b>${o.invoice?o.invoice.file:'Выбрать файл счёта'}</b><div class="meta">PDF, до 10 МБ. Либо введите номер без файла</div></div></div>
+  <div class="two"><div class="fld"><span>Номер счёта</span><div class="input"><input id="in" value="${o.invoice?o.invoice.no:'LM/0612'}"></div></div><div class="fld"><span>Сумма к оплате</span><div class="input"><input id="ia" type="number" value="${o.invoice?o.invoice.amount:Math.round(ordBuy(o))}"><span>zł</span></div></div><div class="fld"><span>Оплатить до</span><div class="input"><input id="id" value="14.06"></div></div><div class="fld"><span>Ссылка для оплаты (необязательно)</span><div class="input"><input placeholder="https://"></div></div></div>
+  <div class="callout">Для отправки на оплату нужен документ или номер (правило сервера). Финансист получит уведомление.</div>`+mfoot('Сохранить и отправить на оплату','invoiceSend','<button class="btn" data-confirm="invoice">Сохранить счёт</button>'))}
+function mPaySup(id){const o=OR(id);ctx={id,kind:'Банк'};
+  modal(`<h3>Оплата поставки ${id}</h3>${kv([['Поставщик',o.seller],['Счёт',`📎 ${o.invoice?o.invoice.no:o.ref} ${o.invoice?o.invoice.file:''}`],['К оплате',`<b>${money(o.invoice?o.invoice.amount:ordBuy(o))}</b>`]])}
+  <div class="radio on" data-kind="Банк"><input type="radio" checked> Банковская проводка (исходящая)</div>
+  <div id="pBank" class="fld"><label class="radio on"><input type="radio" checked> 07.06 · ${o.seller} · <b>${money(o.invoice?o.invoice.amount:ordBuy(o))}</b> <span class="chip ok">совпадает по сумме</span></label><label class="radio"><input type="radio"> 07.06 · Castorama · <b>410 zł</b></label></div>
+  <div class="radio" data-kind="Наличные"><input type="radio"> Оплачено вручную (наличные)</div>
+  <div id="pCash" class="two" style="display:none"><div class="fld"><span>Дата</span><div class="input"><input value="10.06.2025"></div></div><div class="fld"><span>Примечание</span><div class="input"><input value="Касса офиса"></div></div></div>`+mfoot('Отметить оплату','paySup','<button class="btn" data-confirm="retSup">Вернуть закупщику</button>'))}
+function mCarrier(id){const o=OR(id);ctx={id};const ps=posOf.ord(id).filter(p=>p.status==='SUPPLIER_PAID');
+  modal(`<h3>Новая доставка · ${o.id}</h3><div class="meta">${o.seller} · оплачена ${o.pay.date}. Все строки с остатком отмечены.</div>
+  ${lt(['','Позиция','Кол-во'],ps.map(p=>[`<span class="cb on">✓</span>`,name(p),qt(p)]))}
+  <div class="two"><div class="fld"><span>Перевозчик</span><div class="input"><select id="cn"><option>DPD</option><option>DHL</option><option>InPost</option><option>Свой транспорт</option></select></div></div><div class="fld"><span>Номер отправления (трекинг)</span><div class="input"><input id="ct" value="1Z999AA10123456790"></div></div>
+  <div class="fld"><span>Плановая дата и окно</span><div class="input"><input id="cp" value="13.06 · 10:00–14:00"></div></div><div class="fld"><span>Курьер (необязательно)</span><div class="input"><input id="cc" placeholder="Имя, телефон"></div></div></div>`+mfoot('Создать доставку','carrier'))}
+function mReturn(id){ctx={id};modal(`<h3>Вернуть поставку ${id}</h3><div class="fld"><span>Причина (обязательно)</span><div class="input"><input id="rr" value="Счёт на другую сумму"></div></div>`+mfoot('Вернуть','retSup'))}
+/* =============== supply builder =============== */
+function openBuilder(pj,seller,pre,rf){
+  const cand=D.POS.filter(p=>chain(p)==='AT_BUYER');if(!cand.length){toast('Нет позиций у закупщика');return}
+  const projects=[...new Set(cand.map(p=>p.pj))];pj=pj||(pre&&pre.length?P(pre[0]).pj:projects[0]);
+  const sellers=[...new Set(cand.filter(p=>p.pj===pj).map(p=>p.seller))];
+  if(!seller){if(pre&&pre.length){const c={};pre.forEach(i=>{const s=P(i).seller;c[s]=(c[s]||0)+1});seller=Object.keys(c).sort((a,b)=>c[b]-c[a])[0]}else seller=sellers[0]}
+  B={pj,seller,picks:{},rf:rf||'',qq:'',del:{amt:0},ext:[]};(pre||[]).forEach(i=>{const p=P(i);B.picks[i]={n:p.q,bp:Math.round(p.sale*0.78)}});drawBuilder()}
+function drawBuilder(){
+  const cand=D.POS.filter(p=>chain(p)==='AT_BUYER');const projects=[...new Set(cand.map(p=>p.pj))];
+  const cs=cand.filter(p=>p.pj===B.pj&&(!B.rf||p.req===B.rf)&&(!B.qq||(p.mat+p.req).toLowerCase().includes(B.qq.toLowerCase())));
+  const mine=cs.filter(p=>p.seller===B.seller),other=cs.filter(p=>p.seller!==B.seller);const reqs=[...new Set(cand.filter(p=>p.pj===B.pj).map(p=>p.req))];
+  const row=p=>{const on=!!B.picks[p.id];return `<div class="pr ${on?'on':''}" data-pick="${p.id}"><span class="cb ${on?'on':''}">${on?'✓':''}</span><div class="g"><b>${p.mat}</b><span class="meta">${qt(p)} · лимит ${money(p.sale)}${p.seller!==B.seller?' · по смете: '+p.seller:''}</span></div><span class="chip req">${p.req}</span></div>`};
+  const allSellers=[...new Set(cand.filter(p=>p.pj===B.pj).map(p=>p.seller).concat(['Dulux']))];
+  modal(`<div class="bh"><h3>Новая поставка</h3><div class="input" style="width:230px"><select id="bpj">${projects.map(p=>`<option ${p===B.pj?'selected':''}>${p}</option>`).join('')}</select></div><div class="input" style="width:210px">🏬 <select id="bsl">${allSellers.map(p=>`<option ${p===B.seller?'selected':''}>${p}</option>`).join('')}</select></div><span class="meta">Один проект, один поставщик</span><div style="flex:1"></div><button class="btn sm" data-closem>✕</button></div>
+  <div class="bb"><div class="bp"><div class="t">Позиции заявок проекта <span class="meta">${cs.length}</span><div class="input" style="height:30px;flex:1;min-width:120px">🔍 <input id="bq" placeholder="Поиск" value="${B.qq}"></div><div class="seg"><button data-rf="" class="${!B.rf?'on':''}">Все заявки</button>${reqs.map(r=>`<button data-rf="${r}" class="${B.rf===r?'on':''}">${r}</button>`).join('')}</div></div>
+   <div class="sc"><div class="sh">У ${B.seller} (${mine.length}) <a data-pickall style="text-transform:none;margin-left:8px;letter-spacing:0">Выбрать всё</a></div>${mine.map(row).join('')||'<div class="meta">Нет позиций</div>'}${other.length?`<div class="sh">У других поставщиков (${other.length}), поставщик изменится</div>${other.map(row).join('')}`:''}</div></div>
+   <div class="bp r"><div class="t">Состав поставки <span class="meta" id="bcnt"></span></div><div class="sc"><div id="bsel" style="display:flex;flex-direction:column;gap:6px"></div>
+    <div class="blk"><div class="bt">🚚 Доставка от поставщика <span class="meta">уйдёт в себестоимость товаров (пропорционально закупке)</span></div><div class="two"><div class="fld"><span>Стоимость доставки, нетто</span><div class="input"><input id="dam" type="number" min="0" value="${B.del.amt}"><span>zł</span></div></div><div class="fld"><span>НДС доставки</span><div class="input"><select><option>23%</option><option>8%</option></select></div></div></div><div class="meta" id="dnote"></div></div>
+    <div class="blk"><div class="bt">＋ Доп. закупки <span class="meta">создают новую проформу клиенту</span></div><div id="bext" style="display:flex;flex-direction:column;gap:6px"></div><button class="btn sm" data-exadd style="align-self:flex-start">＋ Доп. закупка</button><div class="callout" id="enote" style="display:none"></div></div></div></div></div>
+  <div class="bf"><div class="tt">Закупка нетто<b id="tb1">—</b></div><div class="tt">Доставка<b id="tbd">—</b></div><div class="tt">Себестоимость<b id="tbc">—</b></div><div class="tt">К оплате брутто<b id="tb3">—</b></div><div class="tt">Лимит продажи<b id="tb4">—</b></div><div class="tt">Маржа<b id="tb5">—</b></div><div class="tt">Допы: закупка → клиенту<b id="tbe">—</b></div><div class="sp"></div><button class="btn" data-closem>Отмена</button><button class="btn" data-confirm="bld" id="b1">Создать поставку</button><button class="btn pri" data-confirm="bldInv" id="b2">Создать и прикрепить счёт</button></div>`,'wide');
+  drawSel();drawExt();
+  el('bpj').onchange=e=>{B.pj=e.target.value;B.picks={};B.rf='';const s=[...new Set(cand.filter(p=>p.pj===B.pj).map(p=>p.seller))];B.seller=s[0]||B.seller;drawBuilder()};
+  el('bsl').onchange=e=>{B.seller=e.target.value;drawBuilder()};
+  el('bq').oninput=e=>{B.qq=e.target.value;drawBuilder();const n=el('bq');n.focus();n.setSelectionRange(B.qq.length,B.qq.length)}}
+function drawSel(){const ids=Object.keys(B.picks).map(Number);el('bcnt').textContent=ids.length?ids.length+' поз.':'';
+  el('bsel').innerHTML=ids.length?ids.map(i=>{const p=P(i),k=B.picks[i];return `<div class="sel-r"><div><b>${p.mat}</b><div class="meta"><span class="chip req">${p.req}</span> лимит ${money(p.sale)}${p.seller!==B.seller?` · <span class="chip out">поставщик: ${p.seller} → ${B.seller}</span>`:''}</div></div><a data-unpick="${i}">убрать</a><div class="ins">Кол-во <input type="number" min="1" max="${p.q}" value="${k.n}" data-n="${i}"> из ${p.q} ${p.u} · Закупка нетто, за всё <input type="number" value="${k.bp}" data-bp="${i}"><span class="chip ${k.bp>p.sale*k.n/p.q?'bad':'ok'}" id="lim${i}">${k.bp>p.sale*k.n/p.q?'выше лимита':'в пределах'}</span><span class="meta">Себестоимость <b id="cost${i}" style="color:var(--foreground)"></b></span></div></div>`}).join(''):'<div class="meta" style="padding:20px;text-align:center">Отметьте позиции слева. Можно брать из разных заявок.</div>';totals()}
+function drawExt(){el('bext').innerHTML=B.ext.length?B.ext.map((x,i)=>`<div class="exr"><div class="input"><input data-exf="n" data-i="${i}" value="${x.n}" placeholder="Название"></div><div class="input"><select data-exf="k" data-i="${i}"><option ${x.k==='Товар'?'selected':''}>Товар</option><option ${x.k==='Услуга'?'selected':''}>Услуга</option></select></div><div class="input"><input data-exf="bp" data-i="${i}" type="number" value="${x.bp}" title="Закупка нетто"></div><div class="input"><input data-exf="sp" data-i="${i}" type="number" value="${x.sp}" title="Предлагаемая цена клиенту"></div><a data-exdel="${i}">убрать</a></div>`).join('')+'<div class="meta">Название · тип · закупка нетто · цена клиенту (менеджер подтвердит в проформе)</div>':'<div class="meta">Нет доп. закупок. Например подъём на этаж.</div>';totals()}
+function alloc(){const ids=Object.keys(B.picks).map(Number);const D0=+B.del.amt||0;const items=ids.map(i=>({t:'p',i,bp:B.picks[i].bp})).concat(B.ext.map((x,i)=>({t:'e',i,bp:+x.bp||0,skip:x.k!=='Товар'||!x.n.trim()})).filter(x=>!x.skip));
+  const sum=items.reduce((a,x)=>a+x.bp,0);const out={p:{},e:{}};items.forEach(x=>{out[x.t][x.i]=sum?D0*x.bp/sum:0});return{out,D:D0,n:items.length}}
+function totals(){const ids=Object.keys(B.picks).map(Number),ex=B.ext.filter(x=>x.n.trim());const{out,D:d,n}=alloc();let bn=0,lim=0,cost=0;
+  ids.forEach(i=>{const p=P(i),k=B.picks[i];bn+=k.bp;lim+=p.sale*k.n/p.q;cost+=k.bp+(out.p[i]||0);const e=el('cost'+i);if(e)e.textContent=money(k.bp+(out.p[i]||0))+(out.p[i]?' (+'+money(out.p[i])+')':'')});
+  const eb=ex.reduce((a,x)=>a+(+x.bp||0),0),es=ex.reduce((a,x)=>a+(+x.sp||0),0),any=ids.length||ex.length;
+  el('tb1').textContent=any?money(bn+eb):'—';el('tbd').textContent=d?money(d):'—';el('tbc').textContent=any?money(bn+eb+d):'—';el('tb3').textContent=any?money((bn+eb+d)*1.23):'—';
+  el('tb4').textContent=ids.length?money(lim):'—';el('tb5').textContent=ids.length?Math.round((1-cost/lim)*100)+'%':'—';el('tbe').textContent=ex.length?money(eb)+' → '+money(es):'—';
+  el('dnote').textContent=d?(n?`${money(d)} распределяется на ${n} поз. пропорционально закупке. Услуги доли не получают.`:'Нет товаров для распределения'):'Доставка не добавлена';
+  const en=el('enote');if(ex.length){en.style.display='';en.textContent=`Доп. закупки на ${money(es)} войдут в поставку. Менеджер получит уведомление и создаст клиенту новую проформу.`}else en.style.display='none';
+  el('b1').disabled=el('b2').disabled=!ids.length}
+function createSupply(){const ids=Object.keys(B.picks).map(Number),{out,D:d}=alloc();const id='SP-'+(D.seq.sp++);
+  D.ORD.push({id,pj:B.pj,seller:B.seller,status:'DRAFT',created:'10.06',del:d});
+  ids.forEach(i=>{const p=P(i),k=B.picks[i],sh=out.p[i]||0,chg=p.seller!==B.seller;
+    if(k.n<p.q){const part={...p,id:uid(),q:k.n,sale:Math.round(p.sale*k.n/p.q),buy:k.bp,cost:k.bp+sh,ord:id,seller:B.seller,changed:chg,isNew:false};p.sale-=part.sale;p.q-=k.n;p.rest=true;D.POS.push(part)}
+    else{p.ord=id;p.buy=k.bp;p.cost=k.bp+sh;p.seller=B.seller;p.changed=chg;p.isNew=false}});
+  const ex=B.ext.filter(x=>x.n.trim());
+  ex.forEach((x,k)=>D.POS.push({id:uid(),pj:B.pj,mat:x.n,work:'Доп. закупка',room:'—',q:1,u:'шт.',seller:B.seller,sale:+x.sp||0,buy:+x.bp||0,cost:(+x.bp||0)+(out.e[B.ext.indexOf(x)]||0),status:'WITH_BUYER',ord:id,extra:true,unpaid:true,kind:x.k}));
+  if(ex.length)D.NOTES.MGR.unshift({t:'Закупщик добавил доп. закупки',s:`Поставка ${id} · ${ex.length} поз. · предложено ${money(ex.reduce((a,x)=>a+(+x.sp||0),0))} · создайте проформу`,open:id,u:true});
+  selected.clear();return id}
+/* =============== actions =============== */
+function notify(r,t,s,open){D.NOTES[r].unshift({t,s,open,u:true})}
+function releasePf(f){ // PAID: positions IN_PROFORMA -> WITH_BUYER, request created
+  const ps=posOf.pf(f.id);ps.forEach(p=>{if(p.unpaid)p.unpaid=false;if(p.status==='IN_PROFORMA'){p.status='WITH_BUYER';p.isNew=true}});
+  const reqPs=ps.filter(p=>!p.extra&&p.status==='WITH_BUYER'&&!p.req);
+  if(reqPs.length){const id='BR-'+(D.seq.br++);D.REQS.push({id,pj:f.pj,pf:f.id,mgr:'Анна К.',created:'10.06'});reqPs.forEach(p=>p.req=id);notify('BUY','Новая заявка '+id,`Проформа ${f.id} оплачена · ${reqPs.length} поз.`,id)}
+  notify('MGR','Проформа '+f.id+' оплачена','Позиции переданы закупщику',f.id);toast(`${f.id} оплачена. Позиции переданы закупщику${reqPs.length?', создана заявка':''}`)}
+function sendSup(o){o.status='SENT';posOf.ord(o.id).forEach(p=>p.status='ORDERED');notify('FIN','Поставка '+o.id+' ожидает оплаты',`${o.seller} · ${money(o.invoice?o.invoice.amount:ordBuy(o))} · ${o.invoice?'счёт '+o.invoice.no:'№ '+o.ref}`,o.id);toast(`${o.id}: «Ожидает оплаты». Финансист получил уведомление`)}
+function doAct(k,a,b){
+  if(k==='choose')return mChoose(+a);
+  if(k==='sendAppr'){const p=P(+a);p.status='PROPOSED';p.round='PROPOSAL';p.rounds.push({kind:'PROPOSAL',sent:'10.06',decision:'Ждёт клиента',by:'—',mat:p.mat,price:p.sale});return toast('Отправлено клиенту на согласование')}
+  if(k==='accept'&&!isNaN(+a))return mAccept(+a);
+  if(k==='accept'){const s=SH(a);s.status='ACCEPTED';posOf.ord(s.ord).forEach(p=>{p.status='RECEIVED';p.unpaid=p.unpaid});return toast('Позиции приняты на объекте')}
+  if(k==='analog')return mAnalog(+a);
+  if(k==='toPf')return mToPf([+a]);if(k==='toPfSel')return mToPf([...selected]);
+  if(k==='payPf')return mPayPf(a);
+  if(k==='issue'){const f=PF(a);f.status='ISSUED';f.issued='10.06';posOf.pf(a).forEach(p=>{if(p.status==='ACCEPTED')p.status='IN_PROFORMA'});return toast('Проформа '+a+' выставлена клиенту')}
+  if(k==='toSup')return openBuilder(null,null,[+a]);if(k==='toSupSel')return openBuilder(null,null,[...selected]);
+  if(k==='build'){if(a){const[pj,sl]=a.split('|');return openBuilder(pj,sl,D.POS.filter(p=>chain(p)==='AT_BUYER'&&p.pj===pj&&p.seller===sl).map(p=>p.id))}return openBuilder(null,null,[])}
+  if(k==='buildReq'){const r=RQ(a);return openBuilder(r.pj,null,posOf.req(a).filter(p=>!p.ord).map(p=>p.id))}
+  if(k==='selAll'){const[pj,sl]=a.split('|');D.POS.filter(p=>chain(p)==='AT_BUYER'&&p.pj===pj&&p.seller===sl).forEach(p=>selected.add(p.id));return}
+  if(k==='openSup'||k==='openDl'){const p=P(+a);return openDoc(k==='openSup'?p.ord:p.ship)}
+  if(k==='openBoard'){view='board';return}
+  if(k==='contact')return toast('Звонок перевозчику '+SH(P(+a).ship).carrier);
+  if(k==='invoice')return mInvoice(a);if(k==='sendSup')return sendSup(OR(a));
+  if(k==='paySup'){const id=isNaN(+a)?a:P(+a).ord;return mPaySup(id)}
+  if(k==='retSup')return mReturn(a);
+  if(k==='carrier'){const id=isNaN(+a)?a:P(+a).ord;return mCarrier(id)}}
+function confirmM(c){const id=ctx.id;
+  if(c==='choose'){const p=P(id),o=ctx.opts[ctx.pick];p.mat=o[0];p.seller=o[1];p.sale=o[2];p.status='PLANNED';p.alts.push(...ctx.opts.filter((x,i)=>i!==ctx.pick).map(x=>({d:'10.06',mat:x[0],seller:x[1],price:x[2],result:'Найден, не выбран'})));toast('Материал выбран: '+o[0])}
+  if(c==='analog'){const p=P(id),o=ctx.opts[ctx.pick];p.pending={mat:o[0],seller:o[1],sale:o[2]};p.status='PROPOSED';p.round='ANALOG';ctx.opts.forEach((x,i)=>p.alts.push({d:'10.06',mat:x[0],seller:x[1],price:x[2],result:i===ctx.pick?'Предложен клиенту':'Найден, не предложен'}));p.rounds.push({kind:'ANALOG',sent:'10.06',decision:'Ждёт клиента',by:'—',mat:o[0],price:o[2]});toast('Аналог отправлен клиенту. Ждём принятия материала и цены')}
+  if(c==='accept'){const p=P(id);const rd=[...p.rounds].reverse().find(x=>x.decision==='Ждёт клиента');if(rd){rd.decision='Принято клиентом';rd.decided='10.06';rd.by='Менеджер (от имени клиента)'}const al=[...p.alts].reverse().find(x=>x.result==='Предложен клиенту');if(al&&p.pending)al.result='Принят клиентом';if(p.pending){Object.assign(p,p.pending);delete p.pending}p.status='ACCEPTED';p.round=null;toast('Решение клиента записано: утверждено')}
+  if(c==='toPf'||c==='toPfDraft'){const ps=ctx.ids.map(P);ps.forEach(p=>{const i=document.querySelector(`[data-sp="${p.id}"]`);if(i)p.sale=+i.value||0});
+    const fid='PF-'+(D.seq.pf++);const f={id:fid,pj:ps[0].pj,delivery:+el('pdel').value||0,vat:+el('pvat').value,status:c==='toPf'?'ISSUED':'DRAFT',pay:[],issued:c==='toPf'?'10.06':null};D.PFS.push(f);
+    ps.forEach(p=>{p.pf=fid;if(c==='toPf'&&p.status==='ACCEPTED')p.status='IN_PROFORMA';if(p.status==='ACCEPTED')p.status='ACCEPTED'});selected.clear();toast(`Проформа ${fid} ${c==='toPf'?'выставлена клиенту':'сохранена как черновик'}`)}
+  if(c==='payPf'){const f=PF(id),rest=pfTotal(f)-pfPaid(f);let pay;
+    if(ctx.kind==='Банк'){const t=ctx.tx[ctx.txi];pay={kind:'Банк',amt:Math.min(t[2],rest),date:t[0],ref:`Проводка ${t[0]} · ${t[1]}`}}
+    else{const amt=Math.min(+el('cashAmt').value||0,rest);if(amt<=0){toast('Введите сумму');return}pay={kind:'Наличные',amt,date:'10.06',ref:'Принял '+el('cashBy').value}}
+    f.pay.push(pay);f.status=pfPaid(f)>=pfTotal(f)-0.5?'PAID':'PARTIALLY_PAID';if(f.status==='PAID')releasePf(f);else toast('Оплата учтена, проформа частично оплачена')}
+  if(c==='invoice'||c==='invoiceSend'){const o=OR(id);o.invoice={file:o.invoice?o.invoice.file:'Счёт_'+o.seller.split(' ')[0]+'.pdf',no:el('in').value,amount:+el('ia').value,due:el('id').value};if(c==='invoiceSend')sendSup(o);else toast('Счёт прикреплён к '+id)}
+  if(c==='paySup'){const o=OR(id);o.status='PAID';o.pay=ctx.kind==='Банк'?{kind:'Банк',ref:'Проводка 07.06 · '+o.seller,date:'07.06'}:{kind:'Вручную',ref:'Касса офиса',date:'10.06'};posOf.ord(id).forEach(p=>p.status='SUPPLIER_PAID');
+    notify('BUY','Поставка '+id+' оплачена','Внесите перевозчика и трекинг. Доставка ждёт данных',id);toast(`${id} оплачена. Ждёт перевозчика`)}
+  if(c==='retSup'){const o=OR(id);o.status='DRAFT';o.returnReason=(el('rr')?el('rr').value:'Возврат финансистом');posOf.ord(id).forEach(p=>p.status='WITH_BUYER');notify('BUY','Поставка '+id+' возвращена',o.returnReason,id);toast('Поставка возвращена закупщику')}
+  if(c==='carrier'){const o=OR(id),sid='DL-'+(D.seq.dl++);D.SHIP.push({id:sid,ord:id,carrier:el('cn').value,track:el('ct').value,window:el('cp').value,driver:el('cc').value,status:'IN_TRANSIT'});posOf.ord(id).forEach(p=>{p.status='IN_DELIVERY';p.ship=sid});toast(`Создана доставка ${sid}: ${el('cn').value}, трекинг ${el('ct').value}`)}
+  if(c==='bld'||c==='bldInv'){const sid=createSupply();closeM();toast(`Создана поставка ${sid}${'. Дальше: счёт'}`);render();if(c==='bldInv')mInvoice(sid);return}
+  closeM();el('dr').classList.remove('on');render()}
+function mobileFilters(){const tab=ui.tab,T=TABS[tab];const cols=T.order.filter(k=>T.cols[k]);
+  modal(`<h3>Фильтры и сортировка</h3>${cols.map(k=>`<details style="border:1px solid var(--border);border-radius:8px;padding:8px 12px"><summary style="cursor:pointer;font-weight:500">${T.cols[k].l}${ts[tab].filters[k]?' ●':''}</summary>${popup(tab,k,true)}<div style="margin-top:6px"><button class="btn sm" data-sort="${k}">Сортировать</button></div></details>`).join('')}<div style="display:flex;justify-content:flex-end"><button class="btn pri" data-closem>Готово</button></div>`);mfOpen=false}
+/* =============== events =============== */
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-nav],[data-tab],[data-stage],[data-sort],[data-filter],[data-clrf],[data-sel],[data-pclr],[data-papply],[data-pclose],[data-open],[data-act],[data-dl],[data-dclose],[data-closem],[data-confirm],[data-kind],[data-tx],[data-pickopt],[data-note],[data-role],[data-vp],[data-mcol],[data-mf],[data-card],[data-mat],[data-mview],[data-pick],[data-unpick],[data-pickall],[data-rf],[data-exadd],[data-exdel],#clr,#unsel,#bellb,#reset,#resetView');
+  if(!t){if(!e.target.closest('.pop')&&!e.target.closest('#nt')&&(openF||el('nt').classList.contains('on'))){openF=null;el('nt').classList.remove('on');render()}return}
+  const d=t.dataset,S=ts[ui.tab==='x'?'items':(view==='board'?'board':ui.tab)];
+  if(B){ // builder
+    if(d.pick!==undefined){const i=+d.pick,p=P(i);B.picks[i]?delete B.picks[i]:B.picks[i]={n:p.q,bp:Math.round(p.sale*0.78)};drawBuilder();return}
+    if(d.unpick){delete B.picks[d.unpick];drawBuilder();return}
+    if(d.pickall!==undefined){D.POS.filter(p=>chain(p)==='AT_BUYER'&&p.pj===B.pj&&p.seller===B.seller&&(!B.rf||p.req===B.rf)).forEach(p=>{if(!B.picks[p.id])B.picks[p.id]={n:p.q,bp:Math.round(p.sale*0.78)}});drawBuilder();return}
+    if(d.rf!==undefined){B.rf=d.rf;drawBuilder();return}
+    if(d.exadd!==undefined){B.ext.push({n:'Подъём на этаж',k:'Услуга',bp:60,sp:90});drawExt();return}
+    if(d.exdel!==undefined){B.ext.splice(+d.exdel,1);drawExt();return}}
+  if(d.pickopt!==undefined){ctx.pick=+d.pickopt;document.querySelectorAll('[data-pickopt]').forEach(x=>{x.classList.toggle('on',x===t);x.querySelector('input').checked=x===t});return}
+  if(d.tx!==undefined){ctx.txi=+d.tx;document.querySelectorAll('[data-tx]').forEach(x=>{x.classList.toggle('on',x===t);x.querySelector('input').checked=x===t});return}
+  if(d.kind){ctx.kind=d.kind;document.querySelectorAll('[data-kind]').forEach(x=>{x.classList.toggle('on',x===t);x.querySelector('input').checked=x===t});el('pBank').style.display=d.kind==='Банк'?'':'none';el('pCash').style.display=d.kind==='Наличные'?'':'none';return}
+  if(d.act){const[k,a,b]=d.act.split(':');el('dr').classList.remove('on');const r=doAct(k,a,b);render();return}
+  if(d.confirm){confirmM(d.confirm);return}
+  if(d.closem!==undefined){closeM();return}
+  if(d.dclose!==undefined){el('dr').classList.remove('on');return}
+  if(d.dl){toast('Скачивание '+d.dl+'.pdf');return}
+  if(d.open){const id=d.open;if(/^PF|^BR|^SP|^DL/.test(id))openDoc(id);return}
+  if(d.card){const p=P(+d.card);p.isNew=false;render();openMat(p.id);return}
+  if(d.mview){matView=d.mview;openMat(ctx.matId);return}
+  if(d.mat){if(e.target.closest('.cb,button,a,input,select'))return;openMat(+d.mat);return}
+  if(d.note!==undefined){const n=D.NOTES[role][+d.note];n.u=false;el('nt').classList.remove('on');render();openDoc(n.open);return}
+  if(d.nav){view=d.nav;selected.clear()}
+  else if(d.tab){ui.tab=d.tab;selected.clear();openF=null}
+  else if(d.stage){ui.stage=d.stage;selected.clear()}
+  else if(d.sort){const s=S.sorts.find(x=>x.k===d.sort);if(!s)S.sorts.push({k:d.sort,d:'asc'});else if(s.d==='asc')s.d='desc';else S.sorts=S.sorts.filter(x=>x.k!==d.sort)}
+  else if(d.filter){openF=openF===d.filter?null:d.filter}
+  else if(d.clrf){delete S.filters[d.clrf]}
+  else if(d.sel){const id=+d.sel;selected.has(id)?selected.delete(id):selected.add(id)}
+  else if(d.pclr){delete S.filters[d.pclr];openF=null}
+  else if(d.papply){const k=d.papply,cell=t.closest('.pop');if(TABS[ui.tab].cols[k].t==='e'){const v=[...cell.querySelectorAll('[data-ev]:checked')].map(x=>x.dataset.ev);v.length?S.filters[k]={type:'e',v}:delete S.filters[k]}else{const v=cell.querySelector('[data-pv]').value.trim();v?S.filters[k]={type:'s',v}:delete S.filters[k]}openF=null;if(el('m').classList.contains('on'))closeM()}
+  else if(d.pclose!==undefined){openF=null}
+  else if(d.role){role=d.role;selected.clear();el('dr').classList.remove('on');el('nt').classList.remove('on')}
+  else if(d.vp){mobile=d.vp==='m'}
+  else if(d.mcol){mcol=d.mcol}
+  else if(d.mf!==undefined){mfOpen=true}
+  else if(t.id==='clr'){S.filters={};S.sorts=[];S.q=''}
+  else if(t.id==='resetView'){const key=view==='board'?'board':ui.tab;ts[key]={q:'',filters:{},sorts:[]};localStorage.removeItem('foremen:table:'+KEYS[key]);if(key==='items')ui.stage='all'}
+  else if(t.id==='unsel'){selected.clear()}
+  else if(t.id==='bellb'){el('nt').classList.toggle('on');return}
+  else if(t.id==='reset'){D=init();Object.keys(KEYS).forEach(k=>{ts[k]={q:'',filters:{},sorts:[]};localStorage.removeItem('foremen:table:'+KEYS[k])});ui={tab:'items',stage:'all'};selected.clear();el('dr').classList.remove('on');closeM();toast('Демо сброшено')}
+  render()});
+document.addEventListener('input',e=>{const d=e.target.dataset;
+  if(el('pdel')&&(e.target.id==='pdel'||e.target.id==='pvat'||d.sp)&&ctx.ids){pfTot()}
+  if(!B)return;
+  if(d.n){const p=P(+d.n);B.picks[d.n].n=Math.min(p.q,Math.max(1,+e.target.value||1))}
+  if(d.bp){B.picks[d.bp].bp=+e.target.value||0}
+  if(d.n||d.bp){const i=d.n||d.bp,p=P(+i),k=B.picks[i],ok=k.bp<=p.sale*k.n/p.q,l=el('lim'+i);l.className='chip '+(ok?'ok':'bad');l.textContent=ok?'в пределах':'выше лимита'}
+  if(d.exf){const x=B.ext[+d.i];x[d.exf]=['bp','sp'].includes(d.exf)?(+e.target.value||0):e.target.value}
+  if(e.target.id==='dam')B.del.amt=+e.target.value||0;
+  if(d.n||d.bp||d.exf||e.target.id==='dam')totals()});
+render();
+</script>
+</body>
+</html>

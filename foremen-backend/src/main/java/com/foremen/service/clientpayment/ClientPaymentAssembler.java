@@ -113,7 +113,9 @@ public class ClientPaymentAssembler {
                     pf.getTotalNet(), pf.getTotalVat(), pf.getReleasedAt(), pf.getCancelledAt(),
                     pf.getCancelReason(), pf.getPdfLanguage(),
                     pf.getPdfObjectKey() != null && !pf.getPdfObjectKey().isBlank(),
-                    accountHidden ? null : p.getBankAccountSnapshot(), lineDtos, payments == null ? List.of() : payments);
+                    accountHidden ? null : p.getBankAccountSnapshot(), lineDtos, payments == null ? List.of() : payments,
+                    pf.getDeliveryNet(), pf.getDeliveryVatRate() == null ? null : pf.getDeliveryVatRate().getId(),
+                    List.of());
         }
         return new ClientPaymentDto(p.getId(), p.getProject() == null ? null : p.getProject().getId(), kind,
                 display, p.getStatus(), overdue, p.getDueDate(), p.getCurrency(), amount, paid, remaining,

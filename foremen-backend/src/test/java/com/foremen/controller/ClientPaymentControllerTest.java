@@ -46,7 +46,7 @@ class ClientPaymentControllerTest {
 
     private final ClientPaymentService service = mock(ClientPaymentService.class);
     private final PaymentScheduleService scheduleService = mock(PaymentScheduleService.class);
-    private final ClientPaymentController controller = new ClientPaymentController(service, null, null, null,
+    private final ClientPaymentController controller = new ClientPaymentController(service, null, null, null, null,
             scheduleService, null, null, null, null, null, null, null);
 
     @Test
@@ -66,7 +66,7 @@ class ClientPaymentControllerTest {
             assertThat(resolver.classifyCompleteness(new HandlerMethod(controller, m))).as(m.getName())
                     .isEqualTo(Completeness.COMPLETE);
         }
-        assertThat(handlers).isEqualTo(24);
+        assertThat(handlers).isEqualTo(27);
     }
 
     @Test

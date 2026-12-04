@@ -42,9 +42,11 @@ class ProformaPaymentServiceTest {
     private final EntityManager em = mock(EntityManager.class);
     private final List<Object> events = new ArrayList<>();
     private final PurchasePositionDao positionDao = mock(PurchasePositionDao.class);
-    private final ProformaPaymentService service = new ProformaPaymentService(dao, linkDao,
-            new ProformaReleaseService(lineDao, lifecycle, events::add, new ClientUnpaidClearer(positionDao)),
-            proformaService, em);
+    private final ProformaPaymentService service = new ProformaPaymentService(
+            new ProformaPaymentRecompute(dao, linkDao,
+                    mock(com.foremen.dao.ClientProformaCashPaymentDao.class),
+                    new ProformaReleaseService(lineDao, lifecycle, events::add, new ClientUnpaidClearer(positionDao)),
+                    proformaService, em));
 
     private ClientProformaEntity proforma;
 

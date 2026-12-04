@@ -61,4 +61,8 @@ public interface PurchasePositionDao extends AdminDao<PurchasePositionEntity, Lo
     @Query("SELECT b.id FROM PurchasePositionEntity p LEFT JOIN p.purchaseRequest r "
             + "LEFT JOIN r.assignedBuyer b WHERE p.id = :positionId")
     Long findAssignedBuyerId(@Param("positionId") Long positionId);
+
+    /** Id of the purchase request owning the position, or {@code null} (FOR-11-07 R11.2 board deep link). */
+    @Query("SELECT r.id FROM PurchasePositionEntity p LEFT JOIN p.purchaseRequest r WHERE p.id = :positionId")
+    Long findPurchaseRequestId(@Param("positionId") Long positionId);
 }

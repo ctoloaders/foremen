@@ -1,5 +1,6 @@
 package com.foremen.service.procurement.proforma;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -22,6 +23,7 @@ import com.foremen.service.document.CompanyProfileService;
 import com.foremen.service.document.pdf.InMemoryMultipartFile;
 import com.foremen.service.document.pdf.PdfRenderer;
 import com.foremen.service.image.ImageStorage;
+import com.foremen.service.procurement.planner.PositionMoneyMath;
 
 /**
  * FOR-11-03 (R4.4, R4.5, R4.7): renders the proforma PDF and keeps it in object storage.
@@ -79,7 +81,7 @@ public class ProformaPdfService {
      *                             account is missing; 502 {@code pdf.failed} when rendering or storing fails
      */
     public String render(ClientProformaEntity proforma, List<ClientProformaLineEntity> lines, String language) {
-        ProformaDocModel model = buildModel(proforma, lines);
+        ProformaDocModel model = buildModel(proforma, lines, language);
         ProformaPdfLabels labels = ProformaPdfLabels.forLanguage(language);
         try {
             byte[] pdf = pdfRenderer.renderToPdf(htmlBuilder.build(model, labels));
@@ -121,6 +123,23 @@ public class ProformaPdfService {
     }
 
     ProformaDocModel buildModel(ClientProformaEntity proforma, List<ClientProformaLineEntity> lines) {
+        return buildModel(proforma, lines, proforma.getPdfLanguage());
+    }
+
+    /** FOR-11-07 (R13.1): the delivery charge is printed as one more line, after the position lines. */
+    static void addDeliveryLine(ClientProformaEntity proforma, List<ProformaDocModel.Line> docLines,
+                                String language) {
+        BigDecimal rate = proforma.getDeliveryVatRate() == null ? null : proforma.getDeliveryVatRate().getRate();
+        PositionMoneyMath.Line d = ProformaTotalsCalculator.deliveryLine(proforma.getDeliveryNet(), rate);
+        if (d != null) {
+            docLines.add(new ProformaDocModel.Line(docLines.size() + 1,
+                    ProformaPdfLabels.forLanguage(language).get("delivery"), null, BigDecimal.ONE, null,
+                    proforma.getDeliveryNet(), rate, d.net(), d.vat(), d.gross()));
+        }
+    }
+
+    ProformaDocModel buildModel(ClientProformaEntity proforma, List<ClientProformaLineEntity> lines,
+                                String language) {
         CompanyProfileDto company = companyProfileService.get();
         ProjectEntity project = proforma.getProject();
         // R4.6: an issued payment renders its snapshot; a preview uses the effective account.
@@ -148,6 +167,7 @@ public class ProformaPdfService {
                     l.getQuantity(), l.getUnitName(), l.getUnitSaleNet(), l.getVatRatePercent(),
                     l.getNet(), l.getVat(), l.getGross()));
         }
+        addDeliveryLine(proforma, docLines, language);
         return new ProformaDocModel(proforma.getNumber(), proforma.getIssueDate(), proforma.getDueDate(),
                 proforma.getCurrency(), company.fullName(), company.registeredAddress(), company.nip(),
                 bankAccount, buyerName, buyerAddress, buyerNip, docLines,

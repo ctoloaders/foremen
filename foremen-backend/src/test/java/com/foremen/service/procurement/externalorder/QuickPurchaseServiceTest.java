@@ -199,6 +199,132 @@ class QuickPurchaseServiceTest {
                 HttpStatus.NOT_FOUND, ExternalOrderService.POSITION_NOT_FOUND);
     }
 
+    // --- FOR-11-07 task 2.6 (R13.3, R15.3): quantityByPosition / purchaseNetByPosition ---
+
+    private static QuickPurchaseService.Request reqMaps(List<Long> ids, Set<Long> ack,
+                                                        Map<Long, BigDecimal> qty, Map<Long, BigDecimal> net) {
+        return new QuickPurchaseService.Request(ids, null, null, ack, null, qty, net);
+    }
+
+    private List<ExternalOrderServiceExtendedModel> createdModels(int expected) {
+        ArgumentCaptor<ExternalOrderServiceExtendedModel> cap =
+                ArgumentCaptor.forClass(ExternalOrderServiceExtendedModel.class);
+        verify(orderService, org.mockito.Mockito.times(expected)).create(cap.capture());
+        return cap.getAllValues();
+    }
+
+    @Test
+    void quantityAndPriceOverridesAreAppliedToTheLine() {
+        position(1, 3, 10L, "50.00", "80.00");
+        position(2, 3, 10L, "50.00", "80.00");
+
+        service.createOrders(reqMaps(List.of(1L, 2L), null,
+                Map.of(1L, new BigDecimal("1.5")), Map.of(1L, new BigDecimal("42.505"))));
+
+        var lines = createdModels(1).get(0).getLines();
+        assertThat(lines.get(0).getQuantity()).isEqualByComparingTo("1.500");
+        assertThat(lines.get(0).getUnitPurchaseNet()).isEqualByComparingTo("42.51");
+        // the position without an override keeps the whole quantity and the planned price
+        assertThat(lines.get(1).getQuantity()).isEqualByComparingTo("4");
+        assertThat(lines.get(1).getUnitPurchaseNet()).isEqualByComparingTo("50.00");
+    }
+
+    @Test
+    void quantityAboveRemainingIsRefusedAndNothingIsCreated() {
+        position(1, 3, 10L, "50.00", "80.00");
+
+        assertError(() -> service.createOrders(
+                        reqMaps(List.of(1L), null, Map.of(1L, new BigDecimal("4.001")), null)),
+                HttpStatus.CONFLICT, QuickPurchaseService.QUANTITY_EXCEEDS);
+        verify(orderService, never()).create(any(ExternalOrderServiceExtendedModel.class));
+    }
+
+    @Test
+    void quantityIsCheckedAgainstWhatLiveOrdersAlreadyCover() {
+        position(1, 3, 10L, "50.00", "80.00");
+        when(lineDao.existsLiveByPositionId(1L)).thenReturn(true);
+        List<Object[]> covered = new ArrayList<>();
+        covered.add(new Object[] {1L, new BigDecimal("3.000")});
+        when(lineDao.sumQuantityByPositionExcluding(anyCollection(), org.mockito.ArgumentMatchers.eq(-1L)))
+                .thenReturn(covered);
+
+        assertError(() -> service.createOrders(
+                        reqMaps(List.of(1L), null, Map.of(1L, new BigDecimal("1.5")), null)),
+                HttpStatus.CONFLICT, QuickPurchaseService.QUANTITY_EXCEEDS);
+
+        // within the remaining 1.000 a partial line on an already covered position is allowed
+        service.createOrders(reqMaps(List.of(1L), null, Map.of(1L, new BigDecimal("1")), null));
+        assertThat(createdModels(1).get(0).getLines().get(0).getQuantity()).isEqualByComparingTo("1");
+    }
+
+    @Test
+    void nonPositiveQuantityAndNegativePriceAreRefused() {
+        position(1, 3, 10L, "50.00", "80.00");
+
+        assertError(() -> service.createOrders(reqMaps(List.of(1L), null, Map.of(1L, BigDecimal.ZERO), null)),
+                HttpStatus.BAD_REQUEST, QuickPurchaseService.POSITIONS_INVALID);
+        assertError(() -> service.createOrders(
+                        reqMaps(List.of(1L), null, null, Map.of(1L, new BigDecimal("-1")))),
+                HttpStatus.CONFLICT, QuickPurchaseService.PRICE_REQUIRED);
+        verify(orderService, never()).create(any(ExternalOrderServiceExtendedModel.class));
+    }
+
+    @Test
+    void ceilingIsCheckedAgainstTheOverriddenPrice() {
+        position(1, 3, 10L, "50.00", "80.00");
+
+        assertThatThrownBy(() -> service.createOrders(
+                reqMaps(List.of(1L), null, null, Map.of(1L, new BigDecimal("95.00")))))
+                .isInstanceOfSatisfying(ForemenApiException.class,
+                        e -> assertThat(e.getMessageCode()).isEqualTo(ExternalOrderService.ABOVE_CEILING));
+
+        service.createOrders(reqMaps(List.of(1L), Set.of(1L), null, Map.of(1L, new BigDecimal("95.00"))));
+        assertThat(createdModels(1).get(0).getLines().get(0).isAboveCeilingAcknowledged()).isTrue();
+    }
+
+    /** R15.3 pin: omitting the maps (absent, null or empty) yields exactly the orders of the pre-07 shape. */
+    @Test
+    void omittingTheMapsYieldsTheSameOrdersAsBefore() {
+        position(1, 3, 10L, "50.00", "80.00");
+        position(2, 3, 20L, "60.00", "80.00");
+        position(3, 3, 10L, "70.00", "80.00");
+        List<Long> ids = List.of(1L, 2L, 3L);
+
+        QuickPurchaseService.Result legacy = service.createOrders(req(ids, null, null, null));
+        QuickPurchaseService.Result nullMaps = service.createOrders(reqMaps(ids, null, null, null));
+        QuickPurchaseService.Result emptyMaps = service.createOrders(reqMaps(ids, null, Map.of(), Map.of()));
+
+        assertThat(nullMaps.orders()).extracting(QuickPurchaseService.OrderRef::sellerId, QuickPurchaseService.OrderRef::lineCount)
+                .isEqualTo(legacy.orders().stream().map(o -> new org.assertj.core.groups.Tuple(o.sellerId(), o.lineCount())).toList());
+        assertThat(emptyMaps.orders()).extracting(QuickPurchaseService.OrderRef::sellerId, QuickPurchaseService.OrderRef::lineCount)
+                .isEqualTo(legacy.orders().stream().map(o -> new org.assertj.core.groups.Tuple(o.sellerId(), o.lineCount())).toList());
+
+        List<ExternalOrderServiceExtendedModel> models = createdModels(6);
+        for (int i = 0; i < 2; i++) {
+            ExternalOrderServiceExtendedModel base = models.get(i);
+            for (int run = 1; run <= 2; run++) {
+                ExternalOrderServiceExtendedModel other = models.get(run * 2 + i);
+                assertThat(other.getSellerId()).isEqualTo(base.getSellerId());
+                assertThat(other.getProjectId()).isEqualTo(base.getProjectId());
+                assertThat(other.getLines()).hasSameSizeAs(base.getLines());
+                for (int l = 0; l < base.getLines().size(); l++) {
+                    var a = base.getLines().get(l);
+                    var b = other.getLines().get(l);
+                    assertThat(b.getPositionId()).isEqualTo(a.getPositionId());
+                    assertThat(b.getQuantity()).isEqualByComparingTo(a.getQuantity());
+                    assertThat(b.getUnitPurchaseNet()).isEqualByComparingTo(a.getUnitPurchaseNet());
+                    assertThat(b.isAboveCeilingAcknowledged()).isEqualTo(a.isAboveCeilingAcknowledged());
+                }
+            }
+            // and the legacy lines carry the whole position quantity at the planned price
+            base.getLines().forEach(line -> assertThat(line.getQuantity()).isEqualByComparingTo("4"));
+        }
+        // an already-covered position stays refused without a quantity override (default unchanged)
+        when(lineDao.existsLiveByPositionId(1L)).thenReturn(true);
+        assertError(() -> service.createOrders(reqMaps(ids, null, null, null)),
+                HttpStatus.CONFLICT, ExternalOrderService.POSITION_NOT_PURCHASABLE);
+    }
+
     @Test
     void refusesPendingPositionWithoutMaterial() {
         position(1, 3, 10L, "50.00", "80.00").setPlannedMaterial(null);

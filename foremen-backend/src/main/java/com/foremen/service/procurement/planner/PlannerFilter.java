@@ -25,6 +25,7 @@ import com.foremen.service.procurement.planner.PlannerSliceRules.Slice;
  * @param externalOrderId only positions that have a line on this external order (FOR-11-03 R18.4)
  * @param noProforma     only positions without an active proforma line (FOR-11-03 R18.1)
  * @param noExternalOrder only positions without a line on a non-cancelled external order (FOR-11-03 R18.1)
+ * @param positionId     only this position (FOR-11-07 R16.9: the material card and its deep link read one row)
  */
 public record PlannerFilter(
         Long projectId,
@@ -40,7 +41,16 @@ public record PlannerFilter(
         Long proformaId,
         Long externalOrderId,
         boolean noProforma,
-        boolean noExternalOrder) {
+        boolean noExternalOrder,
+        Long positionId) {
+    /** The shape before the single-position filter (additive extension). */
+    public PlannerFilter(Long projectId, Set<PositionStatus> statuses, SourcingPath sourcingPath, Long requestId,
+                         boolean noRequest, BuyerMode buyer, Slice slice, boolean urgent, String q,
+                         boolean hideDelivered, Long proformaId, Long externalOrderId, boolean noProforma,
+                         boolean noExternalOrder) {
+        this(projectId, statuses, sourcingPath, requestId, noRequest, buyer, slice, urgent, q, hideDelivered,
+                proformaId, externalOrderId, noProforma, noExternalOrder, null);
+    }
 
     /** The FOR-11-01 shape without the FOR-11-03 filters (additive extension, R29.4). */
     public PlannerFilter(Long projectId, Set<PositionStatus> statuses, SourcingPath sourcingPath, Long requestId,
@@ -71,6 +81,12 @@ public record PlannerFilter(
     public PlannerFilter withoutSlice() {
         return new PlannerFilter(projectId, statuses, sourcingPath, requestId, noRequest, buyer,
                 Slice.ALL, urgent, q, hideDelivered, proformaId, externalOrderId,
-                noProforma, noExternalOrder);
+                noProforma, noExternalOrder, positionId);
+    }
+
+    /** The same filter restricted to one position. */
+    public PlannerFilter withPositionId(Long id) {
+        return new PlannerFilter(projectId, statuses, sourcingPath, requestId, noRequest, buyer, slice, urgent, q,
+                hideDelivered, proformaId, externalOrderId, noProforma, noExternalOrder, id);
     }
 }

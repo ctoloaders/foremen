@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foremen · Доставки · мокап</title>
+<style>
+/* Tokens copied from foremen-frontend/src/index.css (light theme, shadcn/zinc, Inter, radius 8px) */
+:root{--background:#fff;--foreground:#09090b;--border:#e4e4e7;--muted:#f4f4f5;--muted-foreground:#71717a;
+--destructive:#dc2626;--success:#16a34a;--warning:#ca8a04;--info:#2563eb;--primary:#18181b;--primary-foreground:#fafafa;--ring:#a1a1aa;--radius:8px}
+*{box-sizing:border-box;margin:0}
+body{font-family:Inter,-apple-system,BlinkMacSystemFont,sans-serif;font-size:14px;line-height:1.5;color:var(--foreground);background:#e9e9ec;padding:24px}
+h1{font-size:18px;font-weight:600;margin-bottom:4px}
+.lead{color:var(--muted-foreground);margin-bottom:20px;max-width:900px}
+.row{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start;margin-bottom:32px}
+.cap{font-size:12px;font-weight:600;color:var(--muted-foreground);text-transform:uppercase;letter-spacing:.04em;margin:0 0 8px}
+.col{display:flex;flex-direction:column}
+/* phone */
+.phone{width:375px;height:760px;background:var(--background);border-radius:28px;border:8px solid #18181b;overflow:hidden;display:flex;flex-direction:column;position:relative}
+.topbar{height:52px;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--border);flex:none}
+.topbar .proj{flex:1;display:flex;align-items:center;gap:6px;font-weight:600;border:1px solid var(--border);border-radius:var(--radius);height:36px;padding:0 10px;min-width:0}
+.topbar .proj span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ib{width:36px;height:36px;border:1px solid var(--border);border-radius:var(--radius);display:grid;place-items:center;position:relative;background:#fff;color:var(--foreground);font-size:15px}
+.ib .dot{position:absolute;top:-4px;right:-4px;background:var(--destructive);color:#fff;border-radius:99px;font-size:10px;min-width:16px;height:16px;display:grid;place-items:center;padding:0 4px}
+.toolbar{display:flex;gap:8px;padding:10px 12px 6px;flex:none}
+.input{flex:1;height:36px;border:1px solid var(--border);border-radius:var(--radius);padding:0 10px;display:flex;align-items:center;gap:6px;color:var(--muted-foreground)}
+.btn{height:36px;border-radius:var(--radius);border:1px solid var(--border);background:#fff;padding:0 12px;font-weight:500;display:inline-flex;align-items:center;gap:6px;font-size:14px;white-space:nowrap}
+.btn.pri{background:var(--primary);color:var(--primary-foreground);border-color:var(--primary)}
+.btn.sm{height:30px;padding:0 10px;font-size:13px}
+.badge-n{background:var(--primary);color:var(--primary-foreground);border-radius:99px;font-size:11px;min-width:18px;height:18px;display:inline-grid;place-items:center;padding:0 5px}
+/* stage pipeline */
+.stages{display:flex;gap:6px;overflow-x:auto;padding:4px 12px 10px;flex:none;scrollbar-width:none}
+.stage{flex:none;border:1px solid var(--border);border-radius:99px;height:32px;padding:0 12px;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:500;color:var(--muted-foreground);background:#fff}
+.stage b{font-weight:600;color:var(--foreground)}
+.stage.on{background:var(--primary);border-color:var(--primary);color:var(--primary-foreground)}
+.stage.on b{color:var(--primary-foreground)}
+.stage.alert b{color:var(--destructive)}
+.list{flex:1;overflow:auto;padding:4px 12px 12px;display:flex;flex-direction:column;gap:8px;background:#fafafa}
+.grp{font-size:12px;font-weight:600;color:var(--muted-foreground);padding:6px 2px 0;display:flex;justify-content:space-between}
+/* card */
+.card{background:#fff;border:1px solid var(--border);border-radius:var(--radius);padding:12px;display:flex;flex-direction:column;gap:8px}
+.card.empty{border-style:dashed;border-color:var(--ring)}
+.card .t{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.card .name{font-weight:600}
+.card .name.ph{color:var(--muted-foreground);font-weight:500;font-style:italic}
+.meta{color:var(--muted-foreground);font-size:12px;display:flex;flex-wrap:wrap;gap:4px 10px}
+.chip{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:99px;font-size:12px;font-weight:500;white-space:nowrap;background:var(--muted);color:#3f3f46}
+.chip.info{background:#dbeafe;color:#1d4ed8}.chip.warn{background:#fef3c7;color:#92400e}.chip.ok{background:#dcfce7;color:#166534}.chip.bad{background:#fee2e2;color:#991b1b}.chip.dark{background:var(--primary);color:#fff}
+.foot{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.mini{display:flex;gap:3px}.mini i{width:18px;height:4px;border-radius:2px;background:var(--border)}.mini i.d{background:var(--primary)}.mini i.c{background:var(--info)}
+/* bottom nav */
+.bnav{height:58px;border-top:1px solid var(--border);display:flex;flex:none;background:#fff}
+.bnav div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;color:var(--muted-foreground);gap:1px}
+.bnav div.on{color:var(--foreground);font-weight:600}
+.bnav span{font-size:17px}
+/* sheet */
+.scrim{position:absolute;inset:0;background:rgba(9,9,11,.45)}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:16px 16px 0 0;padding:8px 16px 16px;display:flex;flex-direction:column;gap:12px;max-height:88%;overflow:auto}
+.sheet .grab{width:36px;height:4px;background:var(--border);border-radius:2px;margin:0 auto}
+.sheet h3{font-size:16px;font-weight:600}
+.fg{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+.fg .h{background:var(--muted);font-size:12px;font-weight:600;color:var(--muted-foreground);padding:6px 12px;text-transform:uppercase;letter-spacing:.04em}
+.fg .r{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-top:1px solid var(--border)}
+.fg .r:first-of-type{border-top:0}
+.fg .r span:last-child{color:var(--muted-foreground)}
+.fg .r span:last-child.v{color:var(--foreground);font-weight:500}
+/* stepper */
+.step{display:flex;gap:12px}
+.step .rail{display:flex;flex-direction:column;align-items:center}
+.step .pt{width:18px;height:18px;border-radius:99px;border:2px solid var(--border);background:#fff;display:grid;place-items:center;font-size:10px;flex:none}
+.step .pt.d{background:var(--primary);border-color:var(--primary);color:#fff}
+.step .pt.c{border-color:var(--info);background:#dbeafe}
+.step .ln{width:2px;flex:1;background:var(--border);min-height:18px}.step .ln.d{background:var(--primary)}
+.step .bd{padding-bottom:10px;font-size:13px}.step .bd b{font-weight:600}.step .bd small{display:block;color:var(--muted-foreground);font-size:12px}
+.step.todo .bd b{color:var(--muted-foreground);font-weight:500}
+/* desktop */
+.desk{width:1100px;height:640px;background:#fff;border:1px solid var(--border);border-radius:12px;overflow:hidden;display:flex}
+.side{width:220px;border-right:1px solid var(--border);padding:12px;display:flex;flex-direction:column;gap:2px;flex:none}
+.side .logo{font-weight:700;font-size:16px;padding:6px 8px 12px}
+.side .n{height:34px;border-radius:var(--radius);display:flex;align-items:center;gap:8px;padding:0 8px;color:#3f3f46}
+.side .n.on{background:var(--muted);font-weight:600;color:var(--foreground)}
+.side .n small{margin-left:auto;font-size:10px;color:var(--muted-foreground);border:1px solid var(--border);border-radius:99px;padding:0 6px}
+.side .sec{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--muted-foreground);padding:12px 8px 4px}
+.main{flex:1;display:flex;flex-direction:column;min-width:0}
+.main .topbar{padding:0 16px}
+.main .toolbar{padding:12px 16px 6px}
+.main .stages{padding:4px 16px 10px}
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;font-weight:600;color:var(--muted-foreground);text-align:left;padding:8px 12px;background:var(--muted);border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+td{padding:10px 12px;border-bottom:1px solid var(--border);vertical-align:middle}
+td.ph{color:var(--muted-foreground);font-style:italic}
+.tw{flex:1;overflow:auto}
+.note{background:#fff;border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;max-width:360px;font-size:13px}
+.note b{display:block;margin-bottom:4px}
+.note ul{padding-left:18px}
+</style>
+</head>
+<body>
+<h1>Экран «Доставки» · переработка</h1>
+<p class="lead">Основная сущность: позиция к закупке (материал, который нужен по смете). Позиция может быть пустым слотом (например, работа «Установка ванной» требует «Ванную», но конкретная модель не выбрана). Позиция проходит этапы: Требование → Согласование → Проформа → Закупка → Доставка → Приёмка. Стили взяты из <code>index.css</code> (shadcn/zinc, Inter, радиус 8px).</p>
+
+<div class="row">
+
+<!-- 1. LIST -->
+<div class="col"><p class="cap">1 · Список позиций (mobile)</p>
+<div class="phone">
+  <div class="topbar">
+    <div class="proj"><span>🏠 ЖК Нова, кв. 54</span><span style="margin-left:auto;color:var(--muted-foreground)">▾</span></div>
+    <div class="ib">🔔<span class="dot">3</span></div>
+  </div>
+  <div class="toolbar">
+    <div class="input">🔍 Материал, работа, поставщик</div>
+    <button class="btn">⚙ Фильтры <span class="badge-n">2</span></button>
+  </div>
+  <div class="stages">
+    <div class="stage on">Все <b>42</b></div>
+    <div class="stage alert">Требование <b>6</b></div>
+    <div class="stage">Согласование <b>4</b></div>
+    <div class="stage">Проформа <b>5</b></div>
+    <div class="stage">Закупка <b>9</b></div>
+    <div class="stage">Доставка <b>11</b></div>
+    <div class="stage">Приёмка <b>7</b></div>
+  </div>
+  <div class="list">
+    <div class="grp"><span>Ванная</span><span>3 поз.</span></div>
+
+    <div class="card empty">
+      <div class="t"><div><div class="name ph">Ванная · материал не выбран</div>
+        <div class="meta"><span>Работа: Установка ванной</span></div></div>
+        <span class="chip">Требование</span></div>
+      <div class="foot"><div class="meta"><span>1 шт.</span><span>до 12.06</span></div>
+        <button class="btn sm pri">Выбрать материал</button></div>
+    </div>
+
+    <div class="card">
+      <div class="t"><div><div class="name">Плитка напольная 60×60, серая</div>
+        <div class="meta"><span>Работа: Укладка плитки</span></div></div>
+        <span class="chip warn">Согласование</span></div>
+      <div class="meta"><span>18 м²</span><span>Leroy Merlin</span><span>2 340 zł</span></div>
+      <div class="foot"><div class="mini"><i class="d"></i><i class="c"></i><i></i><i></i><i></i><i></i></div>
+        <button class="btn sm">Согласовать</button></div>
+    </div>
+
+    <div class="card">
+      <div class="t"><div><div class="name">Смеситель для раковины</div>
+        <div class="meta"><span>Работа: Монтаж сантехники</span></div></div>
+        <span class="chip info">Доставка</span></div>
+      <div class="meta"><span>1 шт.</span><span>Castorama</span><span>🚚 завтра, 10:00–14:00</span></div>
+      <div class="foot"><div class="mini"><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="c"></i><i></i></div>
+        <button class="btn sm">Открыть</button></div>
+    </div>
+
+    <div class="grp"><span>Кухня</span><span>2 поз.</span></div>
+    <div class="card">
+      <div class="t"><div><div class="name">Краска матовая, белая 10 л</div>
+        <div class="meta"><span>Работа: Покраска стен</span></div></div>
+        <span class="chip bad">Задержка 2 дн.</span></div>
+      <div class="meta"><span>3 шт.</span><span>Dulux</span><span>Доставка</span></div>
+      <div class="foot"><div class="mini"><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="c"></i><i></i></div>
+        <button class="btn sm">Связаться</button></div>
+    </div>
+  </div>
+  <div class="bnav">
+    <div><span>▦</span>Проекты</div>
+    <div class="on"><span>📦</span>Доставки</div>
+    <div><span>✓</span>Приёмка</div>
+    <div><span>☰</span>Меню</div>
+  </div>
+</div></div>
+
+<!-- 2. FILTERS -->
+<div class="col"><p class="cap">2 · Фильтры сгруппированы (bottom sheet)</p>
+<div class="phone">
+  <div class="topbar"><div class="proj"><span>🏠 ЖК Нова, кв. 54</span></div><div class="ib">🔔</div></div>
+  <div class="list" style="opacity:.5"><div class="card"><div class="name">…</div></div></div>
+  <div class="scrim"></div>
+  <div class="sheet">
+    <div class="grab"></div>
+    <div style="display:flex;justify-content:space-between;align-items:center"><h3>Фильтры</h3><span style="color:var(--muted-foreground)">Сбросить</span></div>
+    <div class="fg"><div class="h">Что</div>
+      <div class="r"><span>Помещение</span><span class="v">Ванная, Кухня ›</span></div>
+      <div class="r"><span>Категория материала</span><span>Все ›</span></div>
+      <div class="r"><span>Тип позиции</span><span>Все ›</span></div>
+    </div>
+    <div class="fg"><div class="h">Кто и откуда</div>
+      <div class="r"><span>Поставщик</span><span>Все ›</span></div>
+      <div class="r"><span>Ответственный</span><span class="v">Я ›</span></div>
+    </div>
+    <div class="fg"><div class="h">Когда</div>
+      <div class="r"><span>Срок</span><span>Любой ›</span></div>
+      <div class="r"><span>Только с задержкой</span><span>○</span></div>
+    </div>
+    <div class="fg"><div class="h">Вид</div>
+      <div class="r"><span>Группировать по</span><span class="v">Помещению ›</span></div>
+    </div>
+    <button class="btn pri" style="justify-content:center;height:40px">Показать 12 позиций</button>
+  </div>
+</div></div>
+
+<!-- 3. DETAIL -->
+<div class="col"><p class="cap">3 · Карточка позиции и путь по этапам</p>
+<div class="phone">
+  <div class="topbar"><div class="ib">‹</div><div style="font-weight:600">Позиция к закупке</div></div>
+  <div class="list" style="background:#fff;gap:14px;padding-top:12px">
+    <div>
+      <div class="name" style="font-weight:600;font-size:16px">Смеситель для раковины</div>
+      <div class="meta" style="margin-top:2px"><span>Ванная</span><span>Работа: Монтаж сантехники</span></div>
+      <div style="margin-top:8px;display:flex;gap:6px"><span class="chip info">Доставка</span><span class="chip">1 шт.</span><span class="chip">412 zł</span></div>
+    </div>
+    <div class="fg"><div class="h">Закупка</div>
+      <div class="r"><span>Поставщик</span><span class="v">Castorama</span></div>
+      <div class="r"><span>Заказ</span><span class="v">№ 20418 ›</span></div>
+      <div class="r"><span>Проформа</span><span class="v">PF-2024/117 ›</span></div>
+    </div>
+    <div>
+      <p class="cap">Путь</p>
+      <div class="step"><div class="rail"><div class="pt d">✓</div><div class="ln d"></div></div><div class="bd"><b>Требование</b><small>Смета утверждена · 02.06</small></div></div>
+      <div class="step"><div class="rail"><div class="pt d">✓</div><div class="ln d"></div></div><div class="bd"><b>Согласование</b><small>Клиент выбрал модель · 04.06</small></div></div>
+      <div class="step"><div class="rail"><div class="pt d">✓</div><div class="ln d"></div></div><div class="bd"><b>Проформа</b><small>Оплачена клиентом · 05.06</small></div></div>
+      <div class="step"><div class="rail"><div class="pt d">✓</div><div class="ln d"></div></div><div class="bd"><b>Закупка</b><small>Заказ у поставщика · 06.06</small></div></div>
+      <div class="step"><div class="rail"><div class="pt c">●</div><div class="ln"></div></div><div class="bd"><b>Доставка</b><small>Завтра 10:00–14:00 · курьер Ян К.</small></div></div>
+      <div class="step todo"><div class="rail"><div class="pt"></div></div><div class="bd"><b>Приёмка</b></div></div>
+    </div>
+  </div>
+  <div style="padding:10px 12px;border-top:1px solid var(--border);display:flex;gap:8px;flex:none">
+    <button class="btn" style="flex:1;justify-content:center;height:40px">Изменить</button>
+    <button class="btn pri" style="flex:1;justify-content:center;height:40px">Принять</button>
+  </div>
+</div></div>
+</div>
+
+<!-- DESKTOP -->
+<p class="cap">4 · Desktop: меню и тот же экран (таблица)</p>
+<div class="row">
+<div class="desk">
+  <div class="side">
+    <div class="logo">Foremen</div>
+    <div class="n">▦ Проекты</div>
+    <div class="n">📅 График</div>
+    <div class="n on">📦 Доставки <small>42</small></div>
+    <div class="n">🚚 Доска доставщика <small>MGR · ADM · BUY</small></div>
+    <div class="n">✓ Приёмка</div>
+    <div class="sec">Закупки</div>
+    <div class="n">🧾 Проформы</div>
+    <div class="n">🛒 Внешние заказы</div>
+    <div class="n">🚛 Отгрузки</div>
+  </div>
+  <div class="main">
+    <div class="topbar"><div class="proj" style="flex:none;width:260px"><span>🏠 ЖК Нова, кв. 54</span><span style="margin-left:auto">▾</span></div><div style="flex:1"></div><div class="ib">🔔<span class="dot">3</span></div></div>
+    <div class="toolbar">
+      <div class="input" style="max-width:380px">🔍 Материал, работа, поставщик</div>
+      <button class="btn">⚙ Фильтры <span class="badge-n">2</span></button>
+      <button class="btn">▤ Группы: Помещение ▾</button>
+      <div style="flex:1"></div>
+      <button class="btn pri">＋ Позиция</button>
+    </div>
+    <div class="stages">
+      <div class="stage on">Все <b>42</b></div><div class="stage alert">Требование <b>6</b></div><div class="stage">Согласование <b>4</b></div>
+      <div class="stage">Проформа <b>5</b></div><div class="stage">Закупка <b>9</b></div><div class="stage">Доставка <b>11</b></div><div class="stage">Приёмка <b>7</b></div>
+    </div>
+    <div class="tw"><table>
+      <tr><th>Материал</th><th>Работа / помещение</th><th>Кол-во</th><th>Поставщик</th><th>Срок</th><th>Этап</th><th></th></tr>
+      <tr><td class="ph">Ванная · не выбрана</td><td>Установка ванной · Ванная</td><td>1 шт.</td><td>—</td><td>до 12.06</td><td><span class="chip">Требование</span></td><td><button class="btn sm pri">Выбрать</button></td></tr>
+      <tr><td><b>Плитка напольная 60×60</b></td><td>Укладка плитки · Ванная</td><td>18 м²</td><td>Leroy Merlin</td><td>—</td><td><span class="chip warn">Согласование</span></td><td><button class="btn sm">Согласовать</button></td></tr>
+      <tr><td><b>Смеситель для раковины</b></td><td>Монтаж сантехники · Ванная</td><td>1 шт.</td><td>Castorama</td><td>завтра 10–14</td><td><span class="chip info">Доставка</span></td><td><button class="btn sm">Открыть</button></td></tr>
+      <tr><td><b>Краска матовая 10 л</b></td><td>Покраска стен · Кухня</td><td>3 шт.</td><td>Dulux</td><td>−2 дн.</td><td><span class="chip bad">Задержка</span></td><td><button class="btn sm">Связаться</button></td></tr>
+      <tr><td><b>Грунтовка 5 л</b></td><td>Подготовка стен · Кухня</td><td>4 шт.</td><td>Dulux</td><td>10.06</td><td><span class="chip dark">Приёмка</span></td><td><button class="btn sm pri">Принять</button></td></tr>
+      <tr><td><b>Розетки Legrand</b></td><td>Электрика · Гостиная</td><td>12 шт.</td><td>OBI</td><td>—</td><td><span class="chip ok">Проформа</span></td><td><button class="btn sm">Открыть</button></td></tr>
+    </table></div>
+  </div>
+</div>
+<div class="note"><b>Что изменилось</b>
+<ul>
+<li>Mobile first: карточки вместо таблицы, таблица только от планшета.</li>
+<li>Вкладки «Проформы / Внешние заказы / Отгрузки» ушли из шапки экрана в раздел меню «Закупки».</li>
+<li>«Доска доставщика» вынесена в отдельный пункт меню, виден менеджеру, админу и байеру.</li>
+<li>Заголовки убраны. Остались проект, поиск, одна кнопка «Фильтры» (все выбиралки в группах «Что / Кто и откуда / Когда / Вид») и этапы-пилюли со счётчиками.</li>
+<li>Пустой слот сметы показан пунктирной карточкой с действием «Выбрать материал».</li>
+<li>Этапы процесса служат главным фильтром и показаны шкалой на карточке.</li>
+</ul></div>
+</div>
+</body>
+</html>

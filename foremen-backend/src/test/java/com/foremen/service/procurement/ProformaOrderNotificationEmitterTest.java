@@ -76,14 +76,18 @@ class ProformaOrderNotificationEmitterTest {
         when(positionDao.findAssignedBuyerId(100L)).thenReturn(8L);
         when(positionDao.findAssignedBuyerId(101L)).thenReturn(8L);
         when(positionDao.findAssignedBuyerId(102L)).thenReturn(9L);
+        when(positionDao.findPurchaseRequestId(100L)).thenReturn(50L);
+        when(positionDao.findPurchaseRequestId(101L)).thenReturn(50L);
+        when(positionDao.findPurchaseRequestId(102L)).thenReturn(51L);
 
         emitter.onProformaPaid(new ProformaPaidEvent(5L, 10L, List.of(100L, 101L, 102L), 3L));
 
         String paidLink = "/projects/10/clientPayments?payment=5";
-        String buyerLink = "/deliveries/external-orders?project=10&proforma=5";
         verify(notifications, times(1)).create(1L, "notification.proforma.paid", null, paidLink);
-        verify(notifications, times(1)).create(8L, "notification.order.releasedToBuyer", null, buyerLink);
-        verify(notifications, times(1)).create(9L, "notification.order.releasedToBuyer", null, buyerLink);
+        verify(notifications, times(1)).create(8L, "notification.order.releasedToBuyer", null,
+                "/deliveries/board?project=10&request=50");
+        verify(notifications, times(1)).create(9L, "notification.order.releasedToBuyer", null,
+                "/deliveries/board?project=10&request=51");
         verifyNoMoreInteractions(notifications);
     }
 
@@ -92,10 +96,11 @@ class ProformaOrderNotificationEmitterTest {
         when(memberDao.findByProjectIdWithUserAndRole(10L)).thenReturn(List.of());
         when(userDao.findActiveByRoleCode("BUYER")).thenReturn(List.of(user(20L), user(21L)));
         when(positionDao.findAssignedBuyerId(100L)).thenReturn(null);
+        when(positionDao.findPurchaseRequestId(100L)).thenReturn(50L);
 
         emitter.onProformaPaid(new ProformaPaidEvent(5L, 10L, List.of(100L), null));
 
-        String buyerLink = "/deliveries/external-orders?project=10&proforma=5";
+        String buyerLink = "/deliveries/board?project=10&request=50";
         verify(notifications).create(20L, "notification.order.releasedToBuyer", null, buyerLink);
         verify(notifications).create(21L, "notification.order.releasedToBuyer", null, buyerLink);
         verifyNoMoreInteractions(notifications);

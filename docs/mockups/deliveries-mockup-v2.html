@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foremen · Доставки · мокап v2</title>
+<style>
+/* Tokens from foremen-frontend/src/index.css (shadcn/zinc, Inter, radius 8px) */
+:root{--background:#fff;--foreground:#09090b;--border:#e4e4e7;--muted:#f4f4f5;--muted-foreground:#71717a;
+--destructive:#dc2626;--success:#16a34a;--warning:#ca8a04;--info:#2563eb;--primary:#18181b;--primary-foreground:#fafafa;--ring:#a1a1aa;--radius:8px}
+*{box-sizing:border-box;margin:0}
+body{font-family:Inter,-apple-system,BlinkMacSystemFont,sans-serif;font-size:14px;line-height:1.5;color:var(--foreground);background:#e9e9ec;padding:24px}
+h1{font-size:18px;font-weight:600;margin-bottom:4px}
+.lead{color:var(--muted-foreground);margin-bottom:20px;max-width:900px}
+.cap{font-size:12px;font-weight:600;color:var(--muted-foreground);text-transform:uppercase;letter-spacing:.04em;margin:0 0 8px}
+.row{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start;margin-bottom:32px}
+.col{display:flex;flex-direction:column}
+button{font:inherit;color:inherit;cursor:pointer}
+.btn{height:36px;border-radius:var(--radius);border:1px solid var(--border);background:#fff;padding:0 12px;font-weight:500;display:inline-flex;align-items:center;gap:6px;font-size:14px;white-space:nowrap}
+.btn.pri{background:var(--primary);color:var(--primary-foreground);border-color:var(--primary)}
+.btn.sm{height:28px;padding:0 10px;font-size:13px}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.ib{width:36px;height:36px;border:1px solid var(--border);border-radius:var(--radius);display:grid;place-items:center;position:relative;background:#fff;font-size:15px}
+.ib .dot{position:absolute;top:-4px;right:-4px;background:var(--destructive);color:#fff;border-radius:99px;font-size:10px;min-width:16px;height:16px;display:grid;place-items:center;padding:0 4px}
+.input{height:36px;border:1px solid var(--border);border-radius:var(--radius);padding:0 10px;display:flex;align-items:center;gap:6px;color:var(--muted-foreground);background:#fff}
+.input input{border:0;outline:0;flex:1;font:inherit;min-width:0;background:transparent;color:var(--foreground)}
+.badge-n{background:var(--primary);color:var(--primary-foreground);border-radius:99px;font-size:11px;min-width:18px;height:18px;display:inline-grid;place-items:center;padding:0 5px}
+.chip{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:99px;font-size:12px;font-weight:500;white-space:nowrap;background:var(--muted);color:#3f3f46}
+.chip.info{background:#dbeafe;color:#1d4ed8}.chip.warn{background:#fef3c7;color:#92400e}.chip.ok{background:#dcfce7;color:#166534}.chip.bad{background:#fee2e2;color:#991b1b}.chip.dark{background:var(--primary);color:#fff}
+.meta{color:var(--muted-foreground);font-size:12px;display:flex;flex-wrap:wrap;gap:4px 10px}
+/* stages */
+.stages{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.stage{flex:none;border:1px solid var(--border);border-radius:99px;height:32px;padding:0 12px;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:500;color:var(--muted-foreground);background:#fff}
+.stage b{font-weight:600;color:var(--foreground)}
+.stage.on{background:var(--primary);border-color:var(--primary);color:var(--primary-foreground)}
+.stage.on b{color:var(--primary-foreground)}
+/* desktop */
+.desk{width:1180px;background:#fff;border:1px solid var(--border);border-radius:12px;overflow:hidden;display:flex;min-height:640px}
+.side{width:210px;border-right:1px solid var(--border);padding:12px;display:flex;flex-direction:column;gap:2px;flex:none}
+.side .logo{font-weight:700;font-size:16px;padding:6px 8px 12px}
+.side .n{height:34px;border-radius:var(--radius);display:flex;align-items:center;gap:8px;padding:0 8px;color:#3f3f46}
+.side .n.on{background:var(--muted);font-weight:600;color:var(--foreground)}
+.side .sec{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--muted-foreground);padding:12px 8px 4px}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.bar{display:flex;gap:8px;align-items:center;padding:12px 16px 8px}
+.stagebar{padding:0 16px 10px}
+.summary{margin:0 16px 8px;padding:6px 12px;background:var(--muted);border-radius:var(--radius);display:flex;gap:10px;align-items:center;font-size:13px;color:var(--muted-foreground)}
+.summary a{margin-left:auto;color:var(--foreground);font-weight:500;cursor:pointer;text-decoration:underline}
+.selbar{margin:0 16px 8px;padding:8px 12px;border:1px solid var(--primary);border-radius:var(--radius);display:flex;gap:10px;align-items:center;background:#fafafa}
+.selbar .sp{flex:1}
+.tw{overflow:auto;flex:1;position:relative;min-height:340px}
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;font-weight:600;color:var(--muted-foreground);text-align:left;padding:6px 10px;background:var(--muted);border-top:1px solid var(--border);border-bottom:1px solid var(--border);white-space:nowrap;position:relative}
+th .h{display:flex;align-items:center;gap:4px}
+th .s{display:flex;align-items:center;gap:3px;border:0;background:none;font-weight:600;font-size:12px;color:inherit}
+th .s .ar{opacity:0;color:var(--muted-foreground)}th .s:hover .ar{opacity:.6}th .s .ar.on{opacity:1;color:var(--foreground)}
+th .f{margin-left:auto;border:0;background:none;width:22px;height:22px;border-radius:6px;display:grid;place-items:center;color:var(--muted-foreground);font-size:12px}
+th .f:hover{background:#e4e4e7}th .f.on{color:var(--primary)}
+td{padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:middle;white-space:nowrap}
+tr.sel td{background:#f4f4f5}
+td.ph{color:var(--muted-foreground);font-style:italic}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+.cb{width:16px;height:16px;border:1.5px solid var(--ring);border-radius:4px;display:inline-grid;place-items:center;font-size:11px;background:#fff;cursor:pointer;vertical-align:middle}
+.cb.on{background:var(--primary);border-color:var(--primary);color:#fff}
+.cb.off{opacity:.35;cursor:not-allowed;background:var(--muted)}
+.pop{position:absolute;top:36px;right:0;z-index:5;width:240px;background:#fff;border:1px solid var(--border);border-radius:var(--radius);box-shadow:0 8px 24px rgba(0,0,0,.12);padding:12px;display:flex;flex-direction:column;gap:8px;font-weight:400;color:var(--foreground);white-space:normal}
+.pop label{display:flex;gap:8px;align-items:center;font-size:13px}
+.pop .t{font-weight:600;font-size:13px}
+.pager{display:flex;justify-content:space-between;align-items:center;padding:8px 16px;border-top:1px solid var(--border);font-size:13px;color:var(--muted-foreground)}
+.foot{padding:6px 16px;font-size:11px;color:var(--muted-foreground);border-top:1px solid var(--border);background:#fafafa}
+.foot code{background:var(--muted);padding:0 4px;border-radius:4px}
+.empty{padding:40px;text-align:center;color:var(--muted-foreground)}
+/* modal */
+.modalbg{position:fixed;inset:0;background:rgba(9,9,11,.5);display:none;place-items:center;z-index:50}
+.modalbg.on{display:grid}
+.modal{width:540px;max-width:94vw;background:#fff;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:12px;max-height:90vh;overflow:auto}
+.modal h3{font-size:16px;font-weight:600}
+.lines{border:1px solid var(--border);border-radius:var(--radius)}
+.lines div{display:flex;justify-content:space-between;padding:8px 12px;border-top:1px solid var(--border);gap:12px}
+.lines div:first-child{border-top:0}
+.lines .g{background:var(--muted);font-size:12px;font-weight:600;color:var(--muted-foreground)}
+.fld{display:flex;flex-direction:column;gap:4px;font-size:13px}
+.fld span{color:var(--muted-foreground);font-size:12px}
+/* phone */
+.phone{width:375px;height:760px;background:var(--background);border-radius:28px;border:8px solid #18181b;overflow:hidden;display:flex;flex-direction:column;position:relative}
+.topbar{height:52px;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--border);flex:none}
+.topbar .proj{flex:1;display:flex;align-items:center;gap:6px;font-weight:600;border:1px solid var(--border);border-radius:var(--radius);height:36px;padding:0 10px}
+.toolbar{display:flex;gap:8px;padding:10px 12px 6px;flex:none}
+.toolbar .input{flex:1}
+.pstages{padding:4px 12px 10px;flex:none}
+.list{flex:1;overflow:auto;padding:4px 12px 12px;display:flex;flex-direction:column;gap:8px;background:#fafafa}
+.card{background:#fff;border:1px solid var(--border);border-radius:var(--radius);padding:12px;display:flex;flex-direction:column;gap:8px}
+.card.sel{border-color:var(--primary);box-shadow:0 0 0 1px var(--primary)}
+.card .t{display:flex;gap:10px;align-items:flex-start}
+.card .name{font-weight:600}
+.card .grow{flex:1}
+.cardfoot{display:flex;justify-content:space-between;align-items:center}
+.bnav{height:58px;border-top:1px solid var(--border);display:flex;flex:none}
+.bnav div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;color:var(--muted-foreground)}
+.bnav div.on{color:var(--foreground);font-weight:600}
+.actbar{flex:none;padding:10px 12px;border-top:1px solid var(--border);background:#fff;display:flex;gap:10px;align-items:center}
+.actbar .grow{flex:1;font-size:13px}.actbar .grow b{display:block}
+.fp{flex:1;overflow:auto;padding:8px 12px;display:flex;flex-direction:column;gap:6px}
+.dis{border:1px solid var(--border);border-radius:var(--radius)}
+.dis .hd{display:flex;align-items:center;gap:8px;padding:10px 12px}
+.dis .hd .nm{flex:1;font-weight:500}
+.dis .hd .v{font-size:12px;color:var(--muted-foreground)}
+.dis .bd{border-top:1px solid var(--border);padding:10px 12px;display:flex;flex-direction:column;gap:8px;background:#fafafa}
+.dis .bd label{display:flex;gap:8px;align-items:center;font-size:13px}
+.note{background:#fff;border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;max-width:420px;font-size:13px}
+.note b{display:block;margin-bottom:4px}.note ul{padding-left:18px}
+</style>
+</head>
+<body>
+<h1>Экран «Доставки» · v2: таблица, быстрые наборы, массовые действия</h1>
+<p class="lead">Десктоп ниже интерактивный: переключайте этапы, сортируйте и фильтруйте колонки, выбирайте утверждённые позиции для проформы и оплаченные для заявки байеру. Данные примерные, счётчики этапов считаются по ним. Таблица работает как <code>DataTable</code> проекта: сортировка по клику на заголовок, фильтр иконкой воронки в колонке, строка «N фильтров · M сортировок · Очистить всё». На мобильном вместо колонок одна кнопка «Фильтры» с раскрывающимися колонками.</p>
+
+<p class="cap">Desktop (интерактив)</p>
+<div class="row">
+<div class="desk">
+  <div class="side">
+    <div class="logo">Foremen</div>
+    <div class="n">▦ Проекты</div><div class="n">📅 График</div>
+    <div class="n on">📦 Доставки</div><div class="n">🚚 Доска доставщика</div><div class="n">✓ Приёмка</div>
+    <div class="sec">Закупки</div><div class="n">🧾 Проформы</div><div class="n">🛒 Внешние заказы</div><div class="n">🚛 Отгрузки</div>
+  </div>
+  <div class="main">
+    <div class="bar">
+      <div class="input" style="width:260px">🏠 <span style="color:var(--foreground);font-weight:600">ЖК Нова, кв. 54</span><span style="margin-left:auto">▾</span></div>
+      <div style="flex:1"></div><div class="ib">🔔<span class="dot">3</span></div>
+    </div>
+    <div class="bar" style="padding-top:0">
+      <div class="input" style="width:340px">🔍 <input id="q" placeholder="Поиск: материал, работа, поставщик"></div>
+      <div style="flex:1"></div>
+      <button class="btn" id="reset" title="Сбросить сохранённое состояние таблицы">⟲ Сбросить вид</button>
+    </div>
+    <div class="stagebar"><div class="stages" id="stages"></div></div>
+    <div id="summary"></div>
+    <div id="selbar"></div>
+    <div class="tw" id="tw"></div>
+    <div class="pager"><span id="count"></span><span>Строк на странице: 25 ▾ &nbsp; ‹ 1 / 1 ›</span></div>
+    <div class="foot">Состояние (этап, поиск, фильтры, сортировка, размер страницы) сохраняется в <code>localStorage</code> под ключом <code>foremen:table:delivery-items</code> и восстанавливается при входе. Обновите страницу, чтобы проверить.</div>
+  </div>
+</div>
+<div class="note"><b>Как работают быстрые наборы</b>
+<ul>
+<li>Этап = предустановленный фильтр по колонке «Этап». Он сочетается с фильтрами колонок.</li>
+<li>У каждого этапа свой набор колонок и своё действие в строке.</li>
+<li>Чекбоксы доступны только там, где есть массовое действие: «Согласование» (утверждённые → проформа) и «Проформа» (оплаченные → заявка байеру). В «Все» доступны оба вида, но смешать их в одном выборе нельзя.</li>
+<li>Фильтры и сортировка остаются при смене этапа. «Очистить всё» не трогает этап.</li>
+</ul></div>
+</div>
+
+<p class="cap">Mobile</p>
+<div class="row">
+
+<!-- M1: approval + selection -->
+<div class="col"><p class="cap" style="text-transform:none">Этап «Согласование»: выбор утверждённых</p>
+<div class="phone">
+  <div class="topbar"><div class="proj">🏠 ЖК Нова, кв. 54<span style="margin-left:auto">▾</span></div><div class="ib">🔔</div></div>
+  <div class="toolbar"><div class="input">🔍 Поиск</div><button class="btn">⚙ Фильтры <span class="badge-n">1</span></button></div>
+  <div class="pstages"><div class="stages">
+    <div class="stage">Все <b>16</b></div><div class="stage">Требование <b>3</b></div><div class="stage on">Согласование <b>4</b></div><div class="stage">Проформа <b>3</b></div><div class="stage">Закупка <b>2</b></div>
+  </div></div>
+  <div class="list">
+    <div class="card"><div class="t"><span class="cb off"></span><div class="grow"><div class="name">Плитка напольная 60×60</div><div class="meta"><span>Укладка плитки · Ванная</span></div></div><span class="chip warn">Ждёт клиента</span></div>
+      <div class="meta"><span>18 м²</span><span>Leroy Merlin</span><span>2 340 zł</span></div></div>
+    <div class="card sel"><div class="t"><span class="cb on">✓</span><div class="grow"><div class="name">Смеситель для раковины</div><div class="meta"><span>Монтаж сантехники · Ванная</span></div></div><span class="chip ok">Утверждено</span></div>
+      <div class="meta"><span>1 шт.</span><span>Castorama</span><span>412 zł</span></div></div>
+    <div class="card sel"><div class="t"><span class="cb on">✓</span><div class="grow"><div class="name">Краска матовая 10 л</div><div class="meta"><span>Покраска стен · Кухня</span></div></div><span class="chip ok">Утверждено</span></div>
+      <div class="meta"><span>3 шт.</span><span>Dulux</span><span>540 zł</span></div></div>
+    <div class="card"><div class="t"><span class="cb"></span><div class="grow"><div class="name">Розетки Legrand</div><div class="meta"><span>Электрика · Гостиная</span></div></div><span class="chip ok">Утверждено</span></div>
+      <div class="meta"><span>12 шт.</span><span>OBI</span><span>186 zł</span></div></div>
+  </div>
+  <div class="actbar"><div class="grow"><b>Выбрано 2 · 952 zł</b><span style="color:var(--muted-foreground)">Снять выбор</span></div><button class="btn pri">Сформировать проформу</button></div>
+  <div class="bnav"><div>Проекты</div><div class="on">Доставки</div><div>Приёмка</div><div>Меню</div></div>
+</div></div>
+
+<!-- M2: proforma + paid -->
+<div class="col"><p class="cap" style="text-transform:none">Этап «Проформа»: заявка байеру из оплаченных</p>
+<div class="phone">
+  <div class="topbar"><div class="proj">🏠 ЖК Нова, кв. 54<span style="margin-left:auto">▾</span></div><div class="ib">🔔</div></div>
+  <div class="toolbar"><div class="input">🔍 Поиск</div><button class="btn">⚙ Фильтры</button></div>
+  <div class="pstages"><div class="stages">
+    <div class="stage">Согласование <b>4</b></div><div class="stage on">Проформа <b>3</b></div><div class="stage">Закупка <b>2</b></div><div class="stage">Доставка <b>2</b></div>
+  </div></div>
+  <div class="list">
+    <div class="card"><div class="t"><span class="cb off"></span><div class="grow"><div class="name">Грунтовка 5 л</div><div class="meta"><span>PF-117 · Dulux</span></div></div><span class="chip warn">Ждёт оплаты</span></div>
+      <div class="meta"><span>4 шт.</span><span>220 zł</span><span>оплатить до 12.06</span></div></div>
+    <div class="card sel"><div class="t"><span class="cb on">✓</span><div class="grow"><div class="name">Ламинат 33 класс</div><div class="meta"><span>PF-114 · Leroy Merlin</span></div></div><span class="chip ok">Оплачена</span></div>
+      <div class="meta"><span>12 м²</span><span>1 180 zł</span><span>оплата 03.06</span></div></div>
+    <div class="card sel"><div class="t"><span class="cb on">✓</span><div class="grow"><div class="name">Плинтус 2,5 м</div><div class="meta"><span>PF-114 · OBI</span></div></div><span class="chip ok">Оплачена</span></div>
+      <div class="meta"><span>20 шт.</span><span>340 zł</span><span>оплата 03.06</span></div></div>
+  </div>
+  <div class="actbar"><div class="grow"><b>Выбрано 2 · 1 520 zł</b><span style="color:var(--muted-foreground)">2 поставщика</span></div><button class="btn pri">Заявка байеру</button></div>
+  <div class="bnav"><div>Проекты</div><div class="on">Доставки</div><div>Приёмка</div><div>Меню</div></div>
+</div></div>
+
+<!-- M3: filter panel -->
+<div class="col"><p class="cap" style="text-transform:none">Кнопка «Фильтры»: колонки по очереди (только mobile)</p>
+<div class="phone">
+  <div class="topbar"><div class="ib">✕</div><div style="font-weight:600;flex:1">Фильтры и сортировка</div></div>
+  <div class="summary" style="margin:10px 12px 4px">2 фильтра · 1 сортировка<a>Очистить всё</a></div>
+  <div class="fp">
+    <div class="dis"><div class="hd"><span class="nm">Материал</span><span class="v">—</span><span>›</span></div></div>
+    <div class="dis"><div class="hd"><span class="nm">Поставщик</span><span class="v">Leroy, OBI</span><span>⌄</span></div>
+      <div class="bd"><label><span class="cb on">✓</span>Leroy Merlin</label><label><span class="cb"></span>Castorama</label><label><span class="cb on">✓</span>OBI</label><label><span class="cb"></span>Dulux</label>
+        <div style="display:flex;gap:8px"><button class="btn sm">Сбросить</button><button class="btn sm pri">Применить</button></div></div></div>
+    <div class="dis"><div class="hd"><span class="nm">Помещение</span><span class="v">Ванная</span><span>›</span></div></div>
+    <div class="dis"><div class="hd"><span class="nm">Количество</span><span class="v">—</span><span>›</span></div></div>
+    <div class="dis"><div class="hd"><span class="nm">Срок</span><span class="v">—</span><span>›</span></div></div>
+    <div class="dis"><div class="hd"><span class="nm">Статус клиента</span><span class="v">—</span><span>›</span></div></div>
+    <div class="dis"><div class="hd"><span class="nm">Сортировка: Срок ↑</span><span class="v"></span><span>›</span></div></div>
+  </div>
+  <div class="actbar"><button class="btn pri" style="flex:1;justify-content:center;height:40px">Готово · 7 позиций</button></div>
+</div></div>
+</div>
+
+<!-- MODALS -->
+<div class="modalbg" id="m"><div class="modal" id="mc"></div></div>
+
+<script>
+const S={need:'Требование',appr:'Согласование',prof:'Проформа',buy:'Закупка',deliv:'Доставка',recv:'Приёмка'};
+const ROWS=[
+{id:1,stage:'need',slot:1,mat:'Ванная',work:'Установка ванной',room:'Ванная',qty:'1 шт.',due:'12.06',resp:'Анна К.'},
+{id:2,stage:'need',slot:1,mat:'Унитаз',work:'Монтаж сантехники',room:'Санузел',qty:'1 шт.',due:'14.06',resp:'Анна К.'},
+{id:3,stage:'need',slot:1,mat:'Дверь межкомнатная',work:'Установка дверей',room:'Коридор',qty:'3 шт.',due:'20.06',resp:'Пётр Н.'},
+{id:4,stage:'appr',mat:'Плитка напольная 60×60',work:'Укладка плитки',room:'Ванная',qty:'18 м²',sup:'Leroy Merlin',sum:2340,client:'Ждёт клиента',sent:'05.06',due:'15.06'},
+{id:5,stage:'appr',mat:'Смеситель для раковины',work:'Монтаж сантехники',room:'Ванная',qty:'1 шт.',sup:'Castorama',sum:412,client:'Утверждено',sent:'04.06',due:'13.06',elig:'proforma'},
+{id:6,stage:'appr',mat:'Краска матовая 10 л',work:'Покраска стен',room:'Кухня',qty:'3 шт.',sup:'Dulux',sum:540,client:'Утверждено',sent:'04.06',due:'16.06',elig:'proforma'},
+{id:7,stage:'appr',mat:'Розетки Legrand',work:'Электрика',room:'Гостиная',qty:'12 шт.',sup:'OBI',sum:186,client:'Утверждено',sent:'04.06',due:'18.06',elig:'proforma'},
+{id:8,stage:'prof',mat:'Грунтовка 5 л',work:'Подготовка стен',room:'Кухня',qty:'4 шт.',sup:'Dulux',sum:220,pf:'PF-117',pay:'Ждёт оплаты',payDue:'12.06',due:'12.06'},
+{id:9,stage:'prof',mat:'Ламинат 33 класс',work:'Укладка пола',room:'Гостиная',qty:'12 м²',sup:'Leroy Merlin',sum:1180,pf:'PF-114',pay:'Оплачена',payDue:'03.06',due:'14.06',elig:'buyer'},
+{id:10,stage:'prof',mat:'Плинтус 2,5 м',work:'Укладка пола',room:'Гостиная',qty:'20 шт.',sup:'OBI',sum:340,pf:'PF-114',pay:'Оплачена',payDue:'03.06',due:'14.06',elig:'buyer'},
+{id:11,stage:'buy',mat:'Радиатор 500×1000',work:'Монтаж отопления',room:'Гостиная',qty:'2 шт.',sup:'Castorama',sum:960,req:'BR-31',buyer:'Ян К.',po:'20418',ps:'Заказано',due:'11.06'},
+{id:12,stage:'buy',mat:'Гипсокартон 12,5 мм',work:'Обшивка стен',room:'Спальня',qty:'30 шт.',sup:'Leroy Merlin',sum:870,req:'BR-32',buyer:'Мария Н.',po:'—',ps:'В очереди',due:'13.06'},
+{id:13,stage:'deliv',mat:'Раковина',work:'Монтаж сантехники',room:'Ванная',qty:'1 шт.',sup:'Castorama',carrier:'DPD',eta:'Завтра 10–14',ds:'В пути',due:'10.06'},
+{id:14,stage:'deliv',mat:'Краска белая 10 л',work:'Покраска стен',room:'Спальня',qty:'3 шт.',sup:'Dulux',carrier:'DHL',eta:'Просрочено на 2 дн.',ds:'Задержка',due:'08.06'},
+{id:15,stage:'recv',mat:'Клей плиточный 25 кг',work:'Укладка плитки',room:'Ванная',qty:'10 меш.',sup:'Leroy Merlin',deliv:'08.06',recvr:'Piotr S.',due:'08.06'},
+{id:16,stage:'recv',mat:'Профиль CD 60',work:'Обшивка стен',room:'Спальня',qty:'40 шт.',sup:'OBI',deliv:'09.06',recvr:'Piotr S.',due:'09.06'}
+];
+const stageChip={need:'',appr:'warn',prof:'info',buy:'info',deliv:'info',recv:'dark'};
+const C={
+ mat:{l:'Материал',t:'s',r:r=>r.slot?`<span class="ph" style="color:var(--muted-foreground);font-style:italic">${r.mat} · не выбран</span>`:`<b>${r.mat}</b>`},
+ work:{l:'Работа',t:'s'},room:{l:'Помещение',t:'e'},qty:{l:'Кол-во',t:'n'},sup:{l:'Поставщик',t:'e',r:r=>r.sup||'—'},
+ due:{l:'Нужно к',t:'d'},resp:{l:'Ответственный',t:'e'},
+ sum:{l:'Сумма, zł',t:'n',num:1,r:r=>r.sum.toLocaleString('ru')},
+ client:{l:'Клиент',t:'e',r:r=>`<span class="chip ${r.client==='Утверждено'?'ok':'warn'}">${r.client}</span>`},
+ sent:{l:'Отправлено',t:'d'},pf:{l:'Проформа',t:'s'},
+ pay:{l:'Оплата',t:'e',r:r=>`<span class="chip ${r.pay==='Оплачена'?'ok':'warn'}">${r.pay}</span>`},
+ payDue:{l:'Срок/дата оплаты',t:'d'},
+ req:{l:'Заявка',t:'s'},buyer:{l:'Байер',t:'e'},po:{l:'Заказ №',t:'s'},
+ ps:{l:'Статус закупки',t:'e',r:r=>`<span class="chip ${r.ps==='Заказано'?'info':''}">${r.ps}</span>`},
+ carrier:{l:'Перевозчик',t:'e'},eta:{l:'Окно доставки',t:'d'},
+ ds:{l:'Статус доставки',t:'e',r:r=>`<span class="chip ${r.ds==='Задержка'?'bad':'info'}">${r.ds}</span>`},
+ deliv:{l:'Доставлено',t:'d'},recvr:{l:'Принимающий',t:'e'},
+ stage:{l:'Этап',t:'e',r:r=>`<span class="chip ${stageChip[r.stage]}">${S[r.stage]}</span>`,v:r=>S[r.stage]}
+};
+const ACT={need:r=>r.slot?'Выбрать материал':'Отправить',appr:r=>r.client==='Ждёт клиента'?'Напомнить':'Открыть',prof:r=>r.pay==='Оплачена'?'Открыть':'Напомнить',buy:()=>'Открыть',deliv:r=>r.ds==='Задержка'?'Связаться':'Открыть',recv:()=>'Принять'};
+const SETS={
+ all:{cols:['mat','work','qty','sup','due','stage'],sel:true},
+ need:{cols:['mat','work','room','qty','due','resp']},
+ appr:{cols:['mat','work','qty','sup','sum','client','sent'],sel:true},
+ prof:{cols:['mat','qty','sup','sum','pf','pay','payDue'],sel:true},
+ buy:{cols:['mat','qty','sup','sum','req','buyer','po','ps']},
+ deliv:{cols:['mat','qty','sup','carrier','eta','ds']},
+ recv:{cols:['mat','qty','sup','deliv','recvr']}
+};
+const KEY='foremen:table:delivery-items';
+const def=()=>({stage:'all',q:'',filters:{},sorts:[]});
+let st;try{st={...def(),...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch(e){st=def()}
+let selected=new Set(),openF=null;
+const save=()=>localStorage.setItem(KEY,JSON.stringify(st));
+const val=(r,k)=>C[k].v?C[k].v(r):(r[k]??'');
+function base(){ // rows after search + column filters (not stage)
+  return ROWS.filter(r=>{
+    if(st.q){const s=st.q.toLowerCase();if(!(`${r.mat} ${r.work} ${r.sup||''}`.toLowerCase().includes(s)))return false}
+    for(const [k,f] of Object.entries(st.filters)){
+      const v=String(val(r,k));
+      if(f.type==='s'&&!v.toLowerCase().includes(f.v.toLowerCase()))return false;
+      if(f.type==='e'&&!f.v.includes(v))return false;
+    } return true;});
+}
+function render(){
+  save();
+  const b=base();
+  const cnt=k=>k==='all'?b.length:b.filter(r=>r.stage===k).length;
+  document.getElementById('stages').innerHTML=['all','need','appr','prof','buy','deliv','recv'].map(k=>`<button class="stage ${st.stage===k?'on':''}" data-stage="${k}">${k==='all'?'Все':S[k]} <b>${cnt(k)}</b></button>`).join('');
+  let rows=b.filter(r=>st.stage==='all'||r.stage===st.stage);
+  const set=SETS[st.stage];
+  [...st.sorts].reverse().forEach(s=>{rows.sort((a,c)=>{const x=val(a,s.k),y=val(c,s.k);const n=typeof x==='number'&&typeof y==='number';return(n?x-y:String(x).localeCompare(String(y),'ru'))*(s.d==='asc'?1:-1)})});
+  const nf=Object.keys(st.filters).length,ns=st.sorts.length;
+  document.getElementById('summary').innerHTML=(nf||ns)?`<div class="summary">${nf} ${nf===1?'фильтр':'фильтра'} · ${ns} сортировка<a id="clr">Очистить всё</a></div>`:'';
+  // selection bar
+  const selRows=ROWS.filter(r=>selected.has(r.id));
+  const kind=selRows[0]&&selRows[0].elig;
+  const total=selRows.reduce((a,r)=>a+(r.sum||0),0);
+  document.getElementById('selbar').innerHTML=selRows.length?`<div class="selbar"><b>Выбрано ${selRows.length}</b><span style="color:var(--muted-foreground)">${total.toLocaleString('ru')} zł</span><a id="unsel" style="cursor:pointer;text-decoration:underline">Снять выбор</a><span class="sp"></span>${kind==='proforma'?'<button class="btn pri" id="doProf">Сформировать проформу</button>':'<button class="btn pri" id="doBuy">Заявка байеру</button>'}</div>`:'';
+  // table
+  const cols=set.cols;
+  const hint=!selRows.length&&set.sel?(st.stage==='prof'?'Отметьте оплаченные позиции, чтобы сформировать заявку байеру':st.stage==='appr'?'Отметьте утверждённые позиции, чтобы сформировать проформу':'Отметьте утверждённые (проформа) или оплаченные (заявка байеру) позиции'):'';
+  let h=`<table><thead><tr>${set.sel?'<th style="width:36px"></th>':''}`;
+  cols.forEach(k=>{
+    const s=st.sorts.find(x=>x.k===k),f=st.filters[k];
+    h+=`<th><div class="h"><button class="s" data-sort="${k}">${C[k].l}<span class="ar ${s?'on':''}">${s?(s.d==='asc'?'↑':'↓'):'↑'}</span>${st.sorts.length>1&&s?`<span class="badge-n" style="height:14px;min-width:14px;font-size:10px">${st.sorts.indexOf(s)+1}</span>`:''}</button><button class="f ${f?'on':''}" data-filter="${k}" title="Фильтр">⏷</button>${f?`<button class="f" data-clrf="${k}" title="Сбросить фильтр">✕</button>`:''}</div>${openF===k?popup(k):''}</th>`;
+  });
+  h+=`<th>Действие</th></tr></thead><tbody>`;
+  rows.forEach(r=>{
+    const on=selected.has(r.id);
+    const ok=r.elig&&(!kind||kind===r.elig)&&(st.stage==='all'||st.stage==='appr'&&r.elig==='proforma'||st.stage==='prof'&&r.elig==='buyer');
+    h+=`<tr class="${on?'sel':''}">${set.sel?`<td>${r.elig?`<span class="cb ${on?'on':ok?'':'off'}" ${ok||on?`data-sel="${r.id}"`:''} title="${ok||on?'':'Нельзя смешивать проформу и заявку байеру'}">${on?'✓':''}</span>`:`<span class="cb off" title="${st.stage==='prof'?'Ждёт оплаты':'Ещё не утверждено'}"></span>`}</td>`:''}`;
+    cols.forEach(k=>{const v=C[k].r?C[k].r(r):(r[k]??'—');h+=`<td class="${C[k].num?'num':''}">${v}</td>`});
+    h+=`<td><button class="btn sm ${st.stage==='need'&&r.slot?'pri':''}">${ACT[r.stage](r)}</button></td></tr>`;
+  });
+  h+='</tbody></table>'+(rows.length?'':'<div class="empty">Нет позиций по текущим фильтрам. <a id="clr2" style="text-decoration:underline;cursor:pointer">Очистить всё</a></div>');
+  if(hint)h=`<div class="summary" style="margin:0 0 8px;background:#fff;border:1px dashed var(--ring)">ⓘ ${hint}</div>`+h;
+  document.getElementById('tw').innerHTML=h;
+  document.getElementById('count').textContent=`Показано ${rows.length} из ${ROWS.length}`;
+  document.getElementById('q').value=st.q;
+}
+function popup(k){
+  const c=C[k],f=st.filters[k];
+  if(c.t==='e'){const vals=[...new Set(ROWS.map(r=>String(val(r,k))).filter(x=>x&&x!=='undefined'))].sort();const cur=f?f.v:[];
+    return `<div class="pop" data-pop><div class="t">${c.l}</div>${vals.map(v=>`<label><input type="checkbox" data-ev="${v}" ${cur.includes(v)?'checked':''}> ${v}</label>`).join('')}<div style="display:flex;gap:8px"><button class="btn sm" data-pclr="${k}">Сбросить</button><button class="btn sm pri" data-papply="${k}">Применить</button></div></div>`}
+  if(c.t==='s')return `<div class="pop" data-pop><div class="t">${c.l}</div><div class="input" style="height:32px"><input id="pv" placeholder="Содержит…" value="${f?f.v:''}"></div><div style="display:flex;gap:8px"><button class="btn sm" data-pclr="${k}">Сбросить</button><button class="btn sm pri" data-papply="${k}">Применить</button></div></div>`;
+  return `<div class="pop" data-pop><div class="t">${c.l}</div><div style="display:flex;gap:6px"><div class="input" style="height:32px"><input placeholder="от"></div><div class="input" style="height:32px"><input placeholder="до"></div></div><button class="btn sm pri" data-pclose>Применить</button><span style="font-size:11px;color:var(--muted-foreground)">В мокапе диапазон не применяется</span></div>`;
+}
+const modal=(h)=>{document.getElementById('mc').innerHTML=h;document.getElementById('m').classList.add('on')};
+const close=()=>document.getElementById('m').classList.remove('on');
+function group(rs){const g={};rs.forEach(r=>(g[r.sup]=g[r.sup]||[]).push(r));return g}
+function lines(rs){const g=group(rs);return `<div class="lines">${Object.entries(g).map(([s,a])=>`<div class="g"><span>${s}</span><span>${a.reduce((x,r)=>x+r.sum,0).toLocaleString('ru')} zł</span></div>`+a.map(r=>`<div><span>${r.mat} · ${r.qty}</span><span>${r.sum.toLocaleString('ru')} zł</span></div>`).join('')).join('')}</div>`}
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-stage],[data-sort],[data-filter],[data-clrf],[data-sel],[data-ev],[data-pclr],[data-papply],[data-pclose],#clr,#clr2,#unsel,#doProf,#doBuy,#reset,[data-close],[data-done]');
+  if(!t){if(!e.target.closest('[data-pop]')&&openF){openF=null;render()}return}
+  if(t.dataset.ev!==undefined)return;
+  if(t.dataset.stage){st.stage=t.dataset.stage;selected.clear();openF=null}
+  else if(t.dataset.sort){const k=t.dataset.sort,s=st.sorts.find(x=>x.k===k);if(!s)st.sorts.push({k,d:'asc'});else if(s.d==='asc')s.d='desc';else st.sorts=st.sorts.filter(x=>x.k!==k)}
+  else if(t.dataset.filter){openF=openF===t.dataset.filter?null:t.dataset.filter}
+  else if(t.dataset.clrf){delete st.filters[t.dataset.clrf]}
+  else if(t.dataset.sel){const id=+t.dataset.sel;selected.has(id)?selected.delete(id):selected.add(id)}
+  else if(t.dataset.pclr){delete st.filters[t.dataset.pclr];openF=null}
+  else if(t.dataset.papply){const k=t.dataset.papply;if(C[k].t==='e'){const v=[...document.querySelectorAll('[data-ev]:checked')].map(x=>x.dataset.ev);v.length?st.filters[k]={type:'e',v}:delete st.filters[k]}else{const v=document.getElementById('pv').value.trim();v?st.filters[k]={type:'s',v}:delete st.filters[k]}openF=null}
+  else if(t.dataset.pclose){openF=null}
+  else if(t.id==='clr'||t.id==='clr2'){st.filters={};st.sorts=[];st.q=''}
+  else if(t.id==='unsel'){selected.clear()}
+  else if(t.id==='reset'){st=def();selected.clear();localStorage.removeItem(KEY)}
+  else if(t.id==='doProf'){const rs=ROWS.filter(r=>selected.has(r.id));const tot=rs.reduce((a,r)=>a+r.sum,0);
+    modal(`<h3>Новая проформа клиенту</h3><div class="meta"><span>Клиент: Ковальский Я.</span><span>Проект: ЖК Нова, кв. 54</span></div>${lines(rs)}<div style="display:flex;justify-content:space-between;font-weight:600"><span>Итого</span><span>${tot.toLocaleString('ru')} zł</span></div><div class="fld"><span>Срок оплаты</span><div class="input"><input value="12.06.2025"></div></div><div class="fld"><span>Комментарий для клиента</span><div class="input" style="height:56px"><input placeholder="Необязательно"></div></div><div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn" data-close>Отмена</button><button class="btn pri" data-done="prof">Создать черновик</button></div>`)}
+  else if(t.id==='doBuy'){const rs=ROWS.filter(r=>selected.has(r.id));
+    modal(`<h3>Заявка байеру</h3><div class="meta"><span>Основание: оплаченные проформы</span></div>${lines(rs)}<div class="fld"><span>Байер</span><div class="input"><input value="Ян К."><span>▾</span></div></div><div class="fld"><span>Нужно доставить до</span><div class="input"><input value="14.06.2025"></div></div><div class="fld"><span>Комментарий байеру</span><div class="input" style="height:56px"><input placeholder="Необязательно"></div></div><div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn" data-close>Отмена</button><button class="btn pri" data-done="buy">Отправить байеру</button></div>`)}
+  else if(t.dataset.close!==undefined){close();return}
+  else if(t.dataset.done){const n=selected.size;ROWS.filter(r=>selected.has(r.id)).forEach(r=>{if(t.dataset.done==='prof'){r.stage='prof';r.pf='PF-118';r.pay='Ждёт оплаты';r.payDue='12.06';delete r.elig}else{r.stage='buy';r.req='BR-33';r.buyer='Ян К.';r.po='—';r.ps='В очереди';delete r.elig}});selected.clear();close();st.stage=t.dataset.done==='prof'?'prof':'buy'}
+  render();
+});
+document.getElementById('q').addEventListener('input',e=>{st.q=e.target.value;render();document.getElementById('q').focus()});
+render();
+</script>
+</body>
+</html>

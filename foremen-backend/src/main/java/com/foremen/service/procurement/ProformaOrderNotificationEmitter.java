@@ -1,7 +1,10 @@
 package com.foremen.service.procurement;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -109,9 +112,40 @@ public class ProformaOrderNotificationEmitter {
             emit(TYPE_PROFORMA_PAID, paidLink,
                     () -> members(projectId, MANAGER_ROLE), event.actorUserId());
         }
-        emit(TYPE_RELEASED_TO_BUYER,
-                "/deliveries/external-orders?project=" + projectId + "&proforma=" + event.proformaId(),
-                () -> positionBuyers(event.positionIds()), event.actorUserId());
+        // FOR-11-07 R11.2: one board link per purchase request of the released positions.
+        Map<Long, List<Long>> byRequest = positionsByRequest(event.positionIds());
+        if (byRequest.isEmpty()) {
+            emit(TYPE_RELEASED_TO_BUYER, boardLink(projectId, null),
+                    () -> positionBuyers(event.positionIds()), event.actorUserId());
+            return;
+        }
+        byRequest.forEach((requestId, positions) -> emit(TYPE_RELEASED_TO_BUYER,
+                boardLink(projectId, requestId), () -> positionBuyers(positions), event.actorUserId()));
+    }
+
+    private static String boardLink(Long projectId, Long requestId) {
+        return "/deliveries/board?project=" + projectId + (requestId != null ? "&request=" + requestId : "");
+    }
+
+    /** Groups position ids by owning purchase request (insertion ordered); unresolved ones go under a null key. */
+    private Map<Long, List<Long>> positionsByRequest(List<Long> positionIds) {
+        Map<Long, List<Long>> groups = new LinkedHashMap<>();
+        if (positionIds == null) {
+            return groups;
+        }
+        for (Long positionId : positionIds) {
+            if (positionId == null) {
+                continue;
+            }
+            Long requestId = null;
+            try {
+                requestId = purchasePositionDao.findPurchaseRequestId(positionId);
+            } catch (Exception e) {
+                log.error("Failed to resolve request of position {}", positionId, e);
+            }
+            groups.computeIfAbsent(requestId, k -> new ArrayList<>()).add(positionId);
+        }
+        return groups;
     }
 
     /** R19.2: an external order was sent for payment ⇒ active FINANCIER users minus actor. */

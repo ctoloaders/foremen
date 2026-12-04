@@ -25,6 +25,10 @@ public class ClientProformaServiceModel {
     private BigDecimal totalNet;
     private BigDecimal totalVat;
     private BigDecimal totalGross;
+    /** FOR-11-07 (R13.1): optional delivery charge (net) and its VAT rate; part of the totals. */
+    private BigDecimal deliveryNet;
+    private Long deliveryVatRateId;
+    private BigDecimal deliveryVatRatePercent;
     private BigDecimal paidGross;
     private OffsetDateTime paidAt;
     private OffsetDateTime releasedAt;
