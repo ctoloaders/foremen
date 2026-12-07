@@ -9,6 +9,8 @@ import java.util.Objects;
 import java.util.Set;
 
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -19,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.foremen.dao.DeliveryCategoryDao;
 import com.foremen.dao.ProjectDao;
+import com.foremen.dao.ExternalOrderLineDao;
 import com.foremen.dao.PurchasePositionDao;
 import com.foremen.dao.PurchaseRequestDao;
 import com.foremen.dao.UserDao;
@@ -37,6 +40,7 @@ import com.foremen.service.procurement.PlannedDeliveryDateSynchronizer;
 import com.foremen.service.procurement.PurchaseRequestAssignedEvent;
 import com.foremen.service.procurement.PurchaseRequestOverdue;
 import com.foremen.service.procurement.access.ProcurementProjectAccess;
+import com.foremen.service.procurement.planner.PurchaseRequestListAssembler;
 
 import jakarta.persistence.EntityManager;
 
@@ -47,7 +51,8 @@ import jakarta.persistence.EntityManager;
  * delegates to {@link ProcurementProjectAccess} (BUYER sees all projects).
  *
  * <p>Rules: {@code assignedBuyer} must be an active user with role {@code BUYER} (400
- * {@code error.purchaseRequest.buyer.invalid}); a request is deletable only when it has no positions;
+ * {@code error.purchaseRequest.buyer.invalid}); a request is deletable unless a position sits on a non-cancelled external order (409
+ * {@code error.purchaseRequest.hasLiveSupply}); its positions are unlinked, status unchanged;
  * attach requires same project, not in another request, not {@code CANCELLED}; detach is allowed only
  * at stage {@code PLANNED}/{@code PROPOSED}/{@code ACCEPTED}. A {@link PurchaseRequestAssignedEvent}
  * is published when the buyer is set or changed to a non-null user; moving the expected delivery date
@@ -66,7 +71,7 @@ public class PurchaseRequestService implements ProjectScopedService<PurchaseRequ
     static final String PROJECT_MISMATCH_MESSAGE = "error.purchaseRequest.position.projectMismatch";
     static final String ALREADY_ASSIGNED_MESSAGE = "error.purchaseRequest.position.alreadyAssigned";
     static final String DETACH_NOT_ALLOWED_MESSAGE = "error.purchaseRequest.position.detachNotAllowed";
-    static final String DELETE_NOT_EMPTY_MESSAGE = "error.purchaseRequest.delete.notEmpty";
+    static final String HAS_LIVE_SUPPLY_MESSAGE = "error.purchaseRequest.hasLiveSupply";
     static final String CANCELLED_POSITION_MESSAGE = "error.purchasePosition.transition.notAllowed";
 
     private static final Set<PositionStatus> DETACHABLE =
@@ -81,9 +86,11 @@ public class PurchaseRequestService implements ProjectScopedService<PurchaseRequ
     private final UserDao userDao;
     private final DeliveryCategoryDao deliveryCategoryDao;
     private final PurchasePositionDao positionDao;
+    private final ExternalOrderLineDao externalOrderLineDao;
     private final ApplicationEventPublisher eventPublisher;
     private final PurchaseRequestOverdue overdue;
     private final PlannedDeliveryDateSynchronizer plannedDeliveryDateSynchronizer;
+    private final PurchaseRequestListAssembler listAssembler;
 
     public PurchaseRequestService(PurchaseRequestDao dao,
                                   PurchaseRequestServiceMapper mapper,
@@ -96,7 +103,11 @@ public class PurchaseRequestService implements ProjectScopedService<PurchaseRequ
                                   PurchasePositionDao positionDao,
                                   ApplicationEventPublisher eventPublisher,
                                   Clock clock,
-                                  PlannedDeliveryDateSynchronizer plannedDeliveryDateSynchronizer) {
+                                  PlannedDeliveryDateSynchronizer plannedDeliveryDateSynchronizer,
+                                  PurchaseRequestListAssembler listAssembler,
+                                  ExternalOrderLineDao externalOrderLineDao) {
+        this.externalOrderLineDao = externalOrderLineDao;
+        this.listAssembler = listAssembler;
         this.dao = dao;
         this.mapper = mapper;
         this.auditLogDao = auditLogDao;
@@ -148,6 +159,31 @@ public class PurchaseRequestService implements ProjectScopedService<PurchaseRequ
         return PurchaseRequestEntity.class;
     }
 
+    // --- Read path: FOR-11-07b list fields, one batched query per relation per page ---
+    @Override
+    public Page<PurchaseRequestServiceModel> find(Pageable pageable, String rawQuery) {
+        Page<PurchaseRequestServiceModel> page = ProjectScopedService.super.find(pageable, rawQuery);
+        listAssembler.enrich(page.getContent());
+        return page;
+    }
+    @Override
+    public Page<PurchaseRequestServiceExtendedModel> findExtended(Pageable pageable, String rawQuery) {
+        Page<PurchaseRequestServiceExtendedModel> page = ProjectScopedService.super.findExtended(pageable, rawQuery);
+        listAssembler.enrich(page.getContent());
+        return page;
+    }
+    @Override
+    public PurchaseRequestServiceModel findByIdLocalized(Long id) {
+        PurchaseRequestServiceModel model = ProjectScopedService.super.findByIdLocalized(id);
+        listAssembler.enrich(List.of(model));
+        return model;
+    }
+    @Override
+    public PurchaseRequestServiceExtendedModel findById(Long id) {
+        PurchaseRequestServiceExtendedModel model = ProjectScopedService.super.findById(id);
+        listAssembler.enrich(List.of(model));
+        return model;
+    }
     // --- Project scoping ---
 
     @Override
@@ -271,13 +307,14 @@ public class PurchaseRequestService implements ProjectScopedService<PurchaseRequ
         }
     }
 
-    // --- Delete: only an empty request ---
+    // --- Delete: blocked by a live supply; positions are unlinked (FOR-11-07b R16.1, R21.6) ---
 
     @Override
     @Transactional
     public void deleteById(Long id) {
         assertProjectAccess(id);
-        requireEmpty(id);
+        requireNoLiveSupply(id);
+        unlinkPositions(id);
         ProjectScopedService.super.deleteById(id);
     }
 
@@ -285,14 +322,31 @@ public class PurchaseRequestService implements ProjectScopedService<PurchaseRequ
     @Transactional
     public void deleteAll(List<Long> ids) {
         ids.forEach(this::assertProjectAccess);
-        ids.forEach(this::requireEmpty);
+        ids.forEach(this::requireNoLiveSupply);
+        ids.forEach(this::unlinkPositions);
         ProjectScopedService.super.deleteAll(ids);
     }
 
-    private void requireEmpty(Long id) {
-        if (!positionDao.findByPurchaseRequestId(id).isEmpty()) {
-            throw new ForemenApiException(HttpStatus.CONFLICT, DELETE_NOT_EMPTY_MESSAGE);
+    private void requireNoLiveSupply(Long id) {
+        boolean live = positionDao.findByPurchaseRequestId(id).stream()
+                .anyMatch(p -> externalOrderLineDao.existsLiveByPositionId(p.getId()));
+        if (live) {
+            throw new ForemenApiException(HttpStatus.CONFLICT, HAS_LIVE_SUPPLY_MESSAGE);
         }
+    }
+
+    /** Positions stay with the buyer without a request; their status is not touched. */
+    private void unlinkPositions(Long id) {
+        List<PurchasePositionEntity> positions = positionDao.findByPurchaseRequestId(id);
+        if (positions.isEmpty()) {
+            return;
+        }
+        for (PurchasePositionEntity position : positions) {
+            position.setPurchaseRequest(null);
+            plannedDeliveryDateSynchronizer.onDetach(position);
+        }
+        positionDao.saveAll(positions);
+        entityManager.flush();
     }
 
     // --- Attach / detach ---

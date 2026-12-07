@@ -82,6 +82,18 @@ class PurchasePositionWriteRulesIntegrationTest extends ProcurementIntegrationTe
     }
 
     @Test
+    @DisplayName("POST - FOR-11-07b R25.6: no material and no estimate row -> 404, unknown row -> 404")
+    void create_slotWithoutEstimateReference_returns404() throws Exception {
+        ProjectEntity project = project(ProjectStatus.ACTIVE);
+        String noMaterial = """
+                {"projectId": %d, "kind": "FINISHING", "sourcingPath": "AGREED", "quantity": 3, "unitId": %d}
+                """.formatted(project.getId(), unit.getId());
+        create(noMaterial).andExpect(status().isNotFound());
+        create(noMaterial.replace("\"quantity\"", "\"estimateReferenceId\": 999999999, \"quantity\""))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     @DisplayName("POST - non-ACTIVE project -> 409 project.notActive")
     void create_nonActiveProject_returns409() throws Exception {
         ProjectEntity draft = project(ProjectStatus.DRAFT);

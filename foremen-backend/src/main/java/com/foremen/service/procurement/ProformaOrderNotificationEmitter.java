@@ -41,10 +41,10 @@ import lombok.extern.slf4j.Slf4j;
  * <table>
  *   <caption>Requirement 19 notification map</caption>
  *   <tr><th>Event</th><th>Type (i18n key)</th><th>Recipients</th><th>Deep link</th></tr>
- *   <tr><td>{@link ProformaPaidEvent}</td><td>{@link #TYPE_PROFORMA_PAID}</td><td>ACTIVE MANAGER members minus actor</td><td>{@code /projects/{p}/clientProformas?proforma={id}}</td></tr>
- *   <tr><td>{@link ProformaPaidEvent}</td><td>{@link #TYPE_RELEASED_TO_BUYER}</td><td>assigned buyers of the positions' requests, else active BUYER users; minus actor (once per proforma per recipient)</td><td>{@code /deliveries/external-orders?project={p}&proforma={id}}</td></tr>
- *   <tr><td>{@link ExternalOrderSentEvent}</td><td>{@link #TYPE_ORDER_SENT}</td><td>active FINANCIER users minus actor</td><td>{@code /deliveries/external-orders?order={id}}</td></tr>
- *   <tr><td>{@link ExternalOrderPaidEvent}</td><td>{@link #TYPE_ORDER_PAID}</td><td>assigned buyer, else creator, else active BUYER users; minus actor</td><td>{@code /deliveries/external-orders?order={id}}</td></tr>
+ *   <tr><td>{@link ProformaPaidEvent}</td><td>{@link #TYPE_PROFORMA_PAID}</td><td>ACTIVE MANAGER members minus actor</td><td>{@code /deliveries/proformas?proforma={clientPaymentId}}</td></tr>
+ *   <tr><td>{@link ProformaPaidEvent}</td><td>{@link #TYPE_RELEASED_TO_BUYER}</td><td>assigned buyers of the positions' requests, else active BUYER users; minus actor (once per proforma per recipient)</td><td>{@code /deliveries/board?project={p}&request={id}}</td></tr>
+ *   <tr><td>{@link ExternalOrderSentEvent}</td><td>{@link #TYPE_ORDER_SENT}</td><td>active FINANCIER users minus actor</td><td>{@code /deliveries/board?order={id}}</td></tr>
+ *   <tr><td>{@link ExternalOrderPaidEvent}</td><td>{@link #TYPE_ORDER_PAID}</td><td>assigned buyer, else creator, else active BUYER users; minus actor</td><td>{@code /deliveries/shipments?new=1&order={id}}</td></tr>
  *   <tr><td>{@link LedgerMatchProposedEvent}</td><td>{@link #TYPE_MATCH_PROPOSED}</td><td>active FINANCIER users</td><td>{@code /company/bank-transactions?transactionId={id}}</td></tr>
  * </table>
  *
@@ -103,11 +103,11 @@ public class ProformaOrderNotificationEmitter {
             try {
                 // R13.4: the unified client payment id addresses the card; fall back to the proforma id.
                 Long paymentId = clientProformaDao.findClientPaymentId(event.proformaId());
-                paidLink = "/projects/" + projectId + "/clientPayments?payment="
+                paidLink = "/deliveries/proformas?proforma="
                         + (paymentId != null ? paymentId : event.proformaId());
             } catch (Exception e) {
                 log.error("Failed to resolve payment id of proforma {}", event.proformaId(), e);
-                paidLink = "/projects/" + projectId + "/clientPayments?payment=" + event.proformaId();
+                paidLink = "/deliveries/proformas?proforma=" + event.proformaId();
             }
             emit(TYPE_PROFORMA_PAID, paidLink,
                     () -> members(projectId, MANAGER_ROLE), event.actorUserId());
@@ -300,6 +300,6 @@ public class ProformaOrderNotificationEmitter {
     }
 
     private static String orderLink(Long orderId) {
-        return "/deliveries/external-orders?order=" + orderId;
+        return "/deliveries/board?order=" + orderId;
     }
 }

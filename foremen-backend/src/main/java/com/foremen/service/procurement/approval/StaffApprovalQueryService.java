@@ -108,7 +108,8 @@ public class StaffApprovalQueryService {
                 + "CASE WHEN am.id IS NOT NULL THEN amt.namePL WHEN pm.id IS NOT NULL THEN pmt.namePL "
                 + "ELSE eft.namePL END, "
                 + "CASE WHEN p.estimateSourceKey IS NOT NULL THEN true ELSE false END, "
-                + "p.estimateChanged, p.estimateRemoved, p.clientUnpaid) "
+                + "p.estimateChanged, p.estimateRemoved, p.clientUnpaid, "
+                + "CASE WHEN am.id IS NOT NULL THEN amt.id WHEN pm.id IS NOT NULL THEN pmt.id ELSE eft.id END) "
                 + "FROM PurchasePositionEntity p JOIN p.unit u LEFT JOIN p.plannedMaterial pm "
                 + "LEFT JOIN pm.producer pmp LEFT JOIN pm.seller pms LEFT JOIN pm.type pmt "
                 + "LEFT JOIN p.estimateReference er LEFT JOIN er.finishingType eft "
@@ -136,7 +137,7 @@ public class StaffApprovalQueryService {
         List<StaffRoundSource> rounds = entityManager.createQuery(
                 "SELECT new " + PKG + "StaffRoundSource(r.id, r.position.id, r.roundNo, r.kind, r.status, "
                         + "r.decisionDeadline, r.managerNote, r.suggestionLink, r.decisionComment, r.decidedAt, "
-                        + "db.id, r.decidedSide, r.onBehalf, ss.id, co.id) "
+                        + "db.id, r.decidedSide, r.onBehalf, ss.id, co.id, r.createdDate) "
                         + "FROM PositionApprovalRoundEntity r LEFT JOIN r.decidedBy db "
                         + "LEFT JOIN r.sourceSuggestion ss LEFT JOIN r.chosenOption co "
                         + "WHERE r.position.id IN :ids ORDER BY r.position.id, r.roundNo",

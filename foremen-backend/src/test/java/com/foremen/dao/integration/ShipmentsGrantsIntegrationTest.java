@@ -27,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * FOR-11-04 task 5.4: applies the full Liquibase changelog against PostgreSQL (Testcontainers) and
  * verifies the {@code SHIPMENTS} grants seeded by changeset 242 (Requirement 1.2):
- * ADMIN CRUD, BUYER CRUD, MANAGER READ+UPDATE, FOREMAN READ, FINANCIER READ, CLIENT/WORKER none.
+ * ADMIN CRUD, BUYER CRUD, MANAGER READ+UPDATE+DELETE (FOR-11-07b changeset 400), FOREMAN READ, FINANCIER READ, CLIENT/WORKER none.
  * Also verifies that re-executing the 242 changesets (their databasechangelog rows removed) inserts
  * no duplicates.
  *
@@ -96,12 +96,13 @@ class ShipmentsGrantsIntegrationTest {
     }
 
     @Test
-    @DisplayName("SHIPMENTS grants: ADMIN/BUYER CRUD, MANAGER READ+UPDATE, FOREMAN/FINANCIER READ, "
+    @DisplayName("SHIPMENTS grants: ADMIN/BUYER CRUD, MANAGER READ+UPDATE+DELETE, FOREMAN/FINANCIER READ, "
             + "CLIENT/WORKER none")
     void grantsPerRoleAreExact() throws Exception {
         assertThat(operationsFor("ADMIN")).containsExactly("CREATE", "DELETE", "READ", "UPDATE");
         assertThat(operationsFor("BUYER")).containsExactly("CREATE", "DELETE", "READ", "UPDATE");
-        assertThat(operationsFor("MANAGER")).containsExactly("READ", "UPDATE");
+        // FOR-11-07b changeset 400 adds DELETE for MANAGER (DELETE /api/shipments/{id}).
+        assertThat(operationsFor("MANAGER")).containsExactly("DELETE", "READ", "UPDATE");
         assertThat(operationsFor("FOREMAN")).containsExactly("READ");
         assertThat(operationsFor("FINANCIER")).containsExactly("READ");
 

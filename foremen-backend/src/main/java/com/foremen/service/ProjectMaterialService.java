@@ -154,6 +154,10 @@ public class ProjectMaterialService implements ProjectScopedService<ProjectMater
             throw new ForemenApiException(HttpStatus.CONFLICT, PROJECT_NOT_ACTIVE_MESSAGE);
         }
         validateSeller(model);
+        // FOR-11-07b bug-report R1 #8: the quick create sends no cost; the column is NOT NULL (default 0).
+        if (model.getCostNet() == null) {
+            model.setCostNet(java.math.BigDecimal.ZERO);
+        }
         finishingMaterialService.validateCreate(model);
     }
 

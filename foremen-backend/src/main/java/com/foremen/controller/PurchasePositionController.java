@@ -44,6 +44,8 @@ import com.foremen.service.procurement.receipt.GoodsReceiptService;
 import com.foremen.service.procurement.UpcomingDeliveriesService;
 import com.foremen.service.procurement.position.PositionAudienceResolver;
 import com.foremen.service.procurement.position.PositionLifecycleService;
+import com.foremen.service.procurement.position.PurchaseSourceTreeDto;
+import com.foremen.service.procurement.position.PurchaseSourceTreeService;
 import com.foremen.service.procurement.position.PositionTransitionPolicy.Actor;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -91,6 +93,7 @@ public class PurchasePositionController implements AdminController<
     private final PositionAudienceResolver audienceResolver;
     private final UpcomingDeliveriesService upcomingDeliveriesService;
     private final GoodsReceiptService goodsReceiptService;
+    private final PurchaseSourceTreeService sourceTreeService;
 
     @Override
     public ControllerToServiceMapper<PurchasePositionServiceModel, PurchasePositionServiceExtendedModel,
@@ -139,6 +142,16 @@ public class PurchasePositionController implements AdminController<
         return ResponseEntity.ok(upcomingDeliveriesService.upcoming(days, projectId, shipmentId));
     }
 
+    /**
+     * FOR-11-07b (R25.3): read-only work-group, work, room and consumption tree of a project for the
+     * "Create purchase" dialog. Guarded by the CREATE grant, since only creators open the dialog.
+     */
+    @GetMapping("/source-tree")
+    @RequiresPermission(resource = "PURCHASE_POSITIONS", operation = "CREATE")
+    @Operation(summary = "Purchase source tree of a project")
+    public ResponseEntity<PurchaseSourceTreeDto> sourceTree(@RequestParam(name = "projectId") Long projectId) {
+        return ResponseEntity.ok(sourceTreeService.tree(projectId));
+    }
     /** FOR-11-05 (R9.4): receipt ledger of one position; guarded by GOODS_RECEIPTS READ, not the class resource. */
     @GetMapping("/{id}/ledger")
     @RequiresPermission(resource = "GOODS_RECEIPTS", operation = "READ")

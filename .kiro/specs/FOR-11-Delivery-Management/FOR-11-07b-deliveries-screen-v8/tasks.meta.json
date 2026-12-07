@@ -1,0 +1,261 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Changeset `399-external-order-delivery-allocation.xml`": [
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404399104
+      },
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404407552
+      }
+    ],
+    "1.2 Changeset `400-grant-shipments-delete.xml`": [
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404399203
+      },
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404407606
+      }
+    ],
+    "1.3 Register 399 and 400 in `changelog.xml` and validate on a clean database": [
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404399229
+      }
+    ],
+    "2.1 Request list fields": [
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404399256
+      },
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404407639
+      }
+    ],
+    "2.2 External-order fields": [
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404399287
+      },
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404408288
+      }
+    ],
+    "2.3 Chain and planner-row fields": [
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404399309
+      },
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404408872
+      }
+    ],
+    "2.4 Summary endpoints": [
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404399350
+      }
+    ],
+    "2.5 Delivery distribution mode": [
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404399372
+      }
+    ],
+    "2.6 Request delete guard": [
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404399404
+      }
+    ],
+    "2.7 Shipment delete": [
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404399436
+      }
+    ],
+    "2.8 Messages and notification deep links": [
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404399469
+      }
+    ],
+    "3.1 Shell: layout, menu, routes": [
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404399511
+      }
+    ],
+    "3.2 Pure rules and types": [
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404399538
+      }
+    ],
+    "3.3 Shared components": [
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404399572
+      }
+    ],
+    "3.4 `DataTable` extension for hidden-column filters": [
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404399605
+      }
+    ],
+    "4.1 Purchases tab": [
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404399638
+      }
+    ],
+    "4.2 Proforma creation dialog": [
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404399669
+      }
+    ],
+    "4.3 Proformas tab and drawer": [
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404399706
+      }
+    ],
+    "4.4 Requests tab and drawer": [
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404399738
+      }
+    ],
+    "4.5 Supplies tab and drawer": [
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404399773
+      }
+    ],
+    "4.6 Deliveries tab and drawer": [
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404399804
+      }
+    ],
+    "4.7 Mobile rendering of all tabs": [
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404399839
+      }
+    ],
+    "5.1 Invoice, supply payment, return dialogs": [
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404399870
+      }
+    ],
+    "5.2 New delivery dialog": [
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404399911
+      }
+    ],
+    "5.3 Material card completion": [
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404399942
+      }
+    ],
+    "5.4 Supply builder completion": [
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404399974
+      }
+    ],
+    "5.5 Delivery board (v7)": [
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404400005
+      }
+    ],
+    "6.1 i18n keys": [
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404400041
+      }
+    ],
+    "6.2 Delete old components": [
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404400073
+      }
+    ],
+    "7.1 Frontend regression": [
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404400106
+      }
+    ],
+    "7.2 Backend regression": [
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404400144
+      }
+    ],
+    "8.1 Author test-cases.md": [
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404400189
+      }
+    ],
+    "9.1 Browser comparison with the mockups": [
+      {
+        "executionId": "2b4e0ecb-7c41-4a8e-837c-7aa24c876ca7",
+        "chatSessionId": "sess_f134c36e-7f2a-4943-af62-af8cf967c661",
+        "timestamp": 1796404400239
+      }
+    ]
+  }
+}

@@ -24,5 +24,23 @@ public record StaffPositionSource(Long positionId, Integer blockNo, PositionStat
                                   String sellerNameRu, String sellerNamePl,
                                   String photo, String typeNameRu, String typeNamePl,
                                   boolean fromEstimate, boolean estimateChanged, boolean estimateRemoved,
-                                  boolean clientUnpaid) {
+                                  boolean clientUnpaid, Long typeId) {
+
+    /** Source without the type id (FOR-11-07b R26.8 added it for the type-filtered picker). */
+    public StaffPositionSource(Long positionId, Integer blockNo, PositionStatus status, SourcingPath sourcingPath,
+                               BigDecimal quantity, String unitNameRu, String unitNamePl, BigDecimal salePrice,
+                               BigDecimal plannedPurchasePrice, BigDecimal actualPurchasePrice,
+                               BigDecimal deliveryCostShare, LocalDate needByDate, LocalDate orderByDate,
+                               LocalDate plannedDeliveryDate, LocalDate decisionDeadline, Long requestId,
+                               String requestReference, Long materialId, String model, String sku,
+                               String producerNameRu, String producerNamePl, String link, String sellerNameRu,
+                               String sellerNamePl, String photo, String typeNameRu, String typeNamePl,
+                               boolean fromEstimate, boolean estimateChanged, boolean estimateRemoved,
+                               boolean clientUnpaid) {
+        this(positionId, blockNo, status, sourcingPath, quantity, unitNameRu, unitNamePl, salePrice,
+                plannedPurchasePrice, actualPurchasePrice, deliveryCostShare, needByDate, orderByDate,
+                plannedDeliveryDate, decisionDeadline, requestId, requestReference, materialId, model, sku,
+                producerNameRu, producerNamePl, link, sellerNameRu, sellerNamePl, photo, typeNameRu, typeNamePl,
+                fromEstimate, estimateChanged, estimateRemoved, clientUnpaid, null);
+    }
 }

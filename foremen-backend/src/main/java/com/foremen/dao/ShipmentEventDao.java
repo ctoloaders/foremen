@@ -14,4 +14,9 @@ public interface ShipmentEventDao extends AdminDao<ShipmentEventEntity, Long> {
     /** History of one shipment, oldest first. */
     @Query("SELECT e FROM ShipmentEventEntity e WHERE e.shipment.id = :shipmentId ORDER BY e.occurredAt, e.id")
     List<ShipmentEventEntity> findByShipmentId(@Param("shipmentId") Long shipmentId);
+
+    /** FOR-11-07b (R21.7): true when the shipment has an event written by the given source. */
+    @Query("SELECT COUNT(e) > 0 FROM ShipmentEventEntity e WHERE e.shipment.id = :shipmentId AND e.source = :source")
+    boolean existsByShipmentIdAndSource(@Param("shipmentId") Long shipmentId,
+                                        @Param("source") com.foremen.dao.model.ShipmentSource source);
 }

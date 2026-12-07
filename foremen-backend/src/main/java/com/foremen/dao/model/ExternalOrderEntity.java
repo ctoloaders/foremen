@@ -49,6 +49,12 @@ public class ExternalOrderEntity extends BaseEntity {
     @Column(name = "delivery_cost_net", nullable = false, precision = 14, scale = 2)
     private BigDecimal deliveryCostNet = BigDecimal.ZERO;
 
+    /** FOR-11-07b (R21.5): how {@link #deliveryCostNet} is split across the lines. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "delivery_allocation", nullable = false, length = 16)
+    private com.foremen.service.procurement.externalorder.DeliveryAllocation deliveryAllocation =
+            com.foremen.service.procurement.externalorder.DeliveryAllocation.PROPORTIONAL;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "delivery_vat_rate_id")
     private VatRateEntity deliveryVatRate;

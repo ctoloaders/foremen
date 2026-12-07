@@ -5,5 +5,7 @@ public enum ClientAction {
     ACCEPT,
     REJECT,
     CLIENT_OWN,
-    SUGGEST_LINK
+    SUGGEST_LINK,
+    /** FOR-11-07b R26.3: pick a catalog material of the slot type while a model choice round is open. */
+    PICK_CATALOG
 }

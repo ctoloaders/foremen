@@ -19,5 +19,17 @@ public record ClientPositionSource(Long positionId, Integer blockNo, PositionSta
                                    LocalDate decisionDeadline,
                                    Long materialId, String model, String sku,
                                    String producerNameRu, String producerNamePl,
-                                   String link, String photo) {
+                                   String link, String photo,
+                                   Long typeId, String typeNameRu, String typeNamePl) {
+
+    /** Source without the slot finishing type (positions with a material). */
+    public ClientPositionSource(Long positionId, Integer blockNo, PositionStatus status, SourcingPath sourcingPath,
+                                BigDecimal quantity, String unitNameRu, String unitNamePl, BigDecimal salePrice,
+                                BigDecimal saleVatRatePercent, LocalDate decisionDeadline, Long materialId,
+                                String model, String sku, String producerNameRu, String producerNamePl,
+                                String link, String photo) {
+        this(positionId, blockNo, status, sourcingPath, quantity, unitNameRu, unitNamePl, salePrice,
+                saleVatRatePercent, decisionDeadline, materialId, model, sku, producerNameRu, producerNamePl, link,
+                photo, null, null, null);
+    }
 }

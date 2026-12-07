@@ -48,3 +48,45 @@ Screen URL: https://dev.foremen.eu/projects (project edit sheet)
 Deferred by the user: a spec comes first (project bank account taken only from the work executor). Nothing implemented. Open points for that spec: migration of existing project accounts, default executor account, historical payments, removal of the project bank-account endpoint.
 
 Update (2026-12-03): the decisions were given and the work moved to the mini-spec `FOR-11-06b-project-bank-account-from-executor` (tasks only): the account stays in the project profile, is chosen from the executor's accounts, needs the executor first, requires an explicit choice when there are several, and only an ADMIN may change the executor or the account.
+
+## Round 3 (2026-12-06)
+
+Screen URL: `/projects/2/clientPayments` (client payments tab, works schedule toolbar).
+
+- [x] 1. The tranche generator is always open on a DRAFT schedule that already has tranches, and it cannot be closed; collapse it by default and leave a button
+  - Triage: observed `ScheduleToolbar` renders `GeneratorForm` unconditionally while the schedule is `DRAFT` (project 2: schedule 222, 5 tranches). Expected: a "Generate tranches" button; the form opens on click, has a "Collapse" button, and collapses after a successful generation. Layer: frontend. Suspect: `ScheduleToolbar.tsx`, `GeneratorForm.tsx`, locales.
+  - _Requirements: FOR-11-06 R2.4; FOR-06-07 R2_
+  - _Depends on: none_
+- [x] 2. When the tranches already cover the full estimate amount, warn before generating
+  - Triage: the generator replaces every existing (unpaid) tranche (FOR-06-07 R2.6) without telling the user. Expected: whe  - Triage: the generator replaces every existing (unpaid) tranche (FOR-06-07 R2.6) without telling nt   - Triage: the generahes  - Triage: the generator replaces every existing (unpaid) tranche (FOR-06-07 R2.6) wi Su  - Triage: the generator replaces every existing (unpaid) tranche (FOR-06-07 R2.6) without telling the user. Expected: whe  - Triage: the generator replac_
+
+## Parallel execution plan (waves) - Round 3
+- **Wave 1:** 1.
+- **Wave 2:** 2 (same form).
+- **Wave 3:** V3.
+
+### Round 3 - user decisions (2026-12-06)
+- Confirmation is asked whenever generating would replace existing tranches (full or partial coverage).
+- The generator splits the estimate amount minus what was paid on the old schedule; material proformas are not
+  counted (they are separate client payments, not part of the works schedule).
+
+### Round 3 - fixes
+- `ScheduleToolbar`: on a DRAFT schedule the generator is collapsed behind "Wygeneruj transze"; the form has
+  "Zwiń" and collapses after a successful generation.
+- `GeneratorForm`: amber warning when tranches exist (full coverage: "Płatności na pełną kwotę kosztorysu są już
+  utworzone: N tr., X. Generowanie je zastąpi."; partial: "zastąpi istniejące transze: N"); the paid part is
+  mentioned; "Do podziału" line shows the basis (estimate − paid); submit opens a confirmation dialog; the CUSTOM
+  sum target is the basis. Locales PL + RU.
+- Backend `PaymentScheduleService.generate`: tranches with a payment are kept (a partly paid one is cut to its paid
+  part), only `basisGross − Σ paidGross` is generated, kept tranches come first (seq 1..k), new ones follow; nothing
+  left to split → 422 `error.payment.schedule.nothingToGenerate` (PL + RU).
+
+### Round 3 - validation results (2026-12-06, local stack rebuilt)
+- ADMIN, `/projects/2/clientPayments` (DRAFT schedule 222, 5 tranches = 69 944,51, nothing paid): the form is
+  collapsed, only "Wygeneruj transze" shows; opened: full-coverage warning and "Do podziału: 69,944.51 PLN";
+  submit → dialog "Zastąpić transze? … Nowe transze podzielą 69,944.51 PLN." with Anuluj / Zastąp; Anuluj closes the
+  dialog and keeps the form; "Zwiń" collapses it. Generation itself was not run on project 2 (it would replace the
+  real draft tranches).
+- Tests: `PaymentScheduleServiceTest` (13, incl. kept paid / partly paid tranches and the 422), client-payments
+  vitest 99 green (incl. the `ScheduleToolbar` tests that failed before for a missing QueryClient), `tsc` clean.
+- Note: MANAGER `qa+for1107b-mgr` has no PAYMENTS UPDATE grant, so the authoring controls are hidden for that user.

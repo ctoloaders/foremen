@@ -38,6 +38,7 @@ import com.foremen.dao.model.SourcingPath;
 import com.foremen.dao.model.VatRateEntity;
 import com.foremen.exception.ForemenApiException;
 import com.foremen.service.EstimateService;
+import com.foremen.service.PurchasePositionService;
 import com.foremen.service.estimate.materials.MaterialBranchGroupDto;
 import com.foremen.service.estimate.materials.MaterialRowDto;
 import com.foremen.service.estimate.materials.MaterialsListDto;
@@ -113,6 +114,10 @@ public class EstimateSyncService {
 
         Map<String, PurchasePositionEntity> existing = new LinkedHashMap<>();
         for (PurchasePositionEntity p : positionDao.findEstimateDerivedByProjectId(projectId)) {
+            // FOR-11-07b R25.6: manual slots (C: keys) are not owned by the sync.
+            if (p.getEstimateSourceKey().startsWith(PurchasePositionService.MANUAL_SLOT_KEY_PREFIX)) {
+                continue;
+            }
             existing.put(p.getEstimateSourceKey(), p);
         }
         Map<Long, Scheduled> scheduled = scheduledCategoryService.scheduled(projectId);

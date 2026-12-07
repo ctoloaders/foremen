@@ -8,6 +8,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -35,7 +36,7 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>ABAC: class-level {@code @PermissionResource("SHIPMENTS")} and an explicit method-level
  * {@code @RequiresPermission} on every handler (reads READ, create CREATE, update / cancel / refresh /
- * ETA revert UPDATE), so {@code PermissionAnnotationValidator} classifies the controller COMPLETE.
+ * ETA revert UPDATE, delete DELETE), so {@code PermissionAnnotationValidator} classifies the controller COMPLETE.
  * Project scoping (404 without access) lives in {@link ShipmentService}.
  *
  * <p>Refresh: {@code UPDATED / UNCHANGED / FAILED} answer 200 with the shipment and {@code refreshResult};
@@ -101,6 +102,13 @@ public class ShipmentController {
     @RequiresPermission(resource = RESOURCE, operation = "UPDATE")
     public ResponseEntity<ShipmentDto> cancel(@PathVariable Long id) {
         return ResponseEntity.ok(shipmentService.cancel(id));
+    }
+
+    @DeleteMapping("/{id}")
+    @RequiresPermission(resource = RESOURCE, operation = "DELETE")
+    public ResponseEntity<Void> delete(@PathVariable Long id) {
+        shipmentService.delete(id);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/{id}/eta/revert")

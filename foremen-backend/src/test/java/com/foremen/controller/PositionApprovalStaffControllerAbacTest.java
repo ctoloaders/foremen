@@ -84,7 +84,7 @@ class PositionApprovalStaffControllerAbacTest {
         PositionApprovalStaffController controller = new PositionApprovalStaffController(queryService,
                 new StaffViewAssembler(mock(com.foremen.service.image.ImageStorage.class)), audienceResolver, approvalService, projectAccess,
                 mock(EntityManager.class), Clock.fixed(Instant.parse("2026-06-01T10:00:00Z"), ZoneOffset.UTC),
-                bulkExecutor, null);
+                bulkExecutor, mock(com.foremen.service.procurement.planner.PlannerWorkLinkService.class));
         mvc = MockMvcBuilders.standaloneSetup(controller).build();
         login("MANAGER", Audience.STAFF_FULL);
     }

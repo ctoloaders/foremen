@@ -83,7 +83,7 @@ class PositionApprovalClientControllerAbacTest {
             return q;
         });
         PositionApprovalClientController controller = new PositionApprovalClientController(queryService,
-                new ClientViewAssembler(mock(com.foremen.service.image.ImageStorage.class)), approvalService, projectAccess, em,
+                new ClientViewAssembler(mock(com.foremen.service.image.ImageStorage.class)), approvalService, projectAccess, em, null,
                 Clock.fixed(Instant.parse("2026-06-01T10:00:00Z"), ZoneOffset.UTC));
         mvc = MockMvcBuilders.standaloneSetup(controller).build();
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
@@ -106,13 +106,13 @@ class PositionApprovalClientControllerAbacTest {
             }
             handlers++;
             HandlerMethod hm = new HandlerMethod(new PositionApprovalClientController(null, null, null, null,
-                    null, null), m);
+                    null, null, null), m);
             assertThat(resolver.classifyCompleteness(hm)).as(m.getName()).isEqualTo(Completeness.COMPLETE);
             assertThat(rp.resource()).isEqualTo("POSITION_APPROVALS");
             boolean read = Set.of("list", "summary", "position").contains(m.getName());
             assertThat(rp.operation()).as(m.getName()).isEqualTo(read ? "READ" : "APPROVE");
         }
-        assertThat(handlers).isEqualTo(7);
+        assertThat(handlers).isEqualTo(9); // FOR-11-07b R26: + catalog, suggest-material
     }
 
     @Test

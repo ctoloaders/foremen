@@ -52,6 +52,9 @@ public final class ApprovalActionRules {
         }
         if (ApprovalStageGuard.check(path, status, ApprovalOperation.SUGGEST) == OK) {
             result.add(ClientAction.SUGGEST_LINK);
+            if (openRoundKind == ApprovalRoundKind.MODEL_CHOICE) {
+                result.add(ClientAction.PICK_CATALOG);
+            }
         }
         return result;
     }
@@ -63,7 +66,8 @@ public final class ApprovalActionRules {
         if (audience != Audience.STAFF_FULL || roleCode == null || !STAFF_WRITE_ROLES.contains(roleCode)) {
             return result;
         }
-        boolean decisionOpen = isDecisionRound(openRoundKind);
+        // A model choice round is open for staff (withdraw, deadline) but has nothing to accept (R26.7).
+        boolean decisionOpen = isDecisionRound(openRoundKind) || openRoundKind == ApprovalRoundKind.MODEL_CHOICE;
         if (!decisionOpen) {
             if (ApprovalStageGuard.check(path, status, ApprovalOperation.SEND) == OK) {
                 result.add(StaffAction.SEND);
@@ -79,7 +83,7 @@ public final class ApprovalActionRules {
             result.add(StaffAction.WITHDRAW);
             result.add(StaffAction.CHANGE_DEADLINE);
         }
-        boolean canDecide = decisionOpen
+        boolean canDecide = isDecisionRound(openRoundKind)
                 && (ApprovalStageGuard.check(path, status, ApprovalOperation.ACCEPT) == OK
                 || ApprovalStageGuard.check(path, status, ApprovalOperation.REJECT) == OK);
         if (canDecide || ApprovalStageGuard.check(path, status, ApprovalOperation.CLIENT_OWN) == OK) {

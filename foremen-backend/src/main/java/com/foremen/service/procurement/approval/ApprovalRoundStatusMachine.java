@@ -24,6 +24,7 @@ public final class ApprovalRoundStatusMachine {
             case PROPOSAL, ANALOG, PACKAGE_CHOICE -> EnumSet.of(ACCEPTED, REJECTED, SUPERSEDED, WITHDRAWN);
             case CLIENT_SUGGESTION -> EnumSet.of(RESOLVED, DECLINED);
             case CLIENT_OWN -> EnumSet.noneOf(ApprovalRoundStatus.class);
+            case MODEL_CHOICE -> EnumSet.of(SUPERSEDED, WITHDRAWN);
         };
     }
 

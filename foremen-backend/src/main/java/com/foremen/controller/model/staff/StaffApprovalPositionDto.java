@@ -26,5 +26,5 @@ public record StaffApprovalPositionDto(Long positionId, Integer blockNo, Long ma
                                        Set<StaffAction> allowedActions, String thumbnailUrl,
                                        String materialTypeName,                                        boolean fromEstimate,
                                        boolean estimateChanged, boolean estimateRemoved,
-                                       boolean clientUnpaid, LocalDate categoryStartDate) {
+                                       boolean clientUnpaid, LocalDate categoryStartDate, Long materialTypeId) {
 }

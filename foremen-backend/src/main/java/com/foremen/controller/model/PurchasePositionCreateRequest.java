@@ -14,13 +14,14 @@ import jakarta.validation.constraints.Size;
  * {@code acceptedQuantity}, {@code deliveryCostShare}, {@code plannedDeliveryDate},
  * {@code purchaseRequestId}) are deliberately absent. {@code unitId} and the VAT rates default from
  * the material and the VAT dictionary when omitted; semantic checks (quantity, prices, project) are
- * done by the service with the {@code error.purchasePosition.*} keys.
+ * done by the service with the {@code error.purchasePosition.*} keys. {@code plannedMaterialId} may be
+ * omitted only for a type-only slot bound to a finishing estimate row (FOR-11-07b R25.6).
  */
 public record PurchasePositionCreateRequest(
         @NotNull Long projectId,
         @NotNull PositionKind kind,
         @NotNull SourcingPath sourcingPath,
-        @NotNull Long plannedMaterialId,
+        Long plannedMaterialId,
         Long deliveryCategoryId,
         Integer blockNo,
         @NotNull BigDecimal quantity,

@@ -35,7 +35,7 @@ import com.foremen.service.procurement.proforma.ProformaPaidEvent;
 /** FOR-11-03 task 6.1 - unit tests for {@link ProformaOrderNotificationEmitter} (R19.1-R19.5). */
 class ProformaOrderNotificationEmitterTest {
 
-    private static final String ORDER_LINK = "/deliveries/external-orders?order=7";
+    private static final String ORDER_LINK = "/deliveries/board?order=7";
     private static final String PAID_LINK = "/deliveries/shipments?new=1&order=7";
 
     private final NotificationService notifications = mock(NotificationService.class);
@@ -82,7 +82,7 @@ class ProformaOrderNotificationEmitterTest {
 
         emitter.onProformaPaid(new ProformaPaidEvent(5L, 10L, List.of(100L, 101L, 102L), 3L));
 
-        String paidLink = "/projects/10/clientPayments?payment=5";
+        String paidLink = "/deliveries/proformas?proforma=5";
         verify(notifications, times(1)).create(1L, "notification.proforma.paid", null, paidLink);
         verify(notifications, times(1)).create(8L, "notification.order.releasedToBuyer", null,
                 "/deliveries/board?project=10&request=50");
@@ -184,7 +184,7 @@ class ProformaOrderNotificationEmitterTest {
 
         emitter.onProformaPaid(new ProformaPaidEvent(5L, 10L, List.of(100L), null));
 
-        verify(notifications).create(1L, "notification.proforma.paid", null, "/projects/10/clientPayments?payment=77");
+        verify(notifications).create(1L, "notification.proforma.paid", null, "/deliveries/proformas?proforma=77");
     }
 
     @Test

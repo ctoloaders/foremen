@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+        FOR-11-07b (Requirement 26.2): a slot (position without a material) may be sent to the client as a model
+        choice, which moves it PLANNED -> PROPOSED. The check of changeset 250 allowed a material-less position only
+        in PLANNED; it now also allows PROPOSED. No column is added. Idempotent: the new check is added only when
+        the stored definition does not mention PROPOSED yet.
+    -->
+    <changeSet id="401-ck-position-material-pending-proposed" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM pg_constraint WHERE conname = 'ck_position_material_pending' AND pg_get_constraintdef(oid) LIKE '%PROPOSED%'</sqlCheck>
+        </preConditions>
+        <sql dbms="postgresql">ALTER TABLE purchase_positions DROP CONSTRAINT IF EXISTS ck_position_material_pending</sql>
+        <sql dbms="postgresql">ALTER TABLE purchase_positions ADD CONSTRAINT ck_position_material_pending CHECK (planned_material_id IS NOT NULL OR (status IN ('PLANNED', 'PROPOSED') AND estimate_source_key IS NOT NULL))</sql>
+    </changeSet>
+</databaseChangeLog>

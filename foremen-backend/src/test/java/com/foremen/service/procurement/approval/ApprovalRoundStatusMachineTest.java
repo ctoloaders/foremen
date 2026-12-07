@@ -23,7 +23,8 @@ class ApprovalRoundStatusMachineTest {
                 for (ApprovalRoundStatus to : ApprovalRoundStatus.values()) {
                     boolean expected = from == OPEN
                             && ((DECISION_KINDS.contains(kind) && decisionExits.contains(to))
-                            || (kind == ApprovalRoundKind.CLIENT_SUGGESTION && suggestionExits.contains(to)));
+                            || (kind == ApprovalRoundKind.CLIENT_SUGGESTION && suggestionExits.contains(to))
+                            || (kind == ApprovalRoundKind.MODEL_CHOICE && (to == SUPERSEDED || to == WITHDRAWN)));
                     assertThat(ApprovalRoundStatusMachine.canMove(kind, from, to))
                             .as("%s %s -> %s", kind, from, to).isEqualTo(expected);
                 }

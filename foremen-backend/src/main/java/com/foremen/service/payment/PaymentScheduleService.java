@@ -95,6 +95,8 @@ public class PaymentScheduleService
 
     /** 409 when a structural edit (generate / re-plan on a non-eligible status) hits a locked schedule (R1.5). */
     static final String SCHEDULE_LOCKED_MESSAGE = "error.payment.schedule.locked";
+    /** FOR-11-06 bug-report R3 #2: the old schedule's payments already cover the estimate amount. */
+    static final String NOTHING_TO_GENERATE_MESSAGE = "error.payment.schedule.nothingToGenerate";
 
     /** 422 when publish is attempted with {@code Σ amountGross != basisGross} or zero tranches (R3.5, R4.2). */
     static final String SUM_MISMATCH_MESSAGE = "error.payment.schedule.sumMismatch";
@@ -270,20 +272,49 @@ public class PaymentScheduleService
             throw new ForemenApiException(HttpStatus.CONFLICT, SCHEDULE_LOCKED_MESSAGE);
         }
 
+        // FOR-11-06 bug-report R3 #2: what the client already paid on the old schedule stays; a tranche with a
+        // payment is kept, cut down to its paid part, and only the rest of the estimate amount is generated.
+        // Material proformas are separate client payments and are not part of this works schedule.
+        List<PaymentTrancheEntity> kept = new ArrayList<>();
+        BigDecimal paidSum = BigDecimal.ZERO;
+        for (PaymentTrancheEntity tranche : schedule.getTranches()) {
+            BigDecimal paidPart = tranche.getPaidGross() == null ? BigDecimal.ZERO : tranche.getPaidGross();
+            if (paidPart.signum() > 0) {
+                kept.add(tranche);
+                paidSum = paidSum.add(paidPart);
+            }
+        }
+        BigDecimal remainder = scale(schedule.getBasisGross()).subtract(scale(paidSum));
+        if (remainder.signum() <= 0) {
+            throw new ForemenApiException(HttpStatus.UNPROCESSABLE_ENTITY, NOTHING_TO_GENERATE_MESSAGE);
+        }
+
         List<BigDecimal> parts = resolveParts(in);
         List<GeneratedTranche> generated = trancheGenerator.generate(
-                schedule.getBasisGross(),
+                remainder,
                 in == null ? null : in.strategy(),
                 parts,
                 in == null ? null : in.startDate(),
                 in == null ? null : in.periodicity(),
                 in == null ? null : in.customDates());
 
-        // R2.6: replace any existing (all-unpaid) tranches with the generated set. orphanRemoval=true
-        // removes the old rows on flush.
-        schedule.getTranches().clear();
+        // R2.6: replace the unpaid tranches with the generated set. orphanRemoval=true removes the old rows on
+        // the first flush, so the kept tranches can be renumbered 1..k and the new ones follow without a
+        // transient (schedule, seq_no) clash.
+        schedule.getTranches().retainAll(kept);
+        kept.sort(Comparator.comparing(PaymentTrancheEntity::getDueDate,
+                Comparator.nullsLast(Comparator.naturalOrder())));
+        int seq = 1;
+        for (PaymentTrancheEntity tranche : kept) {
+            if (tranche.getPaidGross().compareTo(tranche.getAmountGross()) < 0) {
+                tranche.setAmountGross(scale(tranche.getPaidGross()));
+            }
+            tranche.setSeqNo(seq++);
+        }
+        entityManager.flush();
         for (GeneratedTranche gt : generated) {
-            schedule.getTranches().add(newTranche(schedule, gt.seqNo(), gt.amountGross(), gt.dueDate()));
+            schedule.getTranches().add(newTranche(schedule, kept.size() + gt.seqNo(), gt.amountGross(),
+                    gt.dueDate()));
         }
 
         rederiveStatuses(schedule);

@@ -325,6 +325,39 @@ class QuickPurchaseServiceTest {
                 HttpStatus.CONFLICT, ExternalOrderService.POSITION_NOT_PURCHASABLE);
     }
 
+    // --- FOR-11-07b task 2.5 (R11.5, R21.5): delivery distribution mode and per-position exclusion ---
+    @Test
+    void passesEqualModeAndExcludedFlagToTheOrder() {
+        position(1, 3, 10L, "50.00", "80.00");
+        position(2, 3, 10L, "10.00", "80.00");
+        position(3, 3, 10L, "30.00", "80.00");
+        QuickPurchaseService.Header header = new QuickPurchaseService.Header(null, null, null,
+                new BigDecimal("10.00"), null, null, DeliveryAllocation.EQUAL);
+        service.createOrders(new QuickPurchaseService.Request(List.of(1L, 2L, 3L), null, null, null, header,
+                null, null, Map.of(2L, true)));
+        ExternalOrderServiceExtendedModel model = createdModels(1).get(0);
+        assertThat(model.getDeliveryAllocation()).isEqualTo(DeliveryAllocation.EQUAL);
+        assertThat(model.getLines()).extracting(l -> l.getPositionId() + ":" + l.isDeliveryShareExcluded())
+                .containsExactly("1:false", "2:true", "3:false");
+        List<BigDecimal> weights = model.getLines().stream()
+                .map(l -> l.getUnitPurchaseNet().multiply(l.getQuantity())).toList();
+        List<Boolean> excluded = model.getLines().stream().map(l -> l.isDeliveryShareExcluded()).toList();
+        assertThat(com.foremen.service.procurement.planner.DeliveryCostAllocator.allocate(
+                model.getDeliveryCostNet(), weights, model.getDeliveryAllocation(), excluded))
+                .containsExactly(new BigDecimal("5.00"), new BigDecimal("0.00"), new BigDecimal("5.00"));
+    }
+
+    @Test
+    void omittedModeAndExclusionKeepTodaysBehaviour() {
+        position(1, 3, 10L, "50.00", "80.00");
+        QuickPurchaseService.Header header = new QuickPurchaseService.Header(null, null, null,
+                new BigDecimal("10.00"), null, null);
+        service.createOrders(new QuickPurchaseService.Request(List.of(1L), null, null, null, header));
+        ExternalOrderServiceExtendedModel model = createdModels(1).get(0);
+        assertThat(model.getDeliveryAllocation()).isNull();
+        assertThat(model.getLines()).allMatch(l -> !l.isDeliveryShareExcluded());
+    }
+
     @Test
     void refusesPendingPositionWithoutMaterial() {
         position(1, 3, 10L, "50.00", "80.00").setPlannedMaterial(null);

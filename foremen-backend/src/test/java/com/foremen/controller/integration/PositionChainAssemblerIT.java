@@ -63,7 +63,7 @@ class PositionChainAssemblerIT extends ProcurementIntegrationTestBase {
         long large = measure(stats, ids);
 
         assertThat(large).as("statements for 100 positions equal statements for 10").isEqualTo(small);
-        assertThat(large).as("one statement per relation").isLessThanOrEqualTo(5);
+        assertThat(large).as("one statement per relation").isLessThanOrEqualTo(6);
     }
 
     @Test
@@ -82,7 +82,8 @@ class PositionChainAssemblerIT extends ProcurementIntegrationTestBase {
         assertThat(chains.get(withRequest.getId()).requestId()).isEqualTo(request.getId());
         assertThat(chains.get(withRequest.getId()).requestNumber()).isEqualTo(request.getReferenceNumber());
         assertThat(chains.get(bare.getId())).isEqualTo(new PositionChainDto(null, null, null, null, null,
-                null, null, null, null, null, null, null));
+                null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null));
         assertThat(assembler.assemble(List.of())).isEmpty();
     }
 

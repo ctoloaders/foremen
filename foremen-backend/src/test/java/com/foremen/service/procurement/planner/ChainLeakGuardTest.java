@@ -39,10 +39,11 @@ class ChainLeakGuardTest {
 
     private static final Pattern MONEY_NAME = Pattern.compile(
             "(?i).*(price|amount|total|cost|margin|net|gross|vat|money|sum|paid|balance|iban|account).*");
-    private static final Set<Class<?>> ALLOWED_TYPES = Set.of(Long.class, String.class);
+    private static final Set<Class<?>> ALLOWED_TYPES = Set.of(Long.class, String.class, java.time.LocalDate.class,
+            java.time.LocalDateTime.class, java.time.LocalTime.class, java.time.OffsetDateTime.class);
 
     @Test
-    @DisplayName("PositionChainDto has no money field: only Long ids and String numbers/statuses")
+    @DisplayName("PositionChainDto has no money field: Long ids, String numbers/statuses and date-time stamps")
     void chainHasNoMoneyField() {
         for (var component : PositionChainDto.class.getRecordComponents()) {
             assertThat(ALLOWED_TYPES).as("type of %s", component.getName()).contains(component.getType());
@@ -92,7 +93,7 @@ class ChainLeakGuardTest {
     }
 
     @Test
-    @DisplayName("board contract: chain is the last, additive component of the card and the planner row")
+    @DisplayName("board contract: chain is the last component of the card; the planner row ends with chain then roomName")
     void boardContractIsCompatible() throws Exception {
         List<String> card = names(Card.class);
         assertThat(card).startsWith("positionId", "projectId", "projectName", "material", "sellerName", "quantity",
@@ -101,7 +102,8 @@ class ChainLeakGuardTest {
         assertThat(card.get(card.size() - 1)).isEqualTo("chain");
         assertThat(card).hasSize(17);
         List<String> row = names(PlannerRowDto.class);
-        assertThat(row.get(row.size() - 1)).isEqualTo("chain");
+        assertThat(row.get(row.size() - 2)).isEqualTo("chain");
+        assertThat(row.get(row.size() - 1)).isEqualTo("roomName");
         assertThat(BoardService.COLUMNS).hasSize(6);
 
         ObjectMapper json = new ObjectMapper().findAndRegisterModules();

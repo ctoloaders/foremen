@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+        FOR-11-07b (task 1.2, Requirement 21.7): DELETE on SHIPMENTS for BUYER and MANAGER (DELETE /api/shipments/{id}).
+        242 already granted BUYER DELETE; MANAGER had READ+UPDATE only. ADMIN bypasses the matrix.
+        No new resource. Idempotent: MARK_RAN precondition plus INSERT ... WHERE NOT EXISTS.
+        Registered LAST in changelog.xml (task 1.3).
+    -->
+    <changeSet id="400-grant-shipments-delete" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <!-- Runs only while at least one grant is missing (1); MARK_RAN when nothing is left to insert (0). -->
+            <sqlCheck expectedResult="1">
+                SELECT CASE WHEN COUNT(*) &gt; 0 THEN 1 ELSE 0 END FROM (VALUES ('BUYER'), ('MANAGER')) g(role_code)
+                JOIN roles r ON r.code = g.role_code
+                JOIN resources res ON res.code = 'SHIPMENTS'
+                JOIN role_resources rr ON rr.role_id = r.id AND rr.resource_id = res.id
+                JOIN operations o ON o.code = 'DELETE'
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM role_resource_operations x
+                    WHERE x.role_resource_id = rr.id AND x.operation_id = o.id
+                )
+            </sqlCheck>
+        </preConditions>
+        <sql>
+            INSERT INTO role_resource_operations (role_resource_id, operation_id)
+            SELECT rr.id, o.id
+            FROM (VALUES ('BUYER'), ('MANAGER')) g(role_code)
+            JOIN roles r ON r.code = g.role_code
+            JOIN resources res ON res.code = 'SHIPMENTS'
+            JOIN role_resources rr ON rr.role_id = r.id AND rr.resource_id = res.id
+            JOIN operations o ON o.code = 'DELETE'
+            WHERE NOT EXISTS (
+                SELECT 1 FROM role_resource_operations x
+                WHERE x.role_resource_id = rr.id AND x.operation_id = o.id
+            );
+        </sql>
+        <rollback>
+            <sql>
+                DELETE FROM role_resource_operations
+                WHERE operation_id = (SELECT id FROM operations WHERE code = 'DELETE')
+                  AND role_resource_id IN (
+                    SELECT rr.id FROM role_resources rr
+                    JOIN roles r ON r.id = rr.role_id
+                    JOIN resources res ON res.id = rr.resource_id
+                    WHERE res.code = 'SHIPMENTS' AND r.code = 'MANAGER'
+                  );
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

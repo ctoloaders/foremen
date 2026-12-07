@@ -122,6 +122,29 @@ class BankLinkProformaOrderTest {
     }
 
     @Test
+    void foreignProformaLinkIsConvertedWithTheNbpRateOfThePreviousBusinessDay() {
+        // FOR-11-07b bug-report R1 #7
+        com.foremen.service.bank.fx.NbpExchangeRateService fx =
+                org.mockito.Mockito.mock(com.foremen.service.bank.fx.NbpExchangeRateService.class);
+        java.time.LocalDate booked = java.time.LocalDate.of(2026, 12, 3);
+        when(fx.rates(booked.minusDays(1))).thenReturn(new com.foremen.service.bank.fx.NbpExchangeRateService.FxTable(
+                booked.minusDays(1), booked.minusDays(1), java.util.Map.of("EUR", pln("4.30"))));
+        service.setFxService(fx);
+        ClientProformaEntity p = proforma(ProformaStatus.ISSUED, "400.00");
+        BankTransactionEntity eur = f.bankLine("100.00");
+        eur.setCurrency("EUR");
+        eur.setBookingDate(booked);
+
+        service.createLink(eur.getId(),
+                LinkRequest.of(LinkKind.PROFORMA_PAYMENT, null).withClientProforma(p.getId()), false);
+
+        assertThat(f.links).singleElement().satisfies(l -> {
+            assertThat(l.getAmount()).isEqualByComparingTo("400.00"); // min(100 EUR x 4.30 = 430 PLN, 400 PLN)
+            assertThat(l.getNote()).contains("NBP EUR/PLN 4.3 (2026-12-02)");
+        });
+    }
+
+    @Test
     void proformaLinkRejectsDebitLine() {
         ClientProformaEntity p = proforma(ProformaStatus.ISSUED, "300.00");
         BankTransactionEntity debit = f.bankLine("-300.00");

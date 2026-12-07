@@ -249,7 +249,7 @@ public class PositionApprovalService implements ProjectScopedService<PositionApp
                 throw notEligible(p.getId());
             }
             if (p.getPlannedMaterial() == null) {
-                throw new ForemenApiException(HttpStatus.CONFLICT, PositionLabel.MATERIAL_REQUIRED, p.getId());
+                continue; // FOR-11-07b R26.1: a slot is sent as a model choice, without a price
             }
             if (p.getSalePrice() == null || p.getSalePrice().signum() <= 0 || p.getSaleVatRate() == null) {
                 throw new ForemenApiException(HttpStatus.CONFLICT, ERROR_SEND_PRICE_MISSING);
@@ -258,6 +258,15 @@ public class PositionApprovalService implements ProjectScopedService<PositionApp
 
         List<Long> roundIds = new ArrayList<>();
         for (PurchasePositionEntity p : positions) {
+            if (p.getPlannedMaterial() == null) {
+                PositionApprovalRoundEntity choice = newRound(p, ApprovalRoundKind.MODEL_CHOICE,
+                        cmd.decisionDeadline(), cmd.managerNote());
+                choice.setBaseUnitSalePrice(null);
+                saveRound(choice, p.getId());
+                mirrorDeadlineAndPropose(p, cmd.decisionDeadline());
+                roundIds.add(choice.getId());
+                continue;
+            }
             PositionApprovalRoundEntity round = newRound(p, ApprovalRoundKind.PROPOSAL, cmd.decisionDeadline(),
                     cmd.managerNote());
             saveRound(round, p.getId());
@@ -418,6 +427,53 @@ public class PositionApprovalService implements ProjectScopedService<PositionApp
         round.setSuggestionLink(link);
         round.setDecisionComment(comment);
         saveRound(round, position.getId());
+        events.publishEvent(new PositionSuggestionEvent(position.getProject().getId(), position.getId()));
+        return round.getId();
+    }
+
+    /**
+     * FOR-11-07b R26.5: the client picks a catalog material of the slot type during a model choice round. Creates
+     * an open {@code CLIENT_SUGGESTION} round whose single option carries the material and its indicative net.
+     */
+    @Transactional
+    public Long suggestMaterial(Long positionId, Long materialId, String comment, Decider decider) {
+        if (materialId == null) {
+            throw new ForemenApiException(HttpStatus.BAD_REQUEST, "error.invalid.field.name", "materialId");
+        }
+        String text = comment == null || comment.isBlank() ? null : comment.trim();
+        if (text != null && text.length() > MAX_TEXT) {
+            throw new ForemenApiException(HttpStatus.BAD_REQUEST, ERROR_COMMENT_REQUIRED);
+        }
+        PurchasePositionEntity position = loadScoped(List.of(positionId)).get(0);
+        assertDecider(position, decider);
+        assertClientMayStillAct(position, decider, ERROR_SEND_NOT_ELIGIBLE);
+        assertStage(position, ApprovalOperation.SUGGEST);
+        boolean modelChoice = roundDao.findOpenByPositionId(position.getId(), ApprovalRoundStatus.OPEN)
+                .filter(r -> r.getKind() == ApprovalRoundKind.MODEL_CHOICE).isPresent();
+        if (!modelChoice) {
+            throw new ForemenApiException(HttpStatus.CONFLICT, ERROR_STAGE_NOT_ALLOWED);
+        }
+        FinishingMaterialEntity material = materialDao.findById(materialId)
+                .orElseThrow(() -> new ForemenApiException(HttpStatus.NOT_FOUND, ENTITY_NOT_FOUND, "materialId", materialId));
+        Long typeId = SlotCatalog.slotTypeId(position);
+        if (!material.isActive() || typeId == null || material.getType() == null
+                || !Objects.equals(material.getType().getId(), typeId)
+                || material.getProject() != null
+                && !Objects.equals(material.getProject().getId(), position.getProject().getId())) {
+            throw new ForemenApiException(HttpStatus.BAD_REQUEST, ERROR_MATERIAL_PROJECT_MISMATCH);
+        }
+        PositionApprovalRoundEntity round = newRound(position, ApprovalRoundKind.CLIENT_SUGGESTION, null, null);
+        round.setBaseUnitSalePrice(null);
+        String link = material.getLink() == null ? "" : material.getLink().trim();
+        round.setSuggestionLink(validLink(link) ? link : null);
+        round.setDecisionComment(text);
+        saveRound(round, position.getId());
+        PositionApprovalOptionEntity option = new PositionApprovalOptionEntity();
+        option.setRound(round);
+        option.setMaterial(material);
+        option.setSortOrder(0);
+        option.setUnitSalePrice(SlotCatalog.indicativeNet(material));
+        optionDao.save(option);
         events.publishEvent(new PositionSuggestionEvent(position.getProject().getId(), position.getId()));
         return round.getId();
     }

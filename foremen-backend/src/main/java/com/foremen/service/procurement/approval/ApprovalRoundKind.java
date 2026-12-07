@@ -6,5 +6,7 @@ public enum ApprovalRoundKind {
     ANALOG,
     PACKAGE_CHOICE,
     CLIENT_SUGGESTION,
-    CLIENT_OWN
+    CLIENT_OWN,
+    /** FOR-11-07b R26: the client is asked to pick the model of a slot (no option, no price). */
+    MODEL_CHOICE
 }

@@ -426,6 +426,9 @@ public class PlannerQueryService {
         Map<Long, PositionChainDto> chains = audience == Audience.CLIENT ? Map.of()
                 : chainAssembler.assemble(entities.stream().map(PurchasePositionEntity::getId).toList());
 
+        Map<Long, String> roomNames = roomNames(entities, ru);
+        Map<Long, WorkInfo> works = workInfos(entities, ru);
+        Map<Long, Responsible> responsible = responsibles(entities);
         List<PlannerRowDto> rows = new ArrayList<>(entities.size());
         for (PurchasePositionEntity p : entities) {
             int variantCount = variantCounts.getOrDefault(p.getId(), 0);
@@ -482,9 +485,103 @@ public class PlannerQueryService {
                     staff && proformas.containsKey(p.getId()) ? proformas.get(p.getId()).status() : null,
                     staff ? orderCounts.getOrDefault(p.getId(), 0) : null,
                     staff && p.isClientUnpaid(),
-                    chains.get(p.getId())));
+                    chains.get(p.getId()),
+                    roomNames.get(p.getId()),
+                    works.containsKey(p.getId()) ? works.get(p.getId()).name() : null,
+                    works.containsKey(p.getId()) && works.get(p.getId()).start() != null
+                            ? works.get(p.getId()).start() : workStart,
+                    responsible.containsKey(p.getProject().getId())
+                            ? responsible.get(p.getProject().getId()).names() : null,
+                    responsible.containsKey(p.getProject().getId())
+                            && responsible.get(p.getProject().getId()).manager(),
+                    works.containsKey(p.getId()) ? works.get(p.getId()).category() : null));
         }
         return rows;
+    }
+
+    /** R5 #23: the estimate work of a position and its schedule start in the position's room. */
+    private record WorkInfo(String name, LocalDate start, String category) {
+    }
+
+    /** R5 #23: who answers for the project's works: its foremen, else its managers. */
+    private record Responsible(String names, boolean manager) {
+    }
+
+    /** Work item of each position's estimate line (locale name) and its earliest assignment start in that room. */
+    private Map<Long, WorkInfo> workInfos(List<PurchasePositionEntity> entities, boolean ru) {
+        Map<Long, WorkInfo> result = new HashMap<>();
+        List<Object[]> rows = entityManager.createQuery(
+                "select p.id, w.id, w.nameRU, w.namePL, q.room.id, p.project.id, p.project.startDate, "
+                        + "c.nameRU, c.namePL "
+                        + "from PurchasePositionEntity p join p.estimateReference e join e.roomQty q "
+                        + "join q.line l join l.workItem w join w.workCategory c where p.id in :ids", Object[].class)
+                .setParameter("ids", entities.stream().map(PurchasePositionEntity::getId).toList())
+                .getResultList();
+        if (rows.isEmpty()) {
+            return result;
+        }
+        Set<Long> projectIds = new HashSet<>();
+        Set<Long> workItemIds = new HashSet<>();
+        for (Object[] row : rows) {
+            workItemIds.add((Long) row[1]);
+            projectIds.add((Long) row[5]);
+        }
+        Map<String, Integer> starts = new HashMap<>();
+        for (Object[] a : entityManager.createQuery(
+                "select s.project.id, a.workItem.id, a.room.id, min(a.startHalfDays) "
+                        + "from ProjectScheduleAssignmentEntity a join a.schedule s "
+                        + "where s.project.id in :projectIds and a.workItem.id in :workItemIds "
+                        + "group by s.project.id, a.workItem.id, a.room.id", Object[].class)
+                .setParameter("projectIds", projectIds).setParameter("workItemIds", workItemIds)
+                .getResultList()) {
+            if (a[3] instanceof Number n) {
+                starts.put(a[0] + ":" + a[1] + ":" + a[2], n.intValue());
+            }
+        }
+        for (Object[] row : rows) {
+            Integer half = starts.get(row[5] + ":" + row[1] + ":" + row[4]);
+            LocalDate start = WorkStartResolver.toDate((LocalDate) row[6], half);
+            String name = (String) (ru ? row[2] : row[3]);
+            String category = (String) (ru ? row[7] : row[8]);
+            result.put((Long) row[0], new WorkInfo(name != null ? name : (String) (ru ? row[3] : row[2]), start,
+                    category != null ? category : (String) (ru ? row[8] : row[7])));
+        }
+        return result;
+    }
+
+    /** ACTIVE FOREMAN members of each project, else its ACTIVE MANAGER members (R5 #23); one query. */
+    private Map<Long, Responsible> responsibles(List<PurchasePositionEntity> entities) {
+        Set<Long> projectIds = new HashSet<>();
+        for (PurchasePositionEntity p : entities) {
+            projectIds.add(p.getProject().getId());
+        }
+        Map<Long, List<String>> foremen = new HashMap<>();
+        Map<Long, List<String>> managers = new HashMap<>();
+        for (Object[] row : entityManager.createQuery(
+                "select m.projectId, r.code, u.name from ProjectMemberEntity m join m.projectRole r join m.user u "
+                        + "where m.projectId in :ids and m.assignmentStatus = :active and r.code in :codes "
+                        + "order by u.name", Object[].class)
+                .setParameter("ids", projectIds)
+                .setParameter("active", com.foremen.dao.model.AssignmentStatus.ACTIVE)
+                .setParameter("codes", List.of("FOREMAN", "MANAGER"))
+                .getResultList()) {
+            Map<Long, List<String>> target = "FOREMAN".equals(row[1]) ? foremen : managers;
+            List<String> names = target.computeIfAbsent((Long) row[0], k -> new ArrayList<>());
+            if (row[2] != null && !names.contains((String) row[2])) {
+                names.add((String) row[2]);
+            }
+        }
+        Map<Long, Responsible> result = new HashMap<>();
+        for (Long id : projectIds) {
+            List<String> f = foremen.getOrDefault(id, List.of());
+            List<String> m = managers.getOrDefault(id, List.of());
+            if (!f.isEmpty()) {
+                result.put(id, new Responsible(String.join(", ", f), false));
+            } else if (!m.isEmpty()) {
+                result.put(id, new Responsible(String.join(", ", m), true));
+            }
+        }
+        return result;
     }
 
     /**
@@ -527,6 +624,22 @@ public class PlannerQueryService {
     }
 
     /** Number of non-cancelled external orders each position is on (R18.4); one aggregate query per page. */
+    /** Room label (room type name when unlabelled) of each position's estimate reference, one query. */
+    private Map<Long, String> roomNames(List<PurchasePositionEntity> entities, boolean ru) {
+        Map<Long, String> result = new HashMap<>();
+        List<Object[]> rows = entityManager.createQuery(
+                "select p.id, r.label, t.nameRU, t.namePL from PurchasePositionEntity p "
+                        + "join p.estimateReference e join e.roomQty q join q.room r join r.roomType t "
+                        + "where p.id in :ids", Object[].class)
+                .setParameter("ids", entities.stream().map(PurchasePositionEntity::getId).toList())
+                .getResultList();
+        for (Object[] row : rows) {
+            String label = (String) row[1];
+            result.put((Long) row[0], label != null && !label.isBlank() ? label : (String) (ru ? row[2] : row[3]));
+        }
+        return result;
+    }
+
     private Map<Long, Integer> externalOrderCounts(List<PurchasePositionEntity> entities) {
         Map<Long, Integer> result = new HashMap<>();
         List<Object[]> rows = entityManager.createQuery(

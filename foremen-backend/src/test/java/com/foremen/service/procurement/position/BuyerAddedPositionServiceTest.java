@@ -129,6 +129,36 @@ class BuyerAddedPositionServiceTest {
     }
 
     @Test
+    void extraOfASupplyInheritsTheMainPurchaseWorkAndDefaultsTo8PercentVat() {
+        // FOR-11-07b bug-report R1 #8, #11
+        com.foremen.dao.model.WorkCategoryEntity work = new com.foremen.dao.model.WorkCategoryEntity();
+        work.setId(40L);
+        com.foremen.dao.model.EstimateLineRoomMaterialEntity bom = new com.foremen.dao.model.EstimateLineRoomMaterialEntity();
+        bom.setId(55L);
+        PurchasePositionEntity main = new PurchasePositionEntity();
+        main.setId(3L);
+        main.setWorkCategory(work);
+        main.setEstimateReference(bom);
+        when(dao.findById(3L)).thenReturn(Optional.of(main));
+        com.foremen.service.model.ExternalOrderServiceExtendedModel order = new com.foremen.service.model.ExternalOrderServiceExtendedModel();
+        com.foremen.service.model.ExternalOrderLineServiceModel line = new com.foremen.service.model.ExternalOrderLineServiceModel();
+        line.setPositionId(3L);
+        order.setLines(new java.util.ArrayList<>(java.util.List.of(line)));
+        when(orderService.findById(9L)).thenReturn(order);
+        when(positionService.materialVatRateId()).thenReturn(2L);
+
+        service.create(new BuyerAddedPositionRequest(5L, 11L, new BigDecimal("1"), null, new BigDecimal("10.00"),
+                null, null, null, 9L, null, null));
+
+        org.mockito.ArgumentCaptor<PurchasePositionServiceExtendedModel> model =
+                org.mockito.ArgumentCaptor.forClass(PurchasePositionServiceExtendedModel.class);
+        org.mockito.Mockito.verify(positionService).create(model.capture());
+        org.assertj.core.api.Assertions.assertThat(model.getValue().getWorkCategoryId()).isEqualTo(40L);
+        org.assertj.core.api.Assertions.assertThat(model.getValue().getEstimateReferenceId()).isEqualTo(55L);
+        org.assertj.core.api.Assertions.assertThat(model.getValue().getPurchaseVatRateId()).isEqualTo(2L);
+    }
+
+    @Test
     void rolesOutsideBuyerManagerAdminAreForbiddenBeforeAnythingIsCreated() {
         for (String role : List.of("ROLE_FOREMAN", "ROLE_CLIENT", "ROLE_FINANCIER")) {
             authenticate(role);

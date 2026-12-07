@@ -36,6 +36,10 @@ public class ExternalOrderLineEntity extends BaseEntity {
     @Column(name = "delivery_cost_share", nullable = false, precision = 14, scale = 2)
     private BigDecimal deliveryCostShare = BigDecimal.ZERO;
 
+    /** FOR-11-07b (R21.5): a service extra that takes no share of the delivery cost. */
+    @Column(name = "delivery_share_excluded", nullable = false)
+    private boolean deliveryShareExcluded;
+
     @Column(name = "above_ceiling_ack", nullable = false)
     private boolean aboveCeilingAcknowledged;
 }

@@ -68,7 +68,14 @@ public class QuickPurchaseService {
 
     /** Shared header; the delivery cost is placed on the first created order only (it is one cost). */
     public record Header(String referenceNumber, LocalDate expectedShipDate, LocalDate expectedDeliveryDate,
-                         BigDecimal deliveryCostNet, Long deliveryVatRateId, String note) {
+                         BigDecimal deliveryCostNet, Long deliveryVatRateId, String note,
+                         DeliveryAllocation deliveryAllocation) {
+        /** Pre-FOR-11-07b shape: no delivery distribution mode (PROPORTIONAL). */
+        public Header(String referenceNumber, LocalDate expectedShipDate, LocalDate expectedDeliveryDate,
+                      BigDecimal deliveryCostNet, Long deliveryVatRateId, String note) {
+            this(referenceNumber, expectedShipDate, expectedDeliveryDate, deliveryCostNet, deliveryVatRateId,
+                    note, null);
+        }
     }
 
     /**
@@ -81,12 +88,21 @@ public class QuickPurchaseService {
      */
     public record Request(List<Long> positionIds, Map<Long, Long> sellerByPosition, Long defaultSellerId,
                           Set<Long> acknowledgedPositionIds, Header header,
-                          Map<Long, BigDecimal> quantityByPosition, Map<Long, BigDecimal> purchaseNetByPosition) {
+                          Map<Long, BigDecimal> quantityByPosition, Map<Long, BigDecimal> purchaseNetByPosition,
+                          Map<Long, Boolean> deliveryShareExcludedByPosition) {
+
+        /** FOR-11-07 shape: no per-position delivery-share exclusion. */
+        public Request(List<Long> positionIds, Map<Long, Long> sellerByPosition, Long defaultSellerId,
+                       Set<Long> acknowledgedPositionIds, Header header,
+                       Map<Long, BigDecimal> quantityByPosition, Map<Long, BigDecimal> purchaseNetByPosition) {
+            this(positionIds, sellerByPosition, defaultSellerId, acknowledgedPositionIds, header,
+                    quantityByPosition, purchaseNetByPosition, null);
+        }
 
         /** Pre-FOR-11-07 shape: no quantity and price overrides. */
         public Request(List<Long> positionIds, Map<Long, Long> sellerByPosition, Long defaultSellerId,
                        Set<Long> acknowledgedPositionIds, Header header) {
-            this(positionIds, sellerByPosition, defaultSellerId, acknowledgedPositionIds, header, null, null);
+            this(positionIds, sellerByPosition, defaultSellerId, acknowledgedPositionIds, header, null, null, null);
         }
     }
 
@@ -118,6 +134,8 @@ public class QuickPurchaseService {
                 ? Map.of() : request.quantityByPosition();
         Map<Long, BigDecimal> purchaseNetByPosition = request.purchaseNetByPosition() == null
                 ? Map.of() : request.purchaseNetByPosition();
+        Map<Long, Boolean> excludedByPosition = request.deliveryShareExcludedByPosition() == null
+                ? Map.of() : request.deliveryShareExcludedByPosition();
         Map<Long, BigDecimal> coverage = new LinkedHashMap<>();
         if (!quantityByPosition.isEmpty()) {
             for (Object[] row : lineDao.sumQuantityByPositionExcluding(ids, -1L)) {
@@ -175,7 +193,8 @@ public class QuickPurchaseService {
             applyHeader(model, request.header(), first);
             model.setLines(group.getValue().stream()
                     .map(p -> line(p, acknowledged, quantityByPosition.get(p.getId()),
-                            purchaseNetByPosition.get(p.getId())))
+                            purchaseNetByPosition.get(p.getId()),
+                            Boolean.TRUE.equals(excludedByPosition.get(p.getId()))))
                     .toList());
             ExternalOrderServiceExtendedModel order = orderService.create(model);
             created.add(new OrderRef(order.getId(), group.getKey(), group.getValue().size()));
@@ -219,13 +238,16 @@ public class QuickPurchaseService {
     }
 
     private static ExternalOrderLineServiceModel line(PurchasePositionEntity p, Set<Long> acknowledged,
-                                                      BigDecimal quantity, BigDecimal netOverride) {
+                                                      BigDecimal quantity, BigDecimal netOverride,
+                                                      boolean deliveryShareExcluded) {
         ExternalOrderLineServiceModel l = new ExternalOrderLineServiceModel();
         l.setPositionId(p.getId());
         l.setQuantity(quantity != null ? quantity.setScale(3, RoundingMode.HALF_UP) : p.getQuantity());
         l.setUnitPurchaseNet(unitNet(p, netOverride));
-        l.setPurchaseVatRateId(p.getPurchaseVatRate() == null ? null : p.getPurchaseVatRate().getId());
+        // FOR-11-07b bug-report R1 #11: no explicit rate, so the order service applies the 8 % material default.
+        l.setPurchaseVatRateId(null);
         l.setAboveCeilingAcknowledged(acknowledged.contains(p.getId()));
+        l.setDeliveryShareExcluded(deliveryShareExcluded);
         return l;
     }
 
@@ -237,6 +259,7 @@ public class QuickPurchaseService {
         model.setExpectedShipDate(h.expectedShipDate());
         model.setExpectedDeliveryDate(h.expectedDeliveryDate());
         model.setNote(h.note());
+        model.setDeliveryAllocation(h.deliveryAllocation());
         if (withCost) {
             model.setDeliveryCostNet(h.deliveryCostNet());
             model.setDeliveryVatRateId(h.deliveryVatRateId());

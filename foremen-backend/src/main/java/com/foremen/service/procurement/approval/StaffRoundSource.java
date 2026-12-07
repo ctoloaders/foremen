@@ -8,5 +8,6 @@ public record StaffRoundSource(Long roundId, Long positionId, Integer roundNo, A
                                ApprovalRoundStatus status, LocalDate decisionDeadline, String managerNote,
                                String suggestionLink, String decisionComment, LocalDateTime decidedAt,
                                Long decidedById, DecidedSide decidedSide, boolean onBehalf,
-                               Long sourceSuggestionId, Long chosenOptionId) {
+                               Long sourceSuggestionId, Long chosenOptionId,
+                               LocalDateTime createdDate) {
 }

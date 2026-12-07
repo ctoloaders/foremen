@@ -76,4 +76,8 @@ public interface GoodsReceiptDao extends AdminDao<GoodsReceiptEntity, Long> {
     @Query("SELECT l FROM ShipmentLineEntity l JOIN FETCH l.shipment s WHERE l.position.id IN :positionIds "
             + "AND s.status <> com.foremen.dao.model.ShipmentStatus.CANCELLED ORDER BY s.id")
     List<ShipmentLineEntity> findNonCancelledLinesByPositionIds(@Param("positionIds") Collection<Long> positionIds);
+
+    /** FOR-11-07b (R21.7): true when any receipt row, voided or not, references the shipment (blocks delete). */
+    @Query("SELECT COUNT(g) > 0 FROM GoodsReceiptEntity g WHERE g.shipment.id = :shipmentId")
+    boolean existsAnyByShipmentId(@Param("shipmentId") Long shipmentId);
 }

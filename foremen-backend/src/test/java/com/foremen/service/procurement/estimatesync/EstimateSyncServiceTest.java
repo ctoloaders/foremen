@@ -212,6 +212,18 @@ class EstimateSyncServiceTest {
     }
 
     @Test
+    void manualSlotOfCreatePurchaseIsNotOwnedBySync() {
+        PurchasePositionEntity manual = existing("C:55:ab12cd34", PositionStatus.PLANNED, "2");
+        when(positionDao.findEstimateDerivedByProjectId(PROJECT_ID)).thenReturn(List.of(manual));
+
+        EstimateSyncSummary summary = service.sync(PROJECT_ID);
+
+        assertEquals(new EstimateSyncSummary(0, 0, 0, 0), summary);
+        assertFalse(manual.isEstimateRemoved());
+        verify(positionDao, never()).save(any());
+    }
+
+    @Test
     void constructionRowsAreIgnored() {
         when(materialsListService.getMaterials(PROJECT_ID, false)).thenReturn(list(new MaterialBranchGroupDto(
                 ConsumptionBranch.construction, List.of(materialRow(5L, "12", "9.50")))));

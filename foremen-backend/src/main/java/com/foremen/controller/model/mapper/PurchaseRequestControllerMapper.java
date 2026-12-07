@@ -53,7 +53,10 @@ public class PurchaseRequestControllerMapper implements ControllerToServiceMappe
     public PurchaseRequestDtoModel toDto(PurchaseRequestServiceModel s) {
         return s == null ? null : new PurchaseRequestDtoModel(s.getId(), s.getProjectId(), s.getDeliveryCategoryId(),
                 s.getReferenceNumber(), s.getReferenceLink(), s.getExpectedDeliveryDate(), s.getAssignedBuyerId(),
-                s.getAssignedBuyerName(), s.getNotes(), s.getStatus(), s.isOverdue(), s.getPositionCount());
+                s.getAssignedBuyerName(), s.getNotes(), s.getStatus(), s.isOverdue(), s.getPositionCount(),
+                s.getProformaId(), s.getProformaNumber(), s.getManagerName(), s.getToPurchaseCount(),
+                s.getSaleLimitNet(), s.getPlannedPurchaseNet(), s.getPurchaseVat(), s.getSaleNet(), s.getSaleVat(),
+                s.getCreatedDate());
     }
 
     @Override
@@ -61,7 +64,10 @@ public class PurchaseRequestControllerMapper implements ControllerToServiceMappe
         return s == null ? null : new PurchaseRequestDtoExtendedModel(s.getId(), s.getProjectId(),
                 s.getDeliveryCategoryId(), s.getReferenceNumber(), s.getReferenceLink(), s.getExpectedDeliveryDate(),
                 s.getAssignedBuyerId(), s.getAssignedBuyerName(), s.getNotes(), s.getStatus(), s.isOverdue(),
-                s.getPositionCount());
+                s.getPositionCount(),
+                s.getProformaId(), s.getProformaNumber(), s.getManagerName(), s.getToPurchaseCount(),
+                s.getSaleLimitNet(), s.getPlannedPurchaseNet(), s.getPurchaseVat(), s.getSaleNet(), s.getSaleVat(),
+                s.getCreatedDate());
     }
 
     @Override

@@ -38,6 +38,7 @@ import com.foremen.service.model.ExternalOrderServiceExtendedModel;
 import com.foremen.service.model.ExternalOrderServiceModel;
 import com.foremen.service.procurement.externalorder.CeilingCheck;
 import com.foremen.service.procurement.externalorder.ExternalOrderCoverageValidator;
+import com.foremen.service.procurement.externalorder.ExternalOrderReadExtrasAssembler;
 import com.foremen.service.procurement.externalorder.ExternalOrderMath;
 import com.foremen.service.procurement.externalorder.ExternalOrderPaymentDeriver;
 import com.foremen.service.procurement.externalorder.ExternalOrderStatus;
@@ -64,10 +65,13 @@ public class ExternalOrderServiceMapper implements ServiceToDaoMapper<ExternalOr
     private final ExternalOrderDocumentDao documentDao;
     private final BankTransactionLinkDao linkDao;
     private final ClientProformaLineDao proformaLineDao;
+    private final ExternalOrderReadExtrasAssembler extrasAssembler;
 
     public ExternalOrderServiceMapper(EntityManager entityManager, ExternalOrderLineDao lineDao,
                                       ExternalOrderDocumentDao documentDao, BankTransactionLinkDao linkDao,
-                                      ClientProformaLineDao proformaLineDao) {
+                                      ClientProformaLineDao proformaLineDao,
+                                      ExternalOrderReadExtrasAssembler extrasAssembler) {
+        this.extrasAssembler = extrasAssembler;
         this.proformaLineDao = proformaLineDao;
         this.entityManager = entityManager;
         this.lineDao = lineDao;
@@ -88,6 +92,7 @@ public class ExternalOrderServiceMapper implements ServiceToDaoMapper<ExternalOr
         ExternalOrderServiceModel target = new ExternalOrderServiceModel();
         fillHeader(source, target);
         fillTotals(source, target, loadLines(source));
+        extrasAssembler.enrich(List.of(target));
         return target;
     }
 
@@ -115,6 +120,7 @@ public class ExternalOrderServiceMapper implements ServiceToDaoMapper<ExternalOr
             fillTotals(s, target, byOrder.getOrDefault(s.getId(), List.of()));
             result.add(target);
         }
+        extrasAssembler.enrich(result.stream().filter(java.util.Objects::nonNull).toList());
         return result;
     }
 
@@ -143,6 +149,7 @@ public class ExternalOrderServiceMapper implements ServiceToDaoMapper<ExternalOr
         BigDecimal ledgerPaid = source.getId() == null ? null : linkDao.sumAmountByExternalOrderId(source.getId());
         target.setLedgerPaidGross(ledgerPaid == null ? BigDecimal.ZERO.setScale(2) : ledgerPaid);
         target.setProformas(toProformaRefs(lines));
+        extrasAssembler.enrich(List.of(target));
         return target;
     }
 
@@ -182,6 +189,7 @@ public class ExternalOrderServiceMapper implements ServiceToDaoMapper<ExternalOr
         t.setOrderLink(s.getOrderLink());
         t.setPaymentLink(s.getPaymentLink());
         t.setDeliveryCostNet(s.getDeliveryCostNet());
+        t.setDeliveryAllocation(s.getDeliveryAllocation());
         t.setDeliveryVatRateId(s.getDeliveryVatRate() == null ? null : s.getDeliveryVatRate().getId());
         t.setExpectedShipDate(s.getExpectedShipDate());
         t.setExpectedDeliveryDate(s.getExpectedDeliveryDate());
@@ -250,11 +258,14 @@ public class ExternalOrderServiceMapper implements ServiceToDaoMapper<ExternalOr
             m.setGross(amounts.gross());
             m.setDeliveryCostShare(l.getDeliveryCostShare());
             m.setAboveCeilingAcknowledged(l.isAboveCeilingAcknowledged());
+            m.setDeliveryShareExcluded(l.isDeliveryShareExcluded());
             m.setSalePrice(p.getSalePrice());
             m.setPositionQuantity(p.getQuantity());
             m.setRemainingQuantity(ExternalOrderCoverageValidator.remaining(
                     p.getQuantity(), otherCoverage.get(p.getId())));
             m.setAboveCeiling(CeilingCheck.exceeds(l.getUnitPurchaseNet(), p.getSalePrice()));
+            m.setMaterialLabel(com.foremen.service.procurement.PositionLabel.of(p,
+                    !"ru".equalsIgnoreCase(org.springframework.context.i18n.LocaleContextHolder.getLocale().getLanguage())));
             result.add(m);
         }
         return result;
@@ -308,6 +319,9 @@ public class ExternalOrderServiceMapper implements ServiceToDaoMapper<ExternalOr
         e.setAssignedBuyer(s.getAssignedBuyerId() == null ? null
                 : entityManager.getReference(UserEntity.class, s.getAssignedBuyerId()));
         e.setNote(blankToNull(s.getNote()));
+        if (s.getDeliveryAllocation() != null) {
+            e.setDeliveryAllocation(s.getDeliveryAllocation());
+        }
         return e;
     }
 
@@ -330,6 +344,9 @@ public class ExternalOrderServiceMapper implements ServiceToDaoMapper<ExternalOr
         }
         if (s.getDeliveryCostNet() != null) {
             t.setDeliveryCostNet(s.getDeliveryCostNet());
+        }
+        if (s.getDeliveryAllocation() != null) {
+            t.setDeliveryAllocation(s.getDeliveryAllocation());
         }
         if (s.getDeliveryVatRateId() != null) {
             t.setDeliveryVatRate(entityManager.getReference(VatRateEntity.class, s.getDeliveryVatRateId()));

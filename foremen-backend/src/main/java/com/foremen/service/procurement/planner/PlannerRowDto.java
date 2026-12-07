@@ -15,7 +15,9 @@ import com.foremen.service.procurement.proforma.ProformaStatus;
  * except {@code STAFF_FULL} (R4.4, R9.2). The last four fields are the FOR-11-03 additions (R18.4); they are
  * {@code null} for every audience except {@code STAFF_FULL}. {@code clientUnpaid} (FOR-11-06 R10.4, the
  * buyer-added position not yet paid by the client) is {@code false} for every other audience. Names are resolved to the caller's locale (R1.8).
- * {@code chain} (FOR-11-07 R13.4) is {@code null} for the CLIENT audience and carries no money.
+ * {@code roomName} (FOR-11-07b R5.3): label of the estimate room the position comes from (room type name when the
+ * room has no label), {@code null} for a position without an estimate reference. The responsible person is
+ * {@code assignedBuyerName}. {@code chain} (FOR-11-07 R13.4) is {@code null} for the CLIENT audience and carries no money.
  */
 public record PlannerRowDto(
         Long positionId,
@@ -59,7 +61,18 @@ public record PlannerRowDto(
         ProformaStatus proformaStatus,
         Integer externalOrderCount,
         boolean clientUnpaid,
-        PositionChainDto chain) {
+        PositionChainDto chain,
+        String roomName,
+        /* FOR-11-07b bug-report R5 #23: the work the position is needed for (null without an estimate line). */
+        String workName,
+        /* Schedule start of that work in that room, else the earliest bar of the category (workStartDate). */
+        LocalDate workPlannedStart,
+        /* ACTIVE FOREMAN members of the project, else its ACTIVE MANAGER members (comma separated). */
+        String responsibleName,
+        /* True when responsibleName lists managers (the project has no active foreman). */
+        boolean responsibleIsManager,
+        /* Category of that work (locale name): the card's category when the planner link resolved none. */
+        String workCategoryName) {
 
     /** Effective material label: {@code COALESCE(actualMaterial, plannedMaterial)} plus the planned id. */
     public record Material(Long plannedMaterialId, Long actualMaterialId, String model, String sku,

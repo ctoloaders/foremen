@@ -1,0 +1,442 @@
+# Bug report: FOR-11-07b-deliveries-screen-v8
+
+Screen URLs: `http://localhost:3000/deliveries` (quick sets `REQUIREMENT`, `APPROVAL`, `PROFORMA`),
+`http://localhost:3000/deliveries/proformas`, `http://localhost:3000/deliveries/board`,
+`http://localhost:3000/deliveries/external-orders/718`.
+
+## Round 1 (2026-12-05)
+
+- [x] 1. `/deliveries?stage=REQUIREMENT` shows 17 in the counter but the table is empty
+  - Triage: observed: the quick-set counter (backend `PlannerSummaryService`, slot = no planned and no actual
+    material) says 17, the table is empty. Cause: the frontend `isSlotRow` (`delivery-chain/lib/plannerChain.ts`)
+    also requires an empty `material.model`, but the planner DTO puts the finishing type name into `model` for a
+    slot, so no row is ever a slot. Expected: the table lists the same positions the counter counts. Also, after
+    R26 a slot sent as a model choice is PROPOSED; it belongs to APPROVAL (waiting for the client), not to
+    REQUIREMENT. Fix: slot = no material AND status PLANNED, on both sides (`isSlotRow` and the backend
+    `slot` predicate). Layer: both. Suspect: `plannerChain.ts`, `chainStatus.ts`, `PlannerSummaryService.java`.
+  - _Requirements: 5.2, 5.3, 4.1, 26.2_
+  - _Depends on: none_
+- [x] 2. `/deliveries` (all) and `/deliveries?stage=APPROVAL` need the date the material is needed on the project
+  - Triage: observed: the `needBy` column is only in the REQUIREMENT set. Expected: "Potrzebne na" (`needByDate`)
+    also in ALL and APPROVAL, after the quantity. Layer: frontend. Suspect: `delivery-chain/lib/stageColumns.ts`.
+  - _Requirements: 5.3_
+  - _Depends on: none_
+- [x] 3. `/deliveries?stage=PROFORMA` shows materials that are already in a proforma; it must show materials ready
+  for a proforma
+  - Triage: observed: the set is ACCEPTED + WAITING_PAYMENT (IN_PROFORMA), and ACCEPTED rows already on a draft
+    proforma line are included. Expected: only positions ready for a proforma: ACCEPTED, AGREED path, no active
+    proforma line (the same rule as the `readyForProforma` KPI). Positions that are in a proforma (draft or issued,
+    waiting for payment) stay visible in "All" and on the Proformas tab. Layer: both (frontend set + backend stage
+    count). Suspect: `stageSets.ts`, `purchasesFetch.ts`, `PlannerSummaryService.java`.
+  - _Requirements: 5.2, 4.1_
+  - _Depends on: 1_ (same files: `PlannerSummaryService.java`, chain helpers)
+- [x] 4. `/deliveries/proformas` "Mark payment": bank transactions do not fit, the dialog scrolls sideways
+  - Triage: observed: the transaction rows overflow the dialog width (grid child without `min-w-0`, one-line row).
+    Expected: rows fit; on narrow widths date / amount / button wrap under the counterparty. Layer: frontend.
+    Suspect: `client-payments/proforma/components/ProformaPaymentDialog.tsx`.
+  - _Requirements: 7.3, 3.6_
+  - _Depends on: none_
+- [x] 5. Cash payment: "received by" must be a searchable user picker, not a numeric id
+  - Triage: observed: free numeric input "Received by (user id)". Expected: a searchable picker (server search,
+    infinite scroll) of active staff users, preselected with the current user. Needs a small read-only lookup
+    `GET /api/client-payments/cash-receivers?q=&page=&size=` (active non-client users; guarded by CLIENT_PAYMENTS
+    READ), because MANAGER / FINANCIER may not read `/api/users`. Layer: both. Suspect: `ProformaPaymentDialog.tsx`,
+    `ClientPaymentController.java`.
+  - _Requirements: 12.2_
+  - _Depends on: 4_ (same dialog file)
+- [x] 6. Cash payment: prefill the amount and let it be changed
+  - Triage: observed: the amount starts empty. Expected: prefilled with the remaining balance, editable. Layer:
+    frontend. Suspect: `ProformaPaymentDialog.tsx`.
+  - _Requirements: 12.2_
+  - _Depends on: 5_ (same dialog file)
+- [x] 7. Linking a bank transaction in another currency: no error, convert at the transaction date
+  - Triage: observed: `BankLinkService.assertPln` answers 409 `error.bank.link.currencyMismatch` for a non-PLN
+    line. Expected: for PROFORMA_PAYMENT (and EXTERNAL_ORDER_PAYMENT) a foreign-currency line is converted to PLN
+    with the NBP table of the booking date (`NbpExchangeRateService.rates`, existing fallback to the last published
+    table); the link amount is stored in PLN; the line's remaining amount is computed in PLN with the same rate; the
+    rate and its table date go into the link note. No new column. The dialog shows the PLN amount next to the
+    original. Layer: both. Suspect: `BankLinkService.java`, `ProformaPaymentDialog.tsx`. Medium size; owned
+    behaviour is FOR-11-03 R7.4 (PLN only) — this round changes it.
+  - _Requirements: 7.3 (this spec); FOR-11-03 R7.4_
+  - _Depends on: 6_ (same dialog file)
+- [x] 8. Board supply builder, extra purchase: choose any material category, type a name, the material is saved to
+  the project materials catalog
+  - Triage: observed: an extra row only picks an existing material (`MaterialPicker`). Expected: the row also offers
+    "new": pick a material category (searchable), type the name; on save a project material is created
+    (`POST /api/project-materials`, existing) in that category and used as the extra's material. Unit and base
+    material: the category's first base material and its unit (or "szt." when none) — to confirm. Layer: frontend
+    (+ maybe a lookup). Suspect: `delivery-chain/components/SupplyBuilder/ExtrasBlock.tsx`,
+    `purchase-planner/components/ProjectMaterialQuickCreate.tsx`. Feature-sized edge: if the base-material / unit
+    rule is not obvious it becomes a small design item.
+  - _Requirements: 11.6_
+  - _Depends on: none_
+- [x] 9. Board supply builder: make the selected items in the extra-purchase dropdowns visible
+  - Triage: observed: the chosen material / kind are not readable in the narrow grid cells of an extra row.
+    Expected: the selected material label and kind are visible (full width row for the material on all widths,
+    truncation with a tooltip). Layer: frontend. Suspect: `ExtrasBlock.tsx`.
+  - _Requirements: 11.6, 3.6_
+  - _Depends on: 8_ (same file)
+- [x] 10. `/deliveries/external-orders/718`: after the supply is created the sale price is not visible
+  - Triage: observed: the "Cena sprzedaży" column is empty (the cell renders only the above-ceiling warning) and the
+    line shows `#5234` instead of the material (labels come only from the editable position list). The API returns
+    `salePrice` per line. Expected: the sale price per unit (net) shown in every line; the line shows the material
+    label. Layer: frontend (+ material label on the order line DTO if missing). Suspect:
+    `external-orders/components/buyer/ExternalOrderLinesGrid.tsx`, `ExternalOrderEditor.tsx`.
+  - _Requirements: 9.4, 11.4_
+  - _Depends on: none_
+- [x] 11. Supply: 8 % VAT by default
+  - Triage: observed: the VAT select of a new line / of the delivery starts at "Stawka VAT pozycji" (empty) or 23 %.
+    Expected: 8 % preselected for new supply lines and for the delivery cost when the user has not chosen one.
+    Which fields exactly — to confirm (see question). Layer: frontend (+ backend default if the server picks 23 %).
+    Suspect: `ExternalOrderEditor.tsx`, `ExternalOrderLinesGrid.tsx`, supply builder defaults.
+  - _Requirements: 11.4_
+  - _Depends on: 10_ (same files)
+- [x] 12. `/deliveries`: project selector with search (server request, infinite scroll)
+  - Triage: observed: a plain `Select` over the full `/api/procurement/projects` list. Expected: a searchable
+    combobox ("All projects" + projects) that queries the server with the typed text and loads pages on scroll.
+    Needs a paged variant `GET /api/procurement/projects/search?q=&page=&size=` (same access rule as the list).
+    Layer: both. Suspect: `delivery-chain/components/DeliveriesLayout.tsx`, `ProcurementProjectsController.java`.
+  - _Requirements: 2.3_
+  - _Depends on: none_
+- [x] V1. Validate Round 1 in the browser
+  - Rebuild backend + frontend; MANAGER on `/deliveries` (quick sets, columns, selector), `/deliveries/proformas`
+    (payment dialog: bank list width, cash picker, amount, foreign-currency link), the board supply builder
+    (extras), `/deliveries/external-orders/718` (sale price, VAT); 360 px for the dialogs.
+  - _Depends on: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12_
+
+## Parallel execution plan (waves) — Round 1
+
+- **Wave 1 (parallel):** 1, 2, 4, 8, 10, 12 — independent files.
+- **Wave 2 (parallel):** 3 (after 1: same summary service and chain helpers), 5 (after 4), 9 (after 8), 11
+  (after 10).
+- **Wave 3:** 6 (after 5).
+- **Wave 4:** 7 (after 6; backend bank link + same dialog).
+- **Wave 5:** V1 — validation, depends on all fixes.
+
+### Round 1 — user decisions (2026-12-05)
+
+- #3: positions already in a proforma stay in "All" and on the Proformas tab only.
+- #4: one compact line per transaction, middle ellipsis, full text on hover.
+- #5: no separate API; the picker reads `/api/users` and ABAC decides; active non-client users; default = me.
+- #7: reuse `NbpExchangeRateService`; Polish rule: the NBP table of the last business day before the booking date.
+- #8: the extra material is created with the existing project-material quick create (same fields as other
+  materials) and is bound to the same estimate work (work category + estimate row) as the main purchase.
+- #11: 8 % by default only for materials (supply lines, extras); the delivery keeps 23 %.
+- #12: reuse the projects list API (`/api/projects`, server search, infinite scroll).
+
+### Round 1 — validation results (2026-12-05, local stack rebuilt)
+
+- #1 ✅ `/deliveries?project=2&stage=REQUIREMENT`: counter 17, table 17 rows (slot = no material AND PLANNED, frontend
+  and `PlannerSummaryService`).
+- #2 ✅ ALL and APPROVAL show "Potrzebne do" after the quantity (13.11.2026 on the slots).
+- #3 ✅ PROFORMA: counter 2, table 2 rows, both "Do proformy"; `PlannerSummaryIT` updated (IN_PROFORMA out of the set).
+- #4 ✅ payment dialog: no horizontal overflow at 1440 px (scrollWidth = clientWidth = 655) and 360 px; rows 42 px,
+  middle ellipsis, `title` with the full text.
+- #5 ✅ cash tab: "Przyjął" is a searchable user picker (search "QA" filters on the server), preselected with the
+  current user.
+- #6 ✅ cash amount prefilled with the remaining 226,79 and editable.
+- #7 [~] `BankLinkService` converts PROFORMA / EXTERNAL_ORDER links of a foreign line with the NBP rate of the
+  previous business day, stores PLN and restates the line remainder; unit test
+  `foreignProformaLinkIsConvertedWithTheNbpRateOfThePreviousBusinessDay` green, NBP reachable from the container
+  (`/api/bank/fx`). Not exercised live: linking a USD line would pay a real dev proforma.
+- #8 [~] "+ Dodaj materiał projektu" in the extra row opens the project-material quick create; work + estimate row
+  inheritance covered by `BuyerAddedPositionServiceTest.extraOfASupplyInheritsTheMainPurchaseWorkAndDefaultsTo8PercentVat`.
+  Not exercised end to end (creating a supply changes dev data).
+- #9 ✅ the extra row's material takes the full width (484 px trigger, label readable), kind "Towar" visible.
+- #10 ✅ `/deliveries/external-orders/718`: lines show the material names and the sale prices 510,00 / 400,00.
+- #11 [~] supply builder delivery VAT preselected 23 % (seen); material lines default to 8 % on the server
+  (`ExternalOrderService.resolvePurchaseVatRate`) and extras to 8 % (unit test); not seen on a newly created supply.
+- #12 ✅ selector: "Wszystkie projekty" + projects from `/api/projects`, server search ("Kazim"), infinite scroll
+  (21 → 41 options), choosing "Wszystkie projekty" clears `?project`.
+
+### Round 1 — live checks of #7, #8, #11 (2026-12-05, approved by the user)
+
+- #7 ✅ PF/2026/001081 (remaining 226,79 PLN) linked to the USD line "EMPLOYER PAYROLL CONTRIBUTION" (1 500,00 USD,
+  booked 2026-11-19) from the "Zaznacz płatność" dialog: link 725 = 226,79 PLN, note `NBP USD/PLN 4.017 (2026-11-18)`
+  (previous business day), line PARTIALLY_LINKED, proforma remaining 0,00.
+- #8 ✅ supply builder (board, project 2): "+ Dodaj materiał projektu" created project material 3489 "QA wniesienie na
+  piętro" (category + base material + unit + package, as for other materials) and the extra used it. Found and fixed on
+  the way: the quick create failed with 409 (`finishing_materials.cost_net` NOT NULL) — `ProjectMaterialService`
+  now defaults the cost to 0. Work inheritance: with a work on the main purchase (5235 set to "HYDRAULIKA BIAŁY
+  MONTAŻ", id 4) an extra added to supply 720 got `workCategoryId = 4`; when the main purchase has no stored link the
+  automatic planner link (`PlannerWorkLinkService.preview`) is used.
+- #11 ✅ supply 720: both material lines 8 %, the extra positions 8 % purchase VAT, the delivery 23 %. Fixed on the
+  way: `QuickPurchaseService` passed the position's 23 % explicitly; the builder preview now uses 8 % for lines and
+  extras (gross 309,90 = 230 × 1,08 + 50 × 1,23).
+- Test data left in project 2: draft supply 720 (5235 + extras 7418, 7419), project material 3489, extra 7417
+  cancelled, draft 719 deleted.
+
+## Round 2 (2026-12-05)
+
+Screen URL: `http://localhost:3000/deliveries` (Purchases table, selection bar, quick sets, KPI strip; material
+card / approvals analog search).
+
+- [x] 13. Ticked several positions and pressed the common button "Send to the client" at the bottom — the dialog says
+  "0 selected"; the positions are in one status and one project
+  - Triage: not reproduced locally (MANAGER on project 2 and ADMIN on "All projects", 2 PLANNED rows: the dialog says
+    2). The dialog does not use the ticked rows: `useApprovalBulk` filters the ticked ids against the staff-approvals
+    list loaded per project of the current page (`useStaffByPosition`), and `SendBlockDialog` lists as "not
+    eligible" only rows found in that list. So a ticked row whose staff data is still loading, failed, or belongs to a
+    project not on the page (ticked, then filter/page changed) silently becomes "0" with no reason; a row without a
+    sale price is counted out too. Expected: the dialog counts the ticked rows; it loads the staff data of the
+    selection's project itself (spinner while loading); every row that cannot be sent is listed with its reason
+    (no price, not allowed, not loaded). Layer: frontend. Suspect: `purchase-planner/components/useApprovalBulk.tsx`,
+    `position-approval/components/SendBlockDialog.tsx`, `PurchasesTab.tsx`.
+  - _Requirements: 5.5, 5.6_
+  - _Depends on: none_
+- [x] 14. Clicking the quick set "Proforma" changes the numbers of other statuses (all = 67, proforma = 3; after the
+  click "all" becomes 3)
+  - Triage: reproduced on the KPI strip: "Pozycji do zakupu 63 · Czekają na działanie 57 · Do proformy 3 ·
+    Opóźnienie 3" becomes "3 · 3 · 3 · 0" after "Proforma" (the quick-set counters themselves stay). Cause: the
+    summary request sends `stage=PROFORMA`, and by R4.2 the stage restricts every KPI. Expected: the KPI strip and the
+    quick-set counters describe the whole selection (project + table filters) and do not change with the quick set.
+    Layer: frontend (summary request without `stage`) + spec R4.2 wording. Suspect: `PurchasesTab.tsx`
+    (`usePlannerSummary(summaryFilter, stage)`).
+  - _Requirements: 4.2, 5.2_
+  - _Depends on: none_
+- [x] 15. Analog search: asynchronous run with polling; after closing / reopening the card the progress and the
+  ready results are shown (e.g. "3 of 20")
+  - Triage: today `POST /api/project-materials/ai/search` is synchronous: one Gemini call with Google Search that
+    returns title, manufacturer, price and seller per hit, then every page is opened and checked before the answer
+    (up to 12 pages, shared page deadline); the UI waits for all of it. Expected: `POST .../ai/search` starts a job
+    and returns at once; the job state lives in the position's existing `analog_search_last` JSON (status RUNNING /
+    DONE / FAILED, total, done, hits) — no new column; `GET .../ai/last-search?positionId=` is polled every ~2 s while
+    RUNNING; the dialog, the material card and a reopened dialog show "N of M" and the hits ready so far. A search
+    without a position (client top bar) gets an in-memory job id with a short TTL. Layer: both. Suspect:
+    `MaterialAiController.java`, `ProjectMaterialAiService.java`, `PositionApprovalService.saveAnalogSearch`,
+    `position-approval/components/MaterialAiSearch.tsx`. Feature-sized; kept in this round at the user's request.
+  - _Requirements: 15.1 (material card), FOR-11-02 R19.3_
+  - _Depends on: none_
+- [x] 16. Analog search: make the process as light as possible — first only the links from the search, shown as text;
+  then add the picture and the price; manufacturer and seller are parsed only on import
+  - Triage: expected stages of the job: (1) one light Gemini + Google Search call that returns only page links and
+    titles; the hits are stored and shown as text at once; (2) per hit in parallel: open the page, take the picture
+    (og/twitter image, stored as our CDN URL instead of a per-row `/ai/image` data URL) and the price (JSON-LD /
+    meta); each finished hit increments "done"; (3) on "Select" the existing import parses the manufacturer and the
+    seller. The analog modes and the free-text query stay. The default instruction of `AiFeatureCode.MATERIAL_ANALOG`
+    changes through `AiRuntimeConfig` (a saved admin override keeps working but is still the heavy prompt — see
+    question). Layer: backend + frontend. Suspect: `ProjectMaterialAiService.search/confirm/importUrl`,
+    `AiFeatureCatalog`, `MaterialAiSearch.tsx`.
+  - _Requirements: FOR-11-02 R19.3_
+  - _Depends on: 15_ (same service and component)
+- [x] V2. Validate Round 2 in the browser
+  - Rebuild; tick rows on `/deliveries` (one project and "All projects") and send; quick sets vs KPI strip; analog
+    search from the material card: progress, close/reopen, text first then pictures and prices, import fills
+    manufacturer and seller.
+  - _Depends on: 13, 14, 15, 16_
+
+## Parallel execution plan (waves) — Round 2
+
+- **Wave 1 (parallel):** 13, 14, 15 — different files (13 and 14 both touch `PurchasesTab.tsx` only in different
+  places; serialize if they collide).
+- **Wave 2:** 16 — after 15 (same service and search component).
+- **Wave 3:** V2 — validation.
+
+### Round 2 — user decisions (2026-12-05)
+
+- #15/#16: 20 unique links per search; the instruction is edited on the AI settings screen (no stored override
+  exists, so the new code default applies); a search without a position lives in memory (30 min); no notifications.
+- The search must show clearly that an AI agent is working: agent icon with a spinner, stage text, "N / M" counter,
+  progress bar and skeleton results.
+
+### Round 2 — validation results (2026-12-06, local stack rebuilt)
+
+- Root cause found on the way for "stale" behaviour after deploys: nginx served `index.html` without
+  `Cache-Control`, so browsers kept an old bundle (seen in the test browser too). `location /` now sends
+  `Cache-Control: no-cache`; hashed assets stay immutable.
+- #13 ✅ `/deliveries?stage=APPROVAL`, 3 ticked rows → "Liczba wysyłanych pozycji: 3". The dialog now loads the
+  selection's staff data itself and lists every non-sendable row with a reason (no price / not allowed / not
+  loaded); `sendBlockDialogReasons.test.tsx` green.
+- #14 ✅ quick set "Proforma": KPI strip stays "61 · 55 · 2 · 3" (was "2 · 2 · 2 · 0"), counters unchanged, table 2
+  rows; R4.1 reworded.
+- #15 ✅ `POST /ai/search` answers at once (RUNNING); the dialog polls every 2 s; closing and reopening the dialog
+  resumes the progress and shows the hits ready so far; a search without a position is found by `jobId`.
+- #16 ✅ stage 1: one light grounded call (no thinking, 60 s timeout, retry with default thinking if the model
+  rejects a zero budget) → links shown as text at ~12–28 s (was > 85 s for the whole answer); stage 2: pages checked
+  in parallel, pictures and prices fill in (thumb skeletons → images), 20 / 20 in ~30–35 s; pages the shop refuses to
+  serve stay as plain links; stage 3: "Wybierz" imported material 3490 with producer "Geberit", seller
+  "Lazienkaplus.pl", price 668,99. `AnalogSearchJobsTest` (5) green.
+- Test data: analog searches stored on positions 7371–7373, project material 3490 from the import check.
+
+## Round 3 (2026-12-06)
+
+Screen URL: `/deliveries?position=<id>` → material card → "Wybierz materiał" / "Znajdź / zaproponuj zamiennik" →
+AI analog search (`MaterialAiSearch`).
+
+- [x] 17. The seller is `vertexaisearch.cloud.google.com` everywhere
+  - Triage: observed the Google grounding redirect host as the seller; expected the real shop. Layer: backend.
+    Suspect: `ProjectMaterialAiService.searchLinks` / `enrich`.
+  - _Requirements: R26_
+  - _Depends on: none_
+- [x] 18. Found links belong to the Russian segment; search strictly Polish sites
+  - Triage: observed `.ru` shops; expected Polish shops only. Layer: backend. Suspect: `SEARCH_INSTRUCTION`,
+    `searchLinks`, `enrich`.
+  - _Requirements: R26_
+  - _Depends on: none_
+- [x] 19. No pictures at all
+  - Triage: observed empty thumbs; expected the product picture. Layer: backend. Suspect: `enrich`, `imageBytes`.
+  - _Requirements: R26_
+  - _Depends on: 17_
+- [x] 20. No prices at all
+  - Triage: observed no price; expected the shop price. Layer: backend. Suspect: `enrich`, `priceOf`, `metaPrice`.
+  - _Requirements: R26_
+  - _Depends on: 17_
+- [x] 21. Layout broken (horizontal scroll); render results first, then parse manufacturer, price and picture of
+  each result in parallel, with spinners in those fields
+  - Triage: observed a wide table with horizontal scroll; expected a wrapping list with per-field spinners while a
+    page is parsed. Layer: frontend (+ `AnalogSearchJobs`). Suspect: `MaterialAiSearch.tsx`,
+    `ChooseMaterialDialog.tsx`, `ClientAnalogSearchDialog.tsx`.
+  - _Requirements: R26_
+  - _Depends on: none_
+- [x] V3. Validate Round 3 in the browser
+  - _Depends on: 17, 18, 19, 20, 21_
+
+## Parallel execution plan (waves) — Round 3
+
+- **Wave 1 (parallel):** 17, 18, 21 — 17/18 in the backend search service (serialized inside one file), 21 in the
+  frontend.
+- **Wave 2:** 19, 20 — page parsing in `enrich`, after 17 (real page address).
+- **Wave 3:** V3 — validation.
+
+### Round 3 — root causes and fixes
+- Root cause of #18–#20: the search prompt asked for a JSON answer, and the model then answered from memory without
+  running Google Search (no grounding metadata). It invented shop URLs, most of them dead (404) or foreign, so there
+  was nothing to parse. The prompt is now a plain-language request (pick ~10 specific products, search each in
+  Polish, `.pl` product pages only); the links come from the grounding chunks. A call without grounding is repeated
+  once with default thinking; dead pages (404/410) are dropped.
+- #17: the shop comes from the grounding chunk title (the shop domain) and, after the redirect is followed, from
+  `og:site_name` / schema.org seller / the final host; placeholder or over-long site names fall back to the host;
+  HTML entities are decoded.
+- #18: `.pl` filter before stage 2 (known domain) and after the redirect (final host).
+- #19: picture candidate from og/twitter image, schema.org `image`, `image_src`, `itemprop=image`; bytes are served
+  through `POST /api/project-materials/ai/image` with a Referer (the CSP blocks shop hosts).
+- #20: price from schema.org offers, `product:price:amount`, `itemprop=price`, or a visible price element
+  (`main-price`, `product-price`, `price__value`, ...; a zero basket total is skipped); amounts normalised to 2
+  decimals. Manufacturer also from `itemprop=brand` / `product:brand`.
+- #21: results are a wrapping list; spinners in picture / price / manufacturer / seller until the page is parsed;
+  the dialogs' grid column is `minmax(0,1fr)`; search batches 0 and 1 run in parallel, a third batch tops up to 20
+  when pages are dropped.
+
+### Round 3 — validation results (2026-12-06, local stack rebuilt)
+- Query "Кнопка смыва" via API: 20 hits, all `.pl`; 16 with price, 17 with picture, 11 with manufacturer; no
+  `vertexaisearch` seller.
+- Browser 1440 px (MANAGER, `/deliveries?position=7397`, "Wybierz materiał"): skeleton + agent progress, rows appear
+  at ~14 s with spinners, filled at ~20 s, done at ~44 s (was ~63 s with sequential batches); 4 pages of 5; all
+  pictures load; dialog `scrollWidth == clientWidth`.
+- Browser 360 px: dialog 327/327, document 360/360, no horizontal scroll (was 435/343 before the grid fix); 20 hits
+  in ~26 s; pictures load. A second query "Смеситель для раковины" gave Polish shops with prices and pictures.
+- "Wybierz" on the first hit filled seller "SANITINO" and material "Sigma20 115.882.KJ.1"; dialog cancelled, nothing
+  saved.
+- `AnalogSearchJobsTest` (7) green; frontend `position-approval` vitest 186 green; `tsc` clean.
+- Remaining gaps are shop-side: pages with bot protection (Leroy Merlin, Allegro, Erli → 403) stay plain links
+  without price or picture; some shops publish no brand markup.
+
+## Round 4 (2026-12-06)
+
+Screen URL: `/deliveries?position=<id>` → material card → "Wybierz materiał" / "Znajdź / zaproponuj zamiennik"
+(and the client approval screens that host the same search).
+
+- [~] 22. Import (a hit chosen from the search, or a pasted link): hide the whole picker, show a separate window with
+  a spinner; on success close it and reload the table; on error show the error text and bring the picker back
+  - Triage: observed the import runs inside the picker (small "importing…" line), then only fills the form; the
+    user still confirms. Expected: a modal import step that ends the flow on success and returns to the picker on
+    error. Layer: frontend (+ the backend error message for a failed import). Suspect: `MaterialAiSearch.tsx`
+    (`importUrl`), `ChooseMaterialDialog.tsx`, `ProposeAnalogDialog.tsx`, `ClientAnalogSearchDialog.tsx`,
+    `ClientApprovalsView.tsx`, `MaterialAiController` / `ProjectMaterialAiService.importFromUrl` (error codes).
+  - _Requirements: R26_
+  - _Depends on: none_
+  - [~] Staff dialogs verified in the browser; the client dialog is covered by `importStage.test.tsx` only (a
+    browser check would create a real client suggestion).
+- [~] V4. Validate Round 4 in the browser
+  - Staff "Wybierz materiał" and "Znajdź / zaproponuj zamiennik" done; the client dialog is not browser-checked.
+  - _Depends on: 22_
+
+## Parallel execution plan (waves) — Round 4
+
+- **Wave 1:** 22 — one component chain.
+- **Wave 2:** V4 — validation.
+
+### Round 4 — user decisions (2026-12-06)
+- "Wybierz materiał": success saves the material on the position at once (net sale price from the shop price),
+  closes and reloads the table. The sale price is required: without a shop price the picker comes back with the
+  material chosen and asks for the price.
+- "Znajdź / zaproponuj zamiennik": success returns to the proposal form with the material, prices and note filled
+  in; the manager reviews and sends (nothing is sent automatically).
+- Client screens: the same window; success closes and reloads.
+- Error: the import window shows the error text and "Back to the picker"; the search results stay (they are stored).
+
+### Round 4 — fixes
+- `ImportStageDialog` (new): spinner window while the import runs (cannot be dismissed), error window with the text
+  and "Wróć do wyboru". `MaterialAiSearch` runs every import / client pick in it and tells the host
+  (`onImportStageChange`) to hide its picker window; the host step (`onImported` / `onPick`) runs inside the window,
+  so its error (no price, a save that failed) is shown the same way. A pasted link of the client dialog is a pick
+  (suggestion) too.
+- Backend import: the page is opened like a browser first (redirects followed); an unreachable page or a non-2xx
+  answer is a 422 with a localized message (`error.materialAi.import.unreachable` / `.refused`, PL + RU) instead of a
+  material made from an error page. The model reads the page's structured data, meta tags and visible text; the
+  price falls back to the page markup; the response carries `price`. Picture via `imageCandidate`.
+
+### Round 4 — validation results (2026-12-06, local stack rebuilt)
+- `/deliveries?position=7415`, "Wybierz materiał", pasted Leroy Merlin link: picker hidden, spinner window "Import
+  materiału", then "Sklep nie udostępnił strony produktu (kod 403). …"; "Wróć do wyboru" shows the picker again.
+- Same dialog, AI search hit "Geberit Sigma20 … Sanitino.pl 288.98 PLN" → spinner window (picker hidden) → after
+  ~7 s the window and the picker closed, the card reloaded: "Sigma20 115.882.KJ.1 · Producent: Geberit · Dostawca:
+  Sanitino.pl", client price 234,94 / unit (288.98 / 1.23). Position 7415 restored afterwards (material and sale price
+  back to null, as in its audit `snapshot_before`).
+- "Znajdź / zaproponuj zamiennik": a 404 link → error window → back; a lazienkaplus.pl link → back to the form with
+  sale 297.49, purchase 365.91, the analog note filled, "Send" enabled; cancelled, nothing sent.
+- Tests: `importStage.test.tsx` (4), `position-approval` + `purchase-planner` vitest 378 green, `tsc` clean;
+  `AnalogSearchJobsTest` (7), `DeliveryScreenV8MessagesParityTest` green.
+- Test data left: project materials 3494–3498 from the imports (3494, 3495 without a picture, made before the
+  credentials refresh).
+- Picture: first imports had none because the local media-bucket credentials were expired (`invalid_rapt`). After
+  the user re-logged gcloud ADC, `.secrets/adc.json` (the copy the image storage mounts) was refreshed (old copy kept
+  as `adc.json.bak-20261130`) and the backend restarted: API import of the Sanitino page stored the picture (signed
+  URL 200, `image/webp`); in the browser the proposal form shows the imported photo (947 px wide, loaded).
+
+## Round 5 (2026-12-06)
+
+Screen URL: `/deliveries?stage=REQUIREMENT&position=7412` → material card (drawer).
+
+- [x] 23. Material card: add the work this position is needed for — category, work, planned work start, foreman (the
+  manager when the project has no foreman); compact, placed before the "Prices" section
+  - Triage: observed the card shows only "project · category · room · qty" in the header line; expected a compact
+    "Work" block above `PriceTable`. Layer: both. Suspect: `PlannerRowDto` / `PlannerQueryService` (new fields
+    `workName`, `workPlannedStart`, `responsibleName`, `responsibleRole`), `MaterialCardDrawer.tsx` (new
+    `CardWork` block), locales PL/RU.
+  - Proposed data rules: category = the effective work category already on the row; work = the work item of the
+    estimate line the position comes from (locale name), "—" for a position without an estimate line; planned start
+    = the schedule assignment start of that work in that room, else the earliest bar of the category (the existing
+    `workStartDate`), else "—"; foreman = the ACTIVE FOREMAN members of the project, else the ACTIVE MANAGER members
+    with a "manager" label.
+  - _Requirements: R15.2_
+  - _Depends on: none_
+- [x] V5. Validate Round 5 in the browser
+  - _Depends on: 23_
+
+## Parallel execution plan (waves) — Round 5
+
+- **Wave 1:** 23 — backend fields and the card block (one chain).
+- **Wave 2:** V5 — validation.
+
+### Round 5 — user decisions (2026-12-06)
+- The proposed data rules are accepted; the block is shown to every audience of the card.
+
+### Round 5 — fixes
+- `PlannerRowDto` gains `workName`, `workPlannedStart`, `responsibleName`, `responsibleIsManager`,
+  `workCategoryName`; `PlannerQueryService` fills them with three batched queries per page (estimate work and its
+  category; earliest schedule assignment of that work in that room, converted with `WorkStartResolver.toDate`;
+  ACTIVE FOREMAN, else ACTIVE MANAGER members of the project).
+- Category on the card = the planner's effective work category, else the category of the estimate work (position
+  7412 had no resolved planner link).
+- `CardWork` (new) above `PriceTable`: a two-column `label: value` grid (one column below `sm`), "—" for a missing
+  value; locales `materialCard.workInfo.*` PL + RU.
+
+### Round 5 — validation results (2026-12-06, local stack rebuilt)
+- `/deliveries?stage=REQUIREMENT&position=7412` (MANAGER): "Praca — Kategoria: PRACE MALARSKIE, SZTUKATERIA, DEKOR ·
+  Praca: Tapeta winylowa, od · Plan rozpoczęcia: 30.01.2027 · Kierownik robót: Tomasz Lewandowski", placed before
+  "Ceny". 30.01.2027 = project start 26.10.2026 + assignment half-day 193 (day 97).
+- 1440 px: block 68 px high, drawer 575/575; 360 px: 116 px, 359/359 — no horizontal scroll.
+- Tests: `CardWork.test.tsx` (3), `delivery-chain` + `purchase-planner` vitest 410 green, `tsc` clean;
+  `PlannerQueryServiceIntegrationTest` (6), `PurchasePlannerIntegrationTest` (8) green.
+

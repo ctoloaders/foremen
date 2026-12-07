@@ -107,7 +107,7 @@ public class StaffViewAssembler {
                 suggestions.stream().map(r -> round(r, p, data, pl)).toList(), history, actions,
                 imageStorage.readableUrl(p.photo()), name(p.typeNameRu(), p.typeNamePl(), pl),
                 p.fromEstimate(), p.estimateChanged(), p.estimateRemoved(), p.clientUnpaid(),
-                categoryStartByPosition.get(p.positionId()));
+                categoryStartByPosition.get(p.positionId()), p.typeId());
     }
 
     private StaffRoundDto round(StaffRoundSource r, StaffPositionSource p, StaffApprovalData data, boolean pl) {
@@ -115,7 +115,8 @@ public class StaffViewAssembler {
                 .map(o -> option(o, p, pl)).toList();
         return new StaffRoundDto(r.roundId(), r.roundNo(), r.kind(), r.status(), r.decisionDeadline(),
                 r.managerNote(), r.suggestionLink(), r.decisionComment(), r.decidedAt(), r.decidedById(),
-                r.decidedSide(), r.onBehalf(), r.sourceSuggestionId(), options, r.chosenOptionId());
+                r.decidedSide(), r.onBehalf(), r.sourceSuggestionId(), options, r.chosenOptionId(),
+                r.createdDate());
     }
 
     private StaffOptionDto option(StaffOptionSource o, StaffPositionSource p, boolean pl) {

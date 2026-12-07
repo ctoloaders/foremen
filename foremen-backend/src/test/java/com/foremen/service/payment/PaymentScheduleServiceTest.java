@@ -181,6 +181,42 @@ class PaymentScheduleServiceTest {
     }
 
     @Test
+    @DisplayName("generate keeps what was paid on the old schedule and splits only the rest (FOR-11-06 R3 #2)")
+    void generateSplitsTheUnpaidRestKeepingPaidTranches() {
+        PaymentScheduleEntity schedule = draftSchedule("12000.00");
+        addTranche(schedule, 1, "4000.00", "4000.00", LocalDate.of(2026, 1, 1)); // paid
+        addTranche(schedule, 2, "4000.00", "1000.00", LocalDate.of(2026, 2, 1)); // partly paid
+        addTranche(schedule, 3, "4000.00", "0", LocalDate.of(2026, 3, 1));       // open
+        when(paymentScheduleDao.findById(SCHEDULE_ID)).thenReturn(Optional.of(schedule));
+
+        GenerateRequest req = new GenerateRequest(
+                GeneratorStrategy.EQUAL, 2, null, LocalDate.of(2026, 4, 1), Periodicity.MONTHLY, null);
+        PaymentScheduleView view = service.generate(SCHEDULE_ID, req);
+
+        // 12000 - (4000 + 1000) = 7000 split into 2; the partly paid tranche is cut to its paid 1000.
+        assertThat(view.tranches()).hasSize(4);
+        assertThat(view.sumAmountGross()).isEqualByComparingTo("12000.00");
+        assertThat(view.tranches()).extracting(t -> t.seqNo()).containsExactly(1, 2, 3, 4);
+        assertThat(view.tranches()).extracting(t -> t.amountGross().toPlainString())
+                .containsExactly("4000.00", "1000.00", "3500.00", "3500.00");
+    }
+
+    @Test
+    @DisplayName("generate is rejected when the old schedule's payments already cover the estimate (R3 #2)")
+    void generateRejectedWhenAlreadyPaid() {
+        PaymentScheduleEntity schedule = draftSchedule("12000.00");
+        addTranche(schedule, 1, "12000.00", "12000.00", LocalDate.of(2026, 1, 1));
+        when(paymentScheduleDao.findById(SCHEDULE_ID)).thenReturn(Optional.of(schedule));
+
+        GenerateRequest req = new GenerateRequest(
+                GeneratorStrategy.EQUAL, 2, null, LocalDate.of(2026, 4, 1), Periodicity.MONTHLY, null);
+        assertThatThrownBy(() -> service.generate(SCHEDULE_ID, req))
+                .isInstanceOf(ForemenApiException.class)
+                .extracting(e -> ((ForemenApiException) e).getStatus())
+                .isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+    }
+
+    @Test
     @DisplayName("generate on a non-DRAFT schedule is rejected (R1.5)")
     void generateRejectedWhenNotDraft() {
         PaymentScheduleEntity schedule = draftSchedule("12000.00");

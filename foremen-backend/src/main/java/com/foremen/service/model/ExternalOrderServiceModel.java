@@ -53,4 +53,21 @@ public class ExternalOrderServiceModel {
     private BigDecimal deliveryGross;
     private BigDecimal payableGross;
     private boolean overdue;
+    // --- FOR-11-07b (R21.2): read-only extras of the supplies tab, filled on reads ---
+    /** Latest non-cancelled shipment carrying a position of the order. */
+    private Long shipmentId;
+    /** Tracking number of that shipment. */
+    private String shipmentNumber;
+    /** A line's position material has a seller other than the order seller (the buyer reassigned it). */
+    private boolean hasSellerChange;
+    private java.util.List<Long> requestIds = java.util.List.of();
+    private java.util.List<String> requestNumbers = java.util.List.of();
+    /** Lines whose position was added by the buyer. */
+    private int extrasCount;
+    /** Sum of line quantity x position sale price; null unless the caller is ADMIN, MANAGER, BUYER or FINANCIER. */
+    private BigDecimal saleNet;
+    /** Non-cancelled materials proforma holding the order's extra positions. */
+    private Long extrasProformaId;
+    /** FOR-11-07b (R21.5): PROPORTIONAL (default) or EQUAL; null on input keeps the current value. */
+    private com.foremen.service.procurement.externalorder.DeliveryAllocation deliveryAllocation;
 }

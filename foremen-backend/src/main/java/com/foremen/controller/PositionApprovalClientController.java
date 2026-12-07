@@ -68,6 +68,7 @@ public class PositionApprovalClientController {
     private final PositionApprovalService approvalService;
     private final ProcurementProjectAccess projectAccess;
     private final EntityManager entityManager;
+    private final com.foremen.service.procurement.approval.SlotCatalog slotCatalog;
     private final Clock clock;
 
     // ------------------------------------------------------------------ reads
@@ -157,7 +158,35 @@ public class PositionApprovalClientController {
         return ResponseEntity.noContent().build();
     }
 
+    /** FOR-11-07b R26.4: catalog materials of the slot type with the indicative client price. */
+    @GetMapping("/positions/{positionId}/catalog")
+    @RequiresPermission(resource = RESOURCE, operation = APPROVE)
+    @Operation(summary = "Catalog materials a client may pick for a position without a model")
+    public ResponseEntity<List<com.foremen.controller.model.client.ClientCatalogItemDto>> catalog(
+            @PathVariable Long positionId, @RequestParam(name = "q", required = false) String q) {
+        List<Long> projectIds = entityManager.createQuery(
+                "SELECT p.project.id FROM PurchasePositionEntity p WHERE p.id = :id", Long.class)
+                .setParameter("id", positionId).getResultList();
+        if (projectIds.isEmpty() || !hasAccess(projectIds.get(0))) {
+            throw notFound();
+        }
+        return ResponseEntity.ok(slotCatalog.list(positionId, q, locale()));
+    }
+
+    /** FOR-11-07b R26.5: the client picks a catalog material; it becomes a suggestion for the manager. */
+    @PostMapping("/positions/{positionId}/suggest-material")
+    @RequiresPermission(resource = RESOURCE, operation = APPROVE)
+    @Operation(summary = "Suggest a catalog material for a position without a model")
+    public ResponseEntity<Void> suggestMaterial(@PathVariable Long positionId,
+                                                @Valid @RequestBody SuggestMaterialRequest request) {
+        approvalService.suggestMaterial(positionId, request.materialId(), request.comment(), decider());
+        return ResponseEntity.noContent().build();
+    }
+
     // ------------------------------------------------------------------ requests
+
+    public record SuggestMaterialRequest(@NotNull Long materialId, @Size(max = 2000) String comment) {
+    }
 
     /** {@code expectedUnitSalePrice} is validated by the service: forbidden for a package choice, required otherwise. */
     public record AcceptRequest(@NotNull Long optionId, BigDecimal expectedUnitSalePrice,

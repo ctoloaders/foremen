@@ -89,6 +89,7 @@ public class PurchaseRequestServiceMapper implements ServiceToDaoMapper<Purchase
         target.setStatus(status);
         target.setOverdue(overdue.isOverdue(source.getExpectedDeliveryDate(), status));
         target.setPositionCount(stages.size());
+        target.setCreatedDate(source.getCreatedDate());
     }
 
     @Override

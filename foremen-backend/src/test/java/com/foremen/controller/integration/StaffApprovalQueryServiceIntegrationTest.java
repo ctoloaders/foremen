@@ -82,6 +82,8 @@ class StaffApprovalQueryServiceIntegrationTest extends ProcurementIntegrationTes
         StaffPositionSource first = all.positions().get(0);
         assertThat(first.plannedPurchasePrice()).isEqualByComparingTo("61.37");
         Long roundId = all.roundsByPosition().get(first.positionId()).get(0).roundId();
+        // FOR-11-07b: the round's audit creation timestamp feeds StaffRoundDto.sentAt.
+        assertThat(all.roundsByPosition().get(first.positionId()).get(0).createdDate()).isNotNull();
         assertThat(all.optionsByRound().get(roundId).get(0).internalUnitPurchasePrice())
                 .isEqualByComparingTo("59.99");
 

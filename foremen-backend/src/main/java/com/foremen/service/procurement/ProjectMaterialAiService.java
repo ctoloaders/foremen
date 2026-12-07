@@ -67,10 +67,17 @@ public class ProjectMaterialAiService {
      * The page-extract prompt stays in code.
      */
     public static final String SEARCH_INSTRUCTION =
-            "Use web search. Return a JSON array of up to 12 product pages matching: {query}. "
-                    + "Each object is {title,url,snippet,manufacturer,price,seller}. "
-                    + "url must be a page from the search results. price is text with the currency. Page "
-                    + "{page} (0 is the first page). JSON only.";
+            // R3: a plain-language request. Asked for JSON, the model answered from memory without searching and
+            // invented shop addresses; the links are taken from the search results (grounding), not from the text.
+            "Find product pages in online shops in Poland for: {query}. Translate the name into Polish first if "
+                    + "needed. Pick about 10 specific products (brand and model) that match, and run a separate "
+                    + "Google search in Polish for each one, like '<brand> <model> cena'. Use only product pages of "
+                    + "Polish shops (.pl domains, prices in zł), never category pages and never Russian or other "
+                    + "foreign sites. Batch {page}: choose other products than earlier batches. List each product "
+                    + "page you found with its shop and price.";
+
+    /** FOR-11-07b bug-report R2 #16: number of unique links one analog search collects. */
+    public static final int LINK_LIMIT = 20;
 
     private final EntityManager entityManager;
     private final EstimateAiProperties estimateAi;
@@ -101,7 +108,9 @@ public class ProjectMaterialAiService {
     public record ProductImage(String dataUrl) {
     }
 
-    public record Imported(Long materialId, Long sellerId, String sellerName, String model, String photoUrl) {
+    /** {@code price}: the shop price (gross, PLN) found on the page, or null (R4 #22). */
+    public record Imported(Long materialId, Long sellerId, String sellerName, String model, String photoUrl,
+            BigDecimal price) {
     }
 
     public SearchPage search(String query, int page) {
@@ -133,6 +142,279 @@ public class ProjectMaterialAiService {
                 ? described.stream().map(Hit::url).toList()
                 : answer.pages();
         return new SearchPage(page, livePages(pages, described));
+    }
+
+    /**
+     * FOR-11-07b bug-report R2 #16, stage 1: only links and titles from one light grounded search call (two batches at
+     * most, until {@link #LINK_LIMIT} unique pages). Nothing is opened here, so the links are shown at once.
+     */
+    public List<AnalogLink> searchLinks(String query) {
+        List<AnalogLink> links = new ArrayList<>();
+        for (int batch = 0; batch < 2 && links.size() < LINK_LIMIT; batch++) {
+            for (AnalogLink link : searchLinks(query, batch)) {
+                if (links.size() < LINK_LIMIT && links.stream().noneMatch(l -> l.url().equals(link.url()))) {
+                    links.add(link);
+                }
+            }
+        }
+        return links;
+    }
+
+    /** One batch of {@link #searchLinks(String)}: a single grounded call (R2 #16). */
+    public List<AnalogLink> searchLinks(String query, int batch) {
+        List<AnalogLink> links = new ArrayList<>();
+        if (query == null || query.isBlank()) {
+            return links;
+        }
+        {
+            String prompt = aiConfig.instruction(AiFeatureCode.MATERIAL_ANALOG, SEARCH_INSTRUCTION)
+                    .replace("{query}", query)
+                    .replace("{page}", Integer.toString(batch));
+            Answer answer = ask(prompt, true);
+            List<AnalogLink> described = new ArrayList<>();
+            try {
+                JsonNode node = JSON.readTree(extractJson(answer.text()));
+                if (node.isArray()) {
+                    for (JsonNode item : node) {
+                        String url = text(item, "url");
+                        if (url != null && publicHttp(url)) {
+                            String shop = firstText(text(item, "shop"), shopHost(url));
+                            described.add(new AnalogLink(text(item, "title"), url, shop));
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+                described.clear();
+            }
+            // Grounded pages are the real search results; the model's own urls fill in when there are none.
+            List<AnalogLink> found = new ArrayList<>();
+            for (int i = 0; i < answer.pages().size(); i++) {
+                // A grounding title is the shop's domain (the url is a Google redirect).
+                String domain = i < answer.titles().size() ? answer.titles().get(i) : null;
+                String shop = domainLike(domain) ? domain.toLowerCase(Locale.ROOT) : null;
+                AnalogLink same = shop == null ? null : described.stream()
+                        .filter(d -> d.shop() != null && sameShop(d.shop(), shop)).findFirst().orElse(null);
+                found.add(new AnalogLink(same != null ? same.title() : domain, answer.pages().get(i), shop));
+            }
+            log.debug("Analog search batch {}: {} grounded pages, {} model links", batch, answer.pages().size(),
+                    described.size());
+            if (found.isEmpty()) {
+                found = described;
+            }
+            // R3 #2: Polish shops only; a link whose shop is still unknown is checked after the redirect (stage 2).
+            found.removeIf(l -> l.shop() != null && !polishShop(l.shop()));
+            for (AnalogLink link : found) {
+                if (links.size() >= LINK_LIMIT) {
+                    break;
+                }
+                if (publicHttp(link.url()) && links.stream().noneMatch(l -> l.url().equals(link.url()))) {
+                    links.add(link);
+                }
+            }
+        }
+        return links;
+    }
+
+    /** A link found by the search, before its page is opened; {@code shop} is the shop domain when known. */
+    public record AnalogLink(String title, String url, String shop) {
+        public AnalogLink(String title, String url) {
+            this(title, url, null);
+        }
+    }
+
+    private static boolean domainLike(String s) {
+        return s != null && !s.isBlank() && !s.contains(" ") && s.contains(".");
+    }
+
+    private static boolean sameShop(String a, String b) {
+        String x = a.toLowerCase(Locale.ROOT).replaceFirst("^www\\.", "");
+        String y = b.toLowerCase(Locale.ROOT).replaceFirst("^www\\.", "");
+        return x.equals(y) || x.endsWith("." + y) || y.endsWith("." + x);
+    }
+
+    /** R3 #2: a shop in Poland — the domain ends with {@code .pl}. */
+    static boolean polishShop(String hostOrDomain) {
+        if (hostOrDomain == null) {
+            return false;
+        }
+        String h = hostOrDomain.toLowerCase(Locale.ROOT).trim();
+        return h.endsWith(".pl");
+    }
+
+    /**
+     * Stage 2: opens the page (redirects followed), keeps it only when it answers, and takes the picture address and
+     * the price from its own markup. {@code null} when the page does not answer.
+     */
+    public Hit enrich(AnalogLink link) {
+        Opened page = openPage(link.url(), 600_000);
+        if (page == null) {
+            return null; // the redirect could not be followed at all
+        }
+        String host = shopHost(page.finalUrl());
+        if (!polishShop(host)) {
+            return null; // R3 #2: not a Polish shop
+        }
+        if (page.status() == 404 || page.status() == 410) {
+            return null; // R3: a dead page (often an address the model made up)
+        }
+        if (page.html() == null) {
+            // The shop refused the page (bot protection, error): a plain link with its real address and shop.
+            return new Hit(link.title(), page.finalUrl(), null, null, null, null, host);
+        }
+        JsonNode product = productNode(page.html());
+        // R3 #3: the picture address only (og/twitter image, schema.org image, image_src); its bytes are fetched
+        // and checked when the row is shown, so the page is not downloaded twice.
+        String image = imageCandidate(page.html(), product, page.finalUrl());
+        String price = tidyPrice(firstText(priceOf(product), metaPrice(page.html())));
+        String name = product == null ? null : text(product, "name");
+        String title = firstText(name, link.title() == null || !link.title().contains(" ")
+                ? firstText(metaContent(page.html(), "og:title"), firstText(titleOf(page.html()), link.title()))
+                : link.title());
+        String manufacturer = unescape(firstText(brandOf(product), metaBrand(page.html())));
+        String seller = unescape(firstText(sellerOf(product, page.html(), page.finalUrl()), host));
+        if (seller == null || seller.length() > 30
+                || seller.matches("(?i)main website|default store view|home|strona główna")) {
+            seller = host; // a placeholder or a page title in place of the shop name
+        }
+        return new Hit(unescape(title), page.finalUrl(), null, image, manufacturer, price, seller);
+    }
+
+    private String imageCandidate(String html, JsonNode product, String pageUrl) {
+        String found = metaImage(html);
+        if (found == null && product != null && product.get("image") != null) {
+            JsonNode img = product.get("image");
+            if (img.isArray() && !img.isEmpty()) {
+                img = img.get(0);
+            }
+            found = img.isObject() ? firstText(text(img, "url"), text(img, "contentUrl")) : img.asText(null);
+        }
+        if (found == null) {
+            Matcher m = Pattern.compile("<link[^>]+rel\\s*=\\s*['\"]image_src['\"][^>]*href\\s*=\\s*['\"]([^'\"]+)['\"]",
+                    Pattern.CASE_INSENSITIVE).matcher(html);
+            if (m.find()) {
+                found = m.group(1);
+            }
+        }
+        if (found == null) {
+            Matcher m = Pattern.compile("itemprop\\s*=\\s*['\"]image['\"][^>]*(?:content|src)\\s*=\\s*['\"]([^'\"]+)['\"]",
+                    Pattern.CASE_INSENSITIVE).matcher(html);
+            if (m.find()) {
+                found = m.group(1);
+            }
+        }
+        if (found == null || found.isBlank()) {
+            return null;
+        }
+        try {
+            String image = URI.create(pageUrl).resolve(found.trim().replace(" ", "%20")).toString();
+            return publicHttp(image) ? image : null;
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    private static final Pattern SHOWN_PRICE = Pattern.compile(
+            "class\\s*=\\s*['\"][^'\"]*(?:main-price|product-price|price__value|current-price|price-value|price-gross"
+                    + "|product__price|projector_price_value)[^'\"]*['\"][^>]*>\\s*(?:<[^>]+>\\s*)*"
+                    + "([0-9][0-9\\s\\u00a0]*,[0-9]{2})\\s*(?:&nbsp;|\\u00a0|\\s)*zł",
+            Pattern.CASE_INSENSITIVE);
+
+    /** The price printed in a price element of the page ({@code 458,86 zł}); a zero (empty basket) is skipped. */
+    static String shownPrice(String html) {
+        Matcher m = SHOWN_PRICE.matcher(html);
+        while (m.find()) {
+            String amount = m.group(1).replaceAll("[\\s\\u00a0]", "").replace(',', '.');
+            try {
+                if (new java.math.BigDecimal(amount).signum() > 0) {
+                    return amount + " PLN";
+                }
+            } catch (NumberFormatException ignored) {
+                // not a number: try the next element
+            }
+        }
+        return null;
+    }
+
+    private static final java.util.Map<String, String> ENTITIES = java.util.Map.of("amp", "&", "quot", "\"",
+            "apos", "'", "lt", "<", "gt", ">", "nbsp", " ", "oacute", "ó", "Oacute", "Ó", "ndash", "–", "mdash", "—");
+
+    /** Decodes the HTML entities a shop leaves in its title or site name ({@code &oacute;}, {@code &#322;}). */
+    static String unescape(String s) {
+        if (s == null || s.indexOf('&') < 0) {
+            return s;
+        }
+        Matcher m = Pattern.compile("&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);").matcher(s);
+        StringBuilder out = new StringBuilder();
+        while (m.find()) {
+            String e = m.group(1);
+            String r;
+            try {
+                r = e.startsWith("#x") ? new String(Character.toChars(Integer.parseInt(e.substring(2), 16)))
+                        : e.startsWith("#") ? new String(Character.toChars(Integer.parseInt(e.substring(1))))
+                        : ENTITIES.getOrDefault(e, m.group());
+            } catch (IllegalArgumentException ex) {
+                r = m.group();
+            }
+            m.appendReplacement(out, Matcher.quoteReplacement(r));
+        }
+        m.appendTail(out);
+        return out.toString().trim();
+    }
+
+    /** {@code 273.170000 PLN} → {@code 273.17 PLN}; a price that is not a plain number stays as it is. */
+    static String tidyPrice(String price) {
+        if (price == null) {
+            return null;
+        }
+        Matcher m = Pattern.compile("^\\s*([0-9]+(?:[.,][0-9]+)?)\\s*(.*)$").matcher(price);
+        if (!m.matches()) {
+            return price;
+        }
+        try {
+            java.math.BigDecimal amount = new java.math.BigDecimal(m.group(1).replace(',', '.'))
+                    .setScale(2, java.math.RoundingMode.HALF_UP);
+            if (amount.signum() <= 0) {
+                return null;
+            }
+            String unit = m.group(2).isBlank() ? "PLN" : m.group(2).trim();
+            return amount.toPlainString() + " " + unit;
+        } catch (NumberFormatException ex) {
+            return price;
+        }
+    }
+
+    /** The brand in microdata or a meta tag, used when the page has no schema.org product. */
+    static String metaBrand(String html) {
+        String brand = metaContent(html, "product:brand");
+        if (brand == null) {
+            Matcher m = Pattern.compile("itemprop\\s*=\\s*['\"]brand['\"][^>]*content\\s*=\\s*['\"]([^'\"]+)['\"]",
+                    Pattern.CASE_INSENSITIVE).matcher(html);
+            if (m.find()) {
+                brand = m.group(1).trim();
+            }
+        }
+        return brand == null || brand.isBlank() ? null : brand;
+    }
+
+    /** {@code product:price:amount} (+ currency) meta tags, used when the page has no schema.org offer. */
+    private static String metaPrice(String html) {
+        String amount = metaContent(html, "product:price:amount");
+        if (amount == null) {
+            amount = metaContent(html, "og:price:amount");
+        }
+        if (amount == null) {
+            Matcher m = Pattern.compile("itemprop\\s*=\\s*['\"]price['\"][^>]*content\\s*=\\s*['\"]([0-9][0-9.,\\s]*)['\"]",
+                    Pattern.CASE_INSENSITIVE).matcher(html);
+            if (m.find()) {
+                amount = m.group(1).trim();
+                return amount + " PLN";
+            }
+        }
+        if (amount == null) {
+            return shownPrice(html);
+        }
+        String currency = firstText(metaContent(html, "product:price:currency"), metaContent(html, "og:price:currency"));
+        return currency == null ? amount : amount + " " + currency;
     }
 
     /** Keeps a page only after it answers, and takes the picture from that page's own markup. */
@@ -210,13 +492,30 @@ public class ProjectMaterialAiService {
         if (imageUrl == null) {
             return new ProductImage(null);
         }
+        return imageBytes(imageUrl);
+    }
+
+    /** R2 #16: the picture at a known address as a data URL (no page download); null when not an image. */
+    public ProductImage imageBytes(String imageUrl) {
+        return imageBytes(imageUrl, null);
+    }
+
+    /** Same, sending the product page as the referer (shops that refuse hot-linked pictures). */
+    public ProductImage imageBytes(String imageUrl, String pageUrl) {
+        if (!publicHttp(imageUrl)) {
+            return new ProductImage(null);
+        }
         try {
+            HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(imageUrl)).timeout(Duration.ofSeconds(6))
+                    .header("User-Agent", BROWSER).header("Accept", "image/avif,image/webp,image/*,*/*;q=0.8");
+            if (pageUrl != null && publicHttp(pageUrl)) {
+                request.header("Referer", pageUrl);
+            }
             HttpResponse<byte[]> response = http().send(
-                    HttpRequest.newBuilder(URI.create(imageUrl)).timeout(Duration.ofSeconds(6))
-                            .header("User-Agent", BROWSER).GET().build(),
+                    request.GET().build(),
                     HttpResponse.BodyHandlers.ofByteArray());
             byte[] body = response.body();
-            if (body == null || body.length == 0 || body.length > 800_000) {
+            if (body == null || body.length == 0 || body.length > 3_000_000) {
                 return new ProductImage(null);
             }
             String type = imageType(response.headers().firstValue("content-type").orElse(null), body);
@@ -235,12 +534,25 @@ public class ProjectMaterialAiService {
         if (project == null) {
             throw new ForemenApiException(HttpStatus.NOT_FOUND, "error.entity.not.found", projectId);
         }
-        String page = fetch(url);
-        String raw = ask("Extract a product from this page as JSON {model,sellerName,sellerNip,purchasePrice}. "
-                + "sellerNip is digits only or null. JSON only.\n" + page, false).text();
+        // R4 #22: the page is opened like a browser first; a shop that does not serve it is an error the user sees
+        // (no material is created from an error page).
+        Opened first = openPage(url, 600_000);
+        if (first == null) {
+            throw new ForemenApiException(HttpStatus.UNPROCESSABLE_ENTITY, "error.materialAi.import.unreachable");
+        }
+        if (first.html() == null) {
+            throw new ForemenApiException(HttpStatus.UNPROCESSABLE_ENTITY, "error.materialAi.import.refused",
+                    first.status());
+        }
+        url = first.finalUrl();
+        String page = pageText(first.html());
+        // FOR-11-07b bug-report R2 #16, stage 3: the manufacturer and the seller are parsed only here.
+        String raw = ask("Extract a product from this page as JSON {model,manufacturer,sellerName,sellerNip,"
+                + "purchasePrice}. sellerNip is digits only or null. JSON only.\n" + page, false).text();
         String model = url;
         String sellerName = host(url);
         String nip = null;
+        String manufacturer = null;
         BigDecimal price = BigDecimal.ZERO;
         try {
             JsonNode node = JSON.readTree(extractJson(raw));
@@ -251,6 +563,7 @@ public class ProjectMaterialAiService {
                 sellerName = text(node, "sellerName");
             }
             nip = digits(text(node, "sellerNip"));
+            manufacturer = text(node, "manufacturer");
             if (node.hasNonNull("purchasePrice")) {
                 price = new BigDecimal(node.get("purchasePrice").asText("0"));
             }
@@ -269,19 +582,31 @@ public class ProjectMaterialAiService {
         material.setUnit(first(MeasurementUnitEntity.class));
         material.setLink(trim(url, 1024));
         String photoKey = null;
-        Opened opened = open(url);
-        if (opened != null) {
-            String imageUrl = confirmedImage(opened.html(), opened.finalUrl());
-            if (imageUrl == null) {
-                log.warn("Product page has no usable picture: {}", opened.finalUrl());
+        Opened opened = first;
+        JsonNode product = productNode(opened.html());
+        String imageUrl = imageCandidate(opened.html(), product, opened.finalUrl());
+        if (imageUrl == null) {
+            log.warn("Product page has no usable picture: {}", opened.finalUrl());
+        }
+        photoKey = storePageImage(imageUrl);
+        if (model.equals(url)) {
+            String title = firstText(product == null ? null : text(product, "name"), titleOf(opened.html()));
+            if (title != null) {
+                model = unescape(title);
             }
-            photoKey = storePageImage(imageUrl);
-            if (model.equals(url)) {
-                String title = titleOf(opened.html());
-                if (title != null) {
-                    model = title;
-                }
+        }
+        if (manufacturer == null) {
+            manufacturer = unescape(firstText(brandOf(product), metaBrand(opened.html())));
+        }
+        if (price.signum() <= 0) {
+            // R4 #22: the price printed on the page when the model found none.
+            BigDecimal shown = amountOf(tidyPrice(firstText(priceOf(product), metaPrice(opened.html()))));
+            if (shown != null) {
+                price = shown;
             }
+        }
+        if (manufacturer != null && !manufacturer.isBlank()) {
+            material.setProducer(reuseProducer(manufacturer.strip()));
         }
         material.setModel(trim(model, 255));
         material.setPhoto(photoKey);
@@ -292,7 +617,43 @@ public class ProjectMaterialAiService {
         entityManager.persist(material);
         entityManager.flush();
         return new Imported(material.getId(), seller.getId(), seller.getNamePL(), material.getModel(),
-                displayUrl(photoKey));
+                displayUrl(photoKey), price.signum() > 0 ? price : null);
+    }
+
+    /** {@code 288.98 PLN} → 288.98; null for a missing or non-PLN price. */
+    static BigDecimal amountOf(String tidy) {
+        if (tidy == null || !tidy.endsWith(" PLN")) {
+            return null;
+        }
+        try {
+            return new BigDecimal(tidy.substring(0, tidy.length() - 4));
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    /**
+     * What the model reads of a product page: its structured data (ld+json), its meta tags and its visible text,
+     * without scripts and styles, at most 15 000 characters (the raw head is mostly scripts).
+     */
+    static String pageText(String html) {
+        StringBuilder out = new StringBuilder();
+        Matcher ld = Pattern.compile("<script[^>]+application/ld\\+json[^>]*>(.*?)</script>",
+                Pattern.CASE_INSENSITIVE | Pattern.DOTALL).matcher(html);
+        while (ld.find() && out.length() < 6000) {
+            out.append(ld.group(1).trim()).append('\n');
+        }
+        Matcher meta = Pattern.compile("<meta[^>]+>", Pattern.CASE_INSENSITIVE).matcher(html);
+        while (meta.find() && out.length() < 8000) {
+            String tag = meta.group();
+            if (tag.matches("(?is).*(og:|product:|itemprop|name=\"description\").*")) {
+                out.append(tag).append('\n');
+            }
+        }
+        String text = html.replaceAll("(?is)<(script|style|noscript|svg)[^>]*>.*?</\\1>", " ")
+                .replaceAll("(?s)<[^>]+>", " ").replaceAll("\\s+", " ");
+        out.append(unescape(text));
+        return out.length() > 15_000 ? out.substring(0, 15_000) : out.toString();
     }
 
     /**
@@ -350,6 +711,25 @@ public class ProjectMaterialAiService {
         }
     }
 
+    /** The producer of the same name (PL or RU, case-insensitive), or a new one (R2 #16). */
+    private com.foremen.dao.model.MaterialProducerEntity reuseProducer(String name) {
+        String normalized = name.toLowerCase(Locale.ROOT);
+        List<com.foremen.dao.model.MaterialProducerEntity> found = entityManager.createQuery(
+                "select p from MaterialProducerEntity p where lower(p.namePL) = :name or lower(p.nameRU) = :name",
+                com.foremen.dao.model.MaterialProducerEntity.class)
+                .setParameter("name", normalized).setMaxResults(1).getResultList();
+        if (!found.isEmpty()) {
+            return found.get(0);
+        }
+        com.foremen.dao.model.MaterialProducerEntity producer = new com.foremen.dao.model.MaterialProducerEntity();
+        producer.setCode("web-" + Integer.toUnsignedString(normalized.hashCode()));
+        producer.setNamePL(trim(name, 255));
+        producer.setNameRU(trim(name, 255));
+        producer.setActive(true);
+        entityManager.persist(producer);
+        return producer;
+    }
+
     private MaterialSellerEntity reuseSeller(String name, String nip, String website) {
         if (nip != null) {
             List<MaterialSellerEntity> byNip = entityManager.createQuery(
@@ -386,11 +766,19 @@ public class ProjectMaterialAiService {
         return rows.get(0);
     }
 
-    private record Answer(String text, List<String> pages) {
+    private record Answer(String text, List<String> pages, List<String> titles) {
+        Answer(String text, List<String> pages) {
+            this(text, pages, List.of());
+        }
     }
 
-    private record Opened(String finalUrl, String html) {
+    private record Opened(String finalUrl, String html, int status) {
+        Opened(String finalUrl, String html) {
+            this(finalUrl, html, html == null ? 0 : 200);
+        }
     }
+
+    private static final ThreadLocal<Boolean> retriedWithoutThinking = ThreadLocal.withInitial(() -> false);
 
     private Answer ask(String prompt, boolean webSearch) {
         EstimateAiProperties.Llm llm = estimateAi.llm();
@@ -405,38 +793,79 @@ public class ProjectMaterialAiService {
             GenerateContentConfig.Builder config = GenerateContentConfig.builder();
             if (webSearch) {
                 config.tools(List.of(Tool.builder().googleSearch(GoogleSearch.builder().build()).build()));
+                // R2 #16: collecting links needs no reasoning; thinking made one call take more than a minute.
+                config.thinkingConfig(com.google.genai.types.ThinkingConfig.builder().thinkingBudget(0).build());
             }
+            // A hanging call must not keep the background search RUNNING forever (R2 #15).
+            config.httpOptions(com.google.genai.types.HttpOptions.builder().timeout(60_000).build());
             String fallback = llm.model() == null || llm.model().isBlank() ? "gemini-2.5-flash" : llm.model();
             GenerateContentResponse response = client.models.generateContent(
                     aiConfig.model(AiFeatureCode.MATERIAL_ANALOG, fallback),
                     prompt, config.build());
-            return new Answer(response.text() == null ? "[]" : response.text(), sources(response));
+            List<String> pages = new ArrayList<>();
+            List<String> titles = new ArrayList<>();
+            sources(response, pages, titles);
+            if (webSearch && pages.isEmpty()) {
+                // R3: without thinking the model may answer from memory and invent shop urls; search again.
+                throw new IllegalStateException("answer not grounded");
+            }
+            return new Answer(response.text() == null ? "[]" : response.text(), pages, titles);
         } catch (Exception ex) {
+            log.debug("Analog search first call: {}", ex.toString());
+            if (webSearch && !retriedWithoutThinking.get()) {
+                // A model that rejects a zero thinking budget: one more try with its default thinking.
+                retriedWithoutThinking.set(true);
+                try {
+                    GenerateContentResponse response = client.models.generateContent(
+                            aiConfig.model(AiFeatureCode.MATERIAL_ANALOG,
+                                    llm.model() == null || llm.model().isBlank() ? "gemini-2.5-flash" : llm.model()),
+                            prompt, GenerateContentConfig.builder()
+                                    .tools(List.of(Tool.builder().googleSearch(GoogleSearch.builder().build()).build()))
+                                    .httpOptions(com.google.genai.types.HttpOptions.builder().timeout(90_000).build())
+                                    .build());
+                    List<String> pages = new ArrayList<>();
+                    List<String> titles = new ArrayList<>();
+                    sources(response, pages, titles);
+                    return new Answer(response.text() == null ? "[]" : response.text(), pages, titles);
+                } catch (Exception retry) {
+                    log.warn("Analog search call failed: {}", retry.toString());
+                } finally {
+                    retriedWithoutThinking.remove();
+                }
+            }
             return new Answer("[]", List.of());
         }
     }
 
-    private static List<String> sources(GenerateContentResponse response) {
-        List<String> pages = new ArrayList<>();
+    private static void sources(GenerateContentResponse response, List<String> pages, List<String> titles) {
         if (response.candidates().isEmpty()) {
-            return pages;
+            return;
         }
         for (Candidate candidate : response.candidates().get()) {
             candidate.groundingMetadata().ifPresent(meta -> meta.groundingChunks().ifPresent(chunks -> {
                 for (GroundingChunk chunk : chunks) {
-                    chunk.web().flatMap(web -> web.uri()).ifPresent(uri -> {
+                    chunk.web().ifPresent(web -> web.uri().ifPresent(uri -> {
                         if (!pages.contains(uri)) {
                             pages.add(uri);
+                            titles.add(web.title().orElse(null));
                         }
-                    });
+                    }));
                 }
             }));
         }
-        return pages;
     }
 
     /** Follows redirects and keeps the page only when the final address answers. */
     private Opened open(String url) {
+        Opened page = openPage(url, 120_000);
+        return page == null || page.html() == null ? null : page;
+    }
+
+    /**
+     * Follows redirects by hand (each hop re-checked as public) and returns the final address; {@code html} is
+     * null when that page does not answer with 2xx. {@code null} when the redirects cannot be followed.
+     */
+    private Opened openPage(String url, int maxChars) {
         if (!publicHttp(url)) {
             return null;
         }
@@ -450,7 +879,8 @@ public class ProjectMaterialAiService {
                 }
                 HttpResponse<String> response = client.send(
                         HttpRequest.newBuilder(current).timeout(Duration.ofSeconds(6))
-                                .header("User-Agent", BROWSER).header("Accept", "text/html").GET().build(),
+                                .header("User-Agent", BROWSER).header("Accept", "text/html,application/xhtml+xml")
+                                .header("Accept-Language", "pl-PL,pl;q=0.9").GET().build(),
                         HttpResponse.BodyHandlers.ofString());
                 int status = response.statusCode();
                 if (status >= 300 && status < 400) {
@@ -462,11 +892,11 @@ public class ProjectMaterialAiService {
                     continue;
                 }
                 if (status < 200 || status >= 300) {
-                    return null;
+                    return new Opened(current.toString(), null, status);
                 }
                 String html = response.body() == null ? "" : response.body();
-                if (html.length() > 120_000) {
-                    html = html.substring(0, 120_000);
+                if (html.length() > maxChars) {
+                    html = html.substring(0, maxChars);
                 }
                 return new Opened(current.toString(), html);
             }
@@ -652,7 +1082,8 @@ public class ProjectMaterialAiService {
         };
     }
 
-    private static final String BROWSER = "Mozilla/5.0 (compatible; Foremen/1.0)";
+    private static final String BROWSER = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            + "(KHTML, like Gecko) Chrome/124.0 Safari/537.36";
     private static final Pattern META_IMAGE = Pattern.compile(
             "<meta[^>]+(?:property|name)\\s*=\\s*['\"](?:og:image|twitter:image)['\"][^>]*>",
             Pattern.CASE_INSENSITIVE);

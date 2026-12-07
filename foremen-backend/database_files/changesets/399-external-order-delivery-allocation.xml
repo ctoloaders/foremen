@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+        FOR-11-07b (task 1.1, Requirement 21.5): supplier delivery cost allocation across the lines of a supply.
+        Tables are external_orders and external_order_lines (see 237). Every changeSet is idempotent.
+        Registered LAST in changelog.xml (task 1.3).
+    -->
+    <changeSet id="399-external-orders-delivery-allocation" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="external_orders" columnName="delivery_allocation"/></not>
+        </preConditions>
+        <addColumn tableName="external_orders">
+            <column name="delivery_allocation" type="VARCHAR(16)" defaultValue="PROPORTIONAL">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="external_orders" columnName="delivery_allocation"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="399-external-orders-delivery-allocation-check" author="foremen" dbms="postgresql">
+        <preConditions onFail="MARK_RAN">
+            <columnExists tableName="external_orders" columnName="delivery_allocation"/>
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM pg_constraint WHERE conname = 'ck_external_orders_delivery_allocation'
+            </sqlCheck>
+        </preConditions>
+        <sql>ALTER TABLE external_orders ADD CONSTRAINT ck_external_orders_delivery_allocation CHECK (delivery_allocation IN ('PROPORTIONAL', 'EQUAL'))</sql>
+        <rollback>
+            <sql>ALTER TABLE external_orders DROP CONSTRAINT IF EXISTS ck_external_orders_delivery_allocation</sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="399-external-order-lines-delivery-share-excluded" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="external_order_lines" columnName="delivery_share_excluded"/></not>
+        </preConditions>
+        <addColumn tableName="external_order_lines">
+            <column name="delivery_share_excluded" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="external_order_lines" columnName="delivery_share_excluded"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

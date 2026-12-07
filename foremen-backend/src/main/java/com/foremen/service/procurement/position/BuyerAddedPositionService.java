@@ -71,9 +71,14 @@ public class BuyerAddedPositionService {
         model.setUnitId(request.unitId());
         model.setPlannedPurchasePrice(request.plannedPurchasePrice());
         model.setSalePrice(request.salePrice());
-        model.setPurchaseVatRateId(request.purchaseVatRateId());
+        // FOR-11-07b bug-report R1 #11: an extra material of a supply defaults to 8 % purchase VAT.
+        model.setPurchaseVatRateId(request.purchaseVatRateId() != null || request.externalOrderId() == null
+                ? request.purchaseVatRateId() : positionService.materialVatRateId());
         model.setSaleVatRateId(request.saleVatRateId());
         model.setNotes(request.note());
+        if (request.externalOrderId() != null) {
+            inheritWork(request.externalOrderId(), model);
+        }
         PurchasePositionServiceExtendedModel created = positionService.create(model);
         Long positionId = created.getId();
 
@@ -97,6 +102,50 @@ public class BuyerAddedPositionService {
         return positionService.findById(positionId);
     }
 
+    /**
+     * FOR-11-07b bug-report R1 #8: an extra purchase of a supply is bound to the same estimate work (and room) as
+     * the main purchase: the first line of the order whose position has a work link lends its work category and
+     * estimate row.
+     */
+    private void inheritWork(Long orderId, PurchasePositionServiceExtendedModel model) {
+        ExternalOrderServiceExtendedModel order = externalOrderService.findById(orderId);
+        if (order.getLines() == null) {
+            return;
+        }
+        for (ExternalOrderLineServiceModel line : order.getLines()) {
+            PurchasePositionEntity main = line.getPositionId() == null ? null
+                    : positionService.getDao().findById(line.getPositionId()).orElse(null);
+            if (main == null) {
+                continue;
+            }
+            com.foremen.dao.model.WorkCategoryEntity category = main.getWorkCategory();
+            com.foremen.dao.model.EstimateLineRoomMaterialEntity bom = main.getEstimateReference();
+            if (category == null && bom != null && bom.getRoomQty() != null && bom.getRoomQty().getLine() != null
+                    && bom.getRoomQty().getLine().getWorkItem() != null) {
+                category = bom.getRoomQty().getLine().getWorkItem().getWorkCategory();
+            }
+            Long resolvedId = null;
+            if (category == null && bom == null && workLinkService != null && main.getPlannedMaterial() != null) {
+                // The main purchase has no stored link: use the automatic one the planner shows (schedule + type).
+                resolvedId = workLinkService.preview(main.getProject().getId(), main.getPlannedMaterial().getId(),
+                        SecurityContextHolder.getContext().getAuthentication()).effectiveWorkCategoryId();
+            }
+            if (category == null && bom == null && resolvedId == null) {
+                continue;
+            }
+            if (model.getWorkCategoryId() == null && resolvedId != null) {
+                model.setWorkCategoryId(resolvedId);
+            }
+            if (model.getWorkCategoryId() == null && category != null && category.isActive()) {
+                model.setWorkCategoryId(category.getId());
+            }
+            if (model.getEstimateReferenceId() == null && bom != null) {
+                model.setEstimateReferenceId(bom.getId());
+            }
+            return;
+        }
+    }
+
     /** Appends one line (planned purchase price) to the DRAFT order; the order service re-checks every rule. */
     private void attachToOrder(Long orderId, PurchasePositionServiceExtendedModel position) {
         ExternalOrderServiceExtendedModel order = externalOrderService.findById(orderId);
@@ -110,6 +159,14 @@ public class BuyerAddedPositionService {
         line.setUnitPurchaseNet(position.getPlannedPurchasePrice());
         lines.add(line);
         externalOrderService.replaceLines(orderId, lines);
+    }
+
+    /** Resolves the automatic work link of the main purchase when it stores none (optional, R1 #8). */
+    private com.foremen.service.procurement.planner.PlannerWorkLinkService workLinkService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setWorkLinkService(com.foremen.service.procurement.planner.PlannerWorkLinkService workLinkService) {
+        this.workLinkService = workLinkService;
     }
 
     private static Long currentUserId() {

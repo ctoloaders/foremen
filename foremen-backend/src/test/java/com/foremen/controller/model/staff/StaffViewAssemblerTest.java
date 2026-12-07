@@ -36,6 +36,8 @@ class StaffViewAssemblerTest {
         ImageStorage storage = mock(ImageStorage.class);
         when(storage.toCdnUrl(any())).thenAnswer(i -> i.getArgument(0) == null ? null
                 : "https://cdn.test/" + i.getArgument(0));
+        // The assembler resolves photos through the readableUrl default method, which a mock does not run.
+        when(storage.readableUrl(any())).thenCallRealMethod();
         return storage;
     }
 
@@ -50,7 +52,7 @@ class StaffViewAssemblerTest {
 
     private static StaffRoundSource round(long id, int no, ApprovalRoundKind kind, ApprovalRoundStatus st) {
         return new StaffRoundSource(id, 1L, no, kind, st, TODAY.minusDays(1), "note", null, null, null, 9L,
-                null, false, null, null);
+                null, false, null, null, TODAY.atStartOfDay().plusHours(id));
     }
 
     private static StaffOptionSource option(long roundId) {
@@ -95,6 +97,7 @@ class StaffViewAssemblerTest {
         assertThat(dto.statusCode()).isEqualTo("PROPOSED");
         assertThat(dto.overdue()).isTrue();
         assertThat(dto.openRound().roundId()).isEqualTo(11L);
+        assertThat(dto.openRound().sentAt()).isEqualTo(TODAY.atStartOfDay().plusHours(11));
         assertThat(dto.openRound().options().get(0).internalUnitPurchasePrice()).isEqualByComparingTo("60.00");
         assertThat(dto.openRound().options().get(0).lineMargin()).isEqualByComparingTo("120.00");
         assertThat(dto.openSuggestions()).extracting(StaffRoundDto::roundId).containsExactly(12L);

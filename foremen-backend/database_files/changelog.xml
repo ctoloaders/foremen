@@ -1101,4 +1101,9 @@
     <include file="database_files/changesets/397-add-proforma-delivery-charge.xml"/>
     <!-- FOR-11-07: cash payments against a client proforma. -->
     <include file="database_files/changesets/398-create-client-proforma-cash-payments.xml"/>
+    <!-- FOR-11-07b: supplier delivery allocation on external orders; shipments DELETE grant. -->
+    <include file="database_files/changesets/399-external-order-delivery-allocation.xml"/>
+    <include file="database_files/changesets/400-grant-shipments-delete.xml"/>
+    <!-- FOR-11-07b R26: a slot may be PROPOSED (model choice). -->
+    <include file="database_files/changesets/401-position-material-pending-proposed.xml"/>
 </databaseChangeLog>

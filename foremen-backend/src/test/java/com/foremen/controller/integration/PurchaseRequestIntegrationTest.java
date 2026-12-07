@@ -42,7 +42,6 @@ class PurchaseRequestIntegrationTest extends ProcurementIntegrationTestBase {
     private static final String PL_MISMATCH = "Pozycja należy do innego projektu.";
     private static final String PL_ASSIGNED = "Pozycja jest już w innym zleceniu.";
     private static final String PL_DETACH = "Pozycji nie można usunąć ze zlecenia na tym etapie.";
-    private static final String PL_NOT_EMPTY = "Zlecenie zawiera pozycje.";
 
     private void clear() {
         em.flush();
@@ -302,22 +301,22 @@ class PurchaseRequestIntegrationTest extends ProcurementIntegrationTestBase {
     // --- delete ---
 
     @Test
-    @DisplayName("DELETE - a request with positions -> 409 delete.notEmpty; an empty one is removed")
+    @DisplayName("DELETE - a request with positions is removed and the positions are unlinked (FOR-11-07b R21.6)")
     void delete_rules() throws Exception {
         ProjectEntity project = project(ProjectStatus.ACTIVE);
         PurchaseRequestEntity full = request(project);
-        attach(position(project, SourcingPath.AGREED, PositionStatus.PLANNED), full);
+        PurchasePositionEntity pos = position(project, SourcingPath.AGREED, PositionStatus.PLANNED);
+        attach(pos, full);
         PurchaseRequestEntity empty = request(project);
         clear();
-
-        mockMvc.perform(delete(REQUESTS + "/" + full.getId()).header("Accept-Language", "pl"))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value(PL_NOT_EMPTY));
-        assertThat(em.find(PurchaseRequestEntity.class, full.getId())).isNotNull();
-
+        mockMvc.perform(delete(REQUESTS + "/" + full.getId())).andExpect(status().is2xxSuccessful());
         mockMvc.perform(delete(REQUESTS + "/" + empty.getId())).andExpect(status().is2xxSuccessful());
         clear();
+        assertThat(em.find(PurchaseRequestEntity.class, full.getId())).isNull();
         assertThat(em.find(PurchaseRequestEntity.class, empty.getId())).isNull();
+        PurchasePositionEntity reloaded = em.find(PurchasePositionEntity.class, pos.getId());
+        assertThat(reloaded.getPurchaseRequest()).isNull();
+        assertThat(reloaded.getStatus()).isEqualTo(PositionStatus.PLANNED);
     }
 
     // --- scoping ---

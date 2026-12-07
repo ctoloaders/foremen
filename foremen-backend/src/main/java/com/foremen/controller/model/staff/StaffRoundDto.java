@@ -12,5 +12,6 @@ public record StaffRoundDto(Long roundId, Integer roundNo, ApprovalRoundKind kin
                             LocalDate decisionDeadline, String managerNote, String suggestionLink,
                             String decisionComment, LocalDateTime decidedAt, Long decidedBy,
                             DecidedSide decidedSide, boolean onBehalf, Long sourceSuggestionId,
-                            List<StaffOptionDto> options, Long chosenOptionId) {
+                            List<StaffOptionDto> options, Long chosenOptionId,
+                            LocalDateTime sentAt) {
 }

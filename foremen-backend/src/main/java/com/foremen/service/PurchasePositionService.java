@@ -30,6 +30,7 @@ import com.foremen.dao.PurchasePositionVariantDao;
 import com.foremen.dao.VatRateDao;
 import com.foremen.dao.WorkCategoryDao;
 import com.foremen.dao.model.ClientProformaLineEntity;
+import com.foremen.dao.model.ConsumptionBranch;
 import com.foremen.dao.model.EstimateLineRoomMaterialEntity;
 import com.foremen.dao.model.FinishingMaterialEntity;
 import com.foremen.dao.model.PositionKind;
@@ -336,10 +337,14 @@ public class PurchasePositionService implements ProjectScopedService<PurchasePos
         requirePositiveQuantity(model.getQuantity());
         requireNonNegativePrices(model);
 
-        FinishingMaterialEntity planned = requireMaterial(model.getPlannedMaterialId(), projectId);
-
-        if (model.getUnitId() == null) {
-            model.setUnitId(planned.getUnit() == null ? null : planned.getUnit().getId());
+        if (model.getPlannedMaterialId() == null) {
+            // FOR-11-07b (R25.6): a type-only slot; the finishing estimate row carries the type.
+            requireSlotReference(model.getEstimateReferenceId(), projectId);
+        } else {
+            FinishingMaterialEntity planned = requireMaterial(model.getPlannedMaterialId(), projectId);
+            if (model.getUnitId() == null) {
+                model.setUnitId(planned.getUnit() == null ? null : planned.getUnit().getId());
+            }
         }
         if (model.getUnitId() == null || unitDao.findById(model.getUnitId()).isEmpty()) {
             throw new ForemenApiException(HttpStatus.NOT_FOUND, ENTITY_NOT_FOUND, "unitId", model.getUnitId());
@@ -350,6 +355,29 @@ public class PurchasePositionService implements ProjectScopedService<PurchasePos
         requireDeliveryCategory(model.getDeliveryCategoryId());
         requireEstimateReference(model.getEstimateReferenceId());
         requireWorkCategory(model.getWorkCategoryId());
+    }
+
+    /**
+     * Key prefix of a manual slot (FOR-11-07b R25.6). The DB check {@code ck_position_material_pending} lets a
+     * position go without a material only with an estimate source key; a manual slot gets a unique
+     * {@code C:<estimateRowId>:<random>} key, which the estimate sync ignores (it owns only {@code M:} / {@code T:}).
+     */
+    public static final String MANUAL_SLOT_KEY_PREFIX = "C:";
+
+    @Override
+    @Transactional
+    public PurchasePositionServiceExtendedModel create(PurchasePositionServiceExtendedModel model) {
+        validateCreate(model);
+        PurchasePositionEntity entity = getMapper().toCreateDaoModel(model);
+        if (entity.getPlannedMaterial() == null && entity.getEstimateSourceKey() == null) {
+            entity.setEstimateSourceKey(MANUAL_SLOT_KEY_PREFIX + model.getEstimateReferenceId() + ":"
+                    + java.util.UUID.randomUUID().toString().substring(0, 8));
+        }
+        entity = getWriteDao().save(entity);
+        getEntityManager().flush();
+        afterCreate(entity);
+        saveAudit(null, entity, "CREATE");
+        return getMapper().toServiceExtendedModel(entity);
     }
 
     /** Bulk create bypasses the single-entity hook in {@link AdminService}; validate each row here. */
@@ -623,6 +651,21 @@ public class PurchasePositionService implements ProjectScopedService<PurchasePos
                 && PositionStage.rank(status) < PositionStage.rank(PositionStatus.ORDERED);
     }
 
+    /**
+     * A slot needs a finishing estimate row of the same project that names a finishing type; without
+     * it the position would have neither a material nor a type (R25.6).
+     */
+    private void requireSlotReference(Long id, Long projectId) {
+        if (id == null) {
+            throw new ForemenApiException(HttpStatus.NOT_FOUND, ENTITY_NOT_FOUND, "plannedMaterialId", null);
+        }
+        EstimateLineRoomMaterialEntity bom = entityManager.find(EstimateLineRoomMaterialEntity.class, id);
+        if (bom == null || bom.getBranch() != ConsumptionBranch.finishing || bom.getFinishingType() == null
+                || !Objects.equals(bom.getRoomQty().getLine().getEstimate().getProject().getId(), projectId)) {
+            throw new ForemenApiException(HttpStatus.NOT_FOUND, ENTITY_NOT_FOUND, "estimateReferenceId", id);
+        }
+    }
+
     private void requireEstimateReference(Long id) {
         if (id != null && entityManager.find(EstimateLineRoomMaterialEntity.class, id) == null) {
             throw new ForemenApiException(HttpStatus.NOT_FOUND, ENTITY_NOT_FOUND, "estimateReferenceId", id);
@@ -644,6 +687,13 @@ public class PurchasePositionService implements ProjectScopedService<PurchasePos
         }
     }
 
+    /** FOR-11-07b bug-report R1 #11: id of the 8 % rate, the default purchase VAT of an extra material. */
+    public Long materialVatRateId() {
+        List<VatRateEntity> rates = new ArrayList<>();
+        vatRateDao.findAll().forEach(rates::add);
+        return findRateId(rates, new BigDecimal("8"));
+    }
+
     private static Long findRateId(List<VatRateEntity> rates, BigDecimal rate) {
         VatRateEntity inactiveMatch = null;
         for (VatRateEntity r : rates) {
@@ -660,7 +710,7 @@ public class PurchasePositionService implements ProjectScopedService<PurchasePos
     // --- Caller helpers ---
 
     /** Non-ADMIN callers may create only inside their allowed projects; denial is the usual 404. */
-    private void requireProjectAccess(Long projectId) {
+    public void requireProjectAccess(Long projectId) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated()) {
             throw new ForemenApiException(HttpStatus.NOT_FOUND, ENTITY_NOT_FOUND, projectId);

@@ -153,11 +153,14 @@ public class ExternalOrderController {
                 : new QuickPurchaseService.Header(request.header().referenceNumber(),
                         request.header().expectedShipDate(), request.header().expectedDeliveryDate(),
                         request.header().deliveryCostNet(), request.header().deliveryVatRateId(),
-                        request.header().note());
+                        request.header().note(),
+                        com.foremen.service.procurement.externalorder.DeliveryAllocation.parse(
+                                request.header().deliveryAllocation()));
         return ResponseEntity.ok(quickPurchaseService.createOrders(new QuickPurchaseService.Request(
                 request.positionIds(), request.sellerByPosition(), request.sellerId(),
                 request.acknowledgedPositionIds(), header,
-                request.quantityByPosition(), request.purchaseNetByPosition())));
+                request.quantityByPosition(), request.purchaseNetByPosition(),
+                request.deliveryShareExcludedByPosition())));
     }
 
     @DeleteMapping("/{id}")
@@ -223,7 +226,15 @@ public class ExternalOrderController {
     public record Header(@Size(max = 100) String referenceNumber, @Size(max = 1000) String orderLink,
                          java.math.BigDecimal deliveryCostNet, Long deliveryVatRateId,
                          LocalDate expectedShipDate, LocalDate expectedDeliveryDate,
-                         @Size(max = 1000) String note, @Size(max = 1000) String paymentLink) {
+                         @Size(max = 1000) String note, @Size(max = 1000) String paymentLink,
+                         @Size(max = 16) String deliveryAllocation) {
+        /** Pre-FOR-11-07b shape: no delivery distribution mode. */
+        public Header(String referenceNumber, String orderLink, java.math.BigDecimal deliveryCostNet,
+                      Long deliveryVatRateId, LocalDate expectedShipDate, LocalDate expectedDeliveryDate,
+                      String note, String paymentLink) {
+            this(referenceNumber, orderLink, deliveryCostNet, deliveryVatRateId, expectedShipDate,
+                    expectedDeliveryDate, note, paymentLink, null);
+        }
     }
 
     /** Body of {@code PUT /{id}/payment-link}; {@code null} or blank clears the link. */
@@ -235,7 +246,8 @@ public class ExternalOrderController {
                                        java.util.Map<Long, Long> sellerByPosition, Long sellerId,
                                        java.util.Set<Long> acknowledgedPositionIds, @Valid Header header,
                                        java.util.Map<Long, java.math.BigDecimal> quantityByPosition,
-                                       java.util.Map<Long, java.math.BigDecimal> purchaseNetByPosition) {
+                                       java.util.Map<Long, java.math.BigDecimal> purchaseNetByPosition,
+                                       java.util.Map<Long, Boolean> deliveryShareExcludedByPosition) {
     }
 
     public record CreateRequest(@NotNull Long projectId, @NotNull Long sellerId, Long purchaseRequestId,
@@ -276,6 +288,8 @@ public class ExternalOrderController {
         model.setExpectedDeliveryDate(h.expectedDeliveryDate());
         model.setNote(h.note());
         model.setPaymentLink(h.paymentLink());
+        model.setDeliveryAllocation(
+                com.foremen.service.procurement.externalorder.DeliveryAllocation.parse(h.deliveryAllocation()));
     }
 
     /**

@@ -196,6 +196,40 @@ class ClientPaymentListIntegrationTest extends ProcurementIntegrationTestBase {
                 .andExpect(jsonPath("$.remainingGross").value(600.00));
     }
 
+    @Test
+    @DisplayName("summary Proformas KPIs (FOR-11-07b R4.3): issued, paid, to be paid and the client delivery charge")
+    void summaryProformaKpis() throws Exception {
+        ClientProformaEntity issued = em.find(ClientProformaEntity.class, issuedLate.getId());
+        issued.setDeliveryNet(new BigDecimal("50.00"));
+        issued.setDeliveryVatRate(vat23);
+        ClientProformaEntity notIssued = em.find(ClientProformaEntity.class, draft.getId());
+        notIssued.setDeliveryNet(new BigDecimal("20.00"));
+        notIssued.setDeliveryVatRate(vat23);
+        em.flush();
+        em.clear();
+        // issued = every payment except DRAFT / CANCELLED / PENDING: PAID tranche 500, OVERDUE tranche 300,
+        // ISSUED proforma 400, PAID proforma 100
+        summary(null, "projectId=" + projectA.getId())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.count").value(6))
+                .andExpect(jsonPath("$.issuedCount").value(4))
+                .andExpect(jsonPath("$.issuedGross").value(1300.00))
+                .andExpect(jsonPath("$.paidCount").value(2))
+                .andExpect(jsonPath("$.paidTotalGross").value(600.00))
+                .andExpect(jsonPath("$.toBePaidCount").value(2))
+                .andExpect(jsonPath("$.toBePaidGross").value(600.00))
+                .andExpect(jsonPath("$.deliveryChargedNet").value(50.00))
+                .andExpect(jsonPath("$.deliveryChargedGross").value(61.50));
+        summary(null, "projectId=" + projectA.getId() + "&kind=MATERIALS")
+                .andExpect(jsonPath("$.issuedCount").value(2))
+                .andExpect(jsonPath("$.issuedGross").value(500.00))
+                .andExpect(jsonPath("$.toBePaidGross").value(400.00))
+                .andExpect(jsonPath("$.deliveryChargedNet").value(50.00));
+        summary(null, "projectId=" + projectA.getId() + "&kind=WORKS")
+                .andExpect(jsonPath("$.deliveryChargedNet").value(0))
+                .andExpect(jsonPath("$.deliveryChargedGross").value(0));
+    }
+
     // ------------------------------------------------------------------ role kind rule and scope
 
     @Test

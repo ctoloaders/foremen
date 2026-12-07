@@ -145,6 +145,14 @@ public class BankLinkService {
     private final BankLedgerAudit audit;
     private final EntityManager entityManager;
 
+    /** FOR-11-07b bug-report R1 #7: PLN conversion of foreign-currency proforma / order payments (optional). */
+    private com.foremen.service.bank.fx.NbpExchangeRateService fxService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setFxService(com.foremen.service.bank.fx.NbpExchangeRateService fxService) {
+        this.fxService = fxService;
+    }
+
     @SuppressWarnings("java:S107")
     public BankLinkService(BankTransactionDao transactionDao, BankTransactionLinkDao linkDao,
                            BankTransactionSuggestionDao suggestionDao, WorkerPayoutDao workerPayoutDao,
@@ -526,6 +534,11 @@ public class BankLinkService {
             return new Resolved(kind, value, payout, document, schedule, project, category, counterAccount,
                     proforma, externalOrder, note);
         }
+
+        Resolved withNote(String value) {
+            return new Resolved(kind, amount, payout, document, schedule, project, category, counterAccount,
+                    proforma, externalOrder, value);
+        }
     }
 
     /** Kind, direction and the targets of the kind (R13.2, R13.3); the amount is left unset. */
@@ -582,7 +595,7 @@ public class BankLinkService {
                 }
             }
             case PROFORMA_PAYMENT -> {
-                assertPln(txn);
+                assertPlnOrConvertible(txn);
                 proforma = clientProformaDao.findById(required(req.clientProformaId()))
                         .orElseThrow(BankLinkService::notFound);
                 if (proforma.getStatus() != ProformaStatus.ISSUED
@@ -592,7 +605,7 @@ public class BankLinkService {
                 project = proforma.getProject();
             }
             case EXTERNAL_ORDER_PAYMENT -> {
-                assertPln(txn);
+                assertPlnOrConvertible(txn);
                 externalOrder = externalOrderDao.findById(required(req.externalOrderId()))
                         .orElseThrow(BankLinkService::notFound);
                 boolean linkable = externalOrder.getStatus() == ExternalOrderStatus.SENT_FOR_PAYMENT
@@ -659,6 +672,13 @@ public class BankLinkService {
     private Resolved resolve(BankTransactionEntity txn, LinkRequest req, BankTransactionLinkEntity replaced) {
         Resolved t = resolveTargets(txn, req, replaced);
         BigDecimal lineRemainder = lineRemainder(txn, replaced);
+        // FOR-11-07b bug-report R1 #7: a proforma / order is settled in PLN; a foreign line is converted with the
+        // NBP rate of the last business day before the booking date and the link amount is stored in PLN.
+        Fx fx = isPlnSettled(t.kind()) ? fxOf(txn) : null;
+        if (fx != null) {
+            lineRemainder = scale(lineRemainder.multiply(fx.rate()));
+            t = t.withNote(fxNote(t.note(), txn, fx));
+        }
         WorkerPayoutEntity payout = t.payout();
         ProcurementDocumentEntity document = t.document();
         BigDecimal payoutLinked = payoutLinked(payout, replaced);
@@ -899,9 +919,13 @@ public class BankLinkService {
 
     /** Recomputes the {@code link_status} cache (R13.5) from the persisted links and open suggestions. */
     private LinkStatus refresh(BankTransactionEntity txn) {
-        List<LinkStatusDeriver.LinkFact> facts = linkDao.findByTransactionIdOrderByIdAsc(txn.getId()).stream()
-                .map(l -> new LinkStatusDeriver.LinkFact(l.getAmount(), l.getSource(), l.getConfirmedAt() != null))
-                .toList();
+        List<BankTransactionLinkEntity> links = linkDao.findByTransactionIdOrderByIdAsc(txn.getId());
+        List<BigDecimal> amounts = lineCurrencyAmounts(txn, links);
+        List<LinkStatusDeriver.LinkFact> facts = new java.util.ArrayList<>();
+        for (int i = 0; i < links.size(); i++) {
+            BankTransactionLinkEntity l = links.get(i);
+            facts.add(new LinkStatusDeriver.LinkFact(amounts.get(i), l.getSource(), l.getConfirmedAt() != null));
+        }
         int open = (int) suggestionDao.countByTransactionIdAndStatus(txn.getId(), SuggestionStatus.OPEN);
         LinkStatus status = LinkStatusDeriver.derive(txn.getIgnoredReason() != null, txn.getAmount(), facts, open);
         txn.setLinkStatus(status);
@@ -914,10 +938,72 @@ public class BankLinkService {
     }
 
     private BigDecimal lineRemainder(BankTransactionEntity txn, BankTransactionLinkEntity excluded) {
-        BigDecimal linked = sum(linkDao.findByTransactionIdOrderByIdAsc(txn.getId()).stream()
-                .filter(l -> excluded == null || !excluded.getId().equals(l.getId()))
-                .map(BankTransactionLinkEntity::getAmount).toList());
-        return scale(txn.getAmount().abs().subtract(linked));
+        List<BankTransactionLinkEntity> links = linkDao.findByTransactionIdOrderByIdAsc(txn.getId()).stream()
+                .filter(l -> excluded == null || !excluded.getId().equals(l.getId())).toList();
+        return scale(txn.getAmount().abs().subtract(sum(lineCurrencyAmounts(txn, links))));
+    }
+
+    /**
+     * Link amounts in the line currency (R1 #7): PLN-settled links of a foreign line hold PLN and are restated
+     * with the line's NBP rate; a cent of conversion rounding is absorbed so the sum never exceeds the line.
+     */
+    private List<BigDecimal> lineCurrencyAmounts(BankTransactionEntity txn, List<BankTransactionLinkEntity> links) {
+        boolean restate = !isPln(txn) && links.stream().anyMatch(l -> isPlnSettled(l.getKind()));
+        if (!restate) {
+            return links.stream().map(BankTransactionLinkEntity::getAmount).toList();
+        }
+        Fx fx = fxOf(txn);
+        List<BigDecimal> out = new java.util.ArrayList<>();
+        for (BankTransactionLinkEntity l : links) {
+            out.add(isPlnSettled(l.getKind())
+                    ? l.getAmount().divide(fx.rate(), 2, java.math.RoundingMode.HALF_UP) : l.getAmount());
+        }
+        BigDecimal over = sum(out).subtract(txn.getAmount().abs());
+        BigDecimal remainderGap = over.negate();
+        boolean lastConverted = isPlnSettled(links.get(links.size() - 1).getKind());
+        if (lastConverted && over.signum() > 0 && over.compareTo(new BigDecimal("0.01")) <= 0) {
+            out.set(out.size() - 1, out.get(out.size() - 1).subtract(over));
+        } else if (lastConverted && remainderGap.signum() > 0 && remainderGap.compareTo(new BigDecimal("0.01")) <= 0) {
+            out.set(out.size() - 1, out.get(out.size() - 1).add(remainderGap));
+        }
+        return out;
+    }
+
+    /** PLN per unit of the line currency (R1 #7), with the NBP table it comes from. */
+    private record Fx(BigDecimal rate, java.time.LocalDate tableDate) {
+    }
+
+    private static boolean isPlnSettled(LinkKind kind) {
+        return kind == LinkKind.PROFORMA_PAYMENT || kind == LinkKind.EXTERNAL_ORDER_PAYMENT;
+    }
+
+    private static boolean isPln(BankTransactionEntity txn) {
+        String currency = txn.getCurrency() == null ? null : txn.getCurrency().strip();
+        return currency == null || "PLN".equalsIgnoreCase(currency);
+    }
+
+    /** {@code null} for a PLN line; otherwise the NBP rate of the last business day before the booking date. */
+    private Fx fxOf(BankTransactionEntity txn) {
+        if (isPln(txn)) {
+            return null;
+        }
+        if (fxService == null || txn.getBookingDate() == null) {
+            throw new ForemenApiException(HttpStatus.CONFLICT, CURRENCY_MISMATCH);
+        }
+        com.foremen.service.bank.fx.NbpExchangeRateService.FxTable table =
+                fxService.rates(txn.getBookingDate().minusDays(1));
+        BigDecimal rate = table.plnPerUnit().get(txn.getCurrency().strip().toUpperCase(java.util.Locale.ROOT));
+        if (rate == null || rate.signum() <= 0) {
+            throw new ForemenApiException(HttpStatus.CONFLICT, CURRENCY_MISMATCH);
+        }
+        return new Fx(rate, table.effectiveDate());
+    }
+
+    private static String fxNote(String note, BankTransactionEntity txn, Fx fx) {
+        String line = "NBP " + txn.getCurrency().strip().toUpperCase(java.util.Locale.ROOT) + "/PLN "
+                + fx.rate().stripTrailingZeros().toPlainString() + " (" + fx.tableDate() + ")";
+        String merged = note == null || note.isBlank() ? line : note.strip() + " · " + line;
+        return merged.length() > 500 ? merged.substring(0, 500) : merged;
     }
 
     private void assertLinkable(BankTransactionEntity txn) {
@@ -926,6 +1012,13 @@ public class BankLinkService {
         }
         if (txn.getStatus() != BankTxnStatus.POSTED) {
             throw new ForemenApiException(HttpStatus.CONFLICT, NOT_POSTED);
+        }
+    }
+
+    /** R1 #7: a foreign line is accepted when it can be converted; without the FX service it stays PLN only. */
+    private void assertPlnOrConvertible(BankTransactionEntity txn) {
+        if (!isPln(txn) && fxService == null) {
+            assertPln(txn);
         }
     }
 

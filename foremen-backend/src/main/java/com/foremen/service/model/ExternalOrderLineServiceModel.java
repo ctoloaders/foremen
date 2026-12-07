@@ -21,6 +21,8 @@ public class ExternalOrderLineServiceModel {
     private BigDecimal unitPurchaseNet;
     private Long purchaseVatRateId;
     private boolean aboveCeilingAcknowledged;
+    /** FOR-11-07b (R21.5): the line takes no share of the delivery cost (input and output). */
+    private boolean deliveryShareExcluded;
 
     // --- derived, output only ---
     private BigDecimal purchaseVatRatePercent;
@@ -34,4 +36,6 @@ public class ExternalOrderLineServiceModel {
     /** Position quantity not covered by lines of OTHER non-cancelled orders (what this line may take). */
     private BigDecimal remainingQuantity;
     private boolean aboveCeiling;
+    /** FOR-11-07b bug-report R1 #10: display label of the position's material (or slot type), output only. */
+    private String materialLabel;
 }

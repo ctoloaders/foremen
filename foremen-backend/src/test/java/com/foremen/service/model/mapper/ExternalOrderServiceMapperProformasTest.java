@@ -39,7 +39,8 @@ class ExternalOrderServiceMapperProformasTest {
     private final ClientProformaLineDao proformaLineDao = mock(ClientProformaLineDao.class);
     private final ExternalOrderServiceMapper mapper = new ExternalOrderServiceMapper(
             mock(EntityManager.class), lineDao, mock(ExternalOrderDocumentDao.class),
-            mock(BankTransactionLinkDao.class), proformaLineDao);
+            mock(BankTransactionLinkDao.class), proformaLineDao,
+            mock(com.foremen.service.procurement.externalorder.ExternalOrderReadExtrasAssembler.class));
 
     private static ExternalOrderLineEntity orderLine(ExternalOrderEntity order, long positionId) {
         PurchasePositionEntity position = new PurchasePositionEntity();

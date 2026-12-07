@@ -94,6 +94,8 @@ public class ExternalOrderService implements ProjectScopedService<ExternalOrderS
 
     /** The VAT rate a purchase falls back to when neither the line nor the position names one (R12.5). */
     static final BigDecimal DEFAULT_PURCHASE_VAT_PERCENT = new BigDecimal("23");
+    /** FOR-11-07b bug-report R1 #11: material lines of a supply default to 8 % (the delivery keeps 23 %). */
+    static final BigDecimal DEFAULT_MATERIAL_VAT_PERCENT = new BigDecimal("8");
 
     private static final Set<String> CLEARABLE_PROPERTIES =
             Set.of("referenceNumber", "orderLink", "expectedShipDate", "expectedDeliveryDate", "note");
@@ -400,6 +402,7 @@ public class ExternalOrderService implements ProjectScopedService<ExternalOrderS
             line.setUnitPurchaseNet(unitNet);
             line.setPurchaseVatRate(resolvePurchaseVatRate(in.getPurchaseVatRateId(), p));
             line.setAboveCeilingAcknowledged(in.isAboveCeilingAcknowledged());
+            line.setDeliveryShareExcluded(in.isDeliveryShareExcluded());
             fresh.add(line);
         }
 
@@ -423,7 +426,12 @@ public class ExternalOrderService implements ProjectScopedService<ExternalOrderS
         for (ExternalOrderLineEntity l : lines) {
             weights.add(PositionMoneyMath.purchaseNet(l.getUnitPurchaseNet(), l.getQuantity()));
         }
-        List<BigDecimal> shares = DeliveryCostAllocator.allocate(order.getDeliveryCostNet(), weights);
+        List<Boolean> excluded = new ArrayList<>(lines.size());
+        for (ExternalOrderLineEntity l : lines) {
+            excluded.add(l.isDeliveryShareExcluded());
+        }
+        List<BigDecimal> shares = DeliveryCostAllocator.allocate(order.getDeliveryCostNet(), weights,
+                order.getDeliveryAllocation(), excluded);
         for (int i = 0; i < lines.size(); i++) {
             lines.get(i).setDeliveryCostShare(shares.get(i));
         }
@@ -433,11 +441,18 @@ public class ExternalOrderService implements ProjectScopedService<ExternalOrderS
         }
     }
 
-    /** R12.5: the line's own rate, else the position's purchase rate, else the dictionary 23% rate. */
+    /**
+     * R12.5 / bug-report R1 #11: the line's own rate, else the dictionary 8 % material rate, else the position's
+     * purchase rate, else the dictionary 23 % rate.
+     */
     private VatRateEntity resolvePurchaseVatRate(Long requestedId, PurchasePositionEntity position) {
         if (requestedId != null) {
             return vatRateDao.findById(requestedId)
                     .orElseThrow(() -> new ForemenApiException(HttpStatus.NOT_FOUND, ENTITY_NOT_FOUND, requestedId));
+        }
+        Optional<VatRateEntity> material = vatRate(DEFAULT_MATERIAL_VAT_PERCENT);
+        if (material.isPresent()) {
+            return material.get();
         }
         if (position.getPurchaseVatRate() != null) {
             return position.getPurchaseVatRate();
@@ -446,9 +461,13 @@ public class ExternalOrderService implements ProjectScopedService<ExternalOrderS
     }
 
     private Optional<VatRateEntity> defaultVatRate() {
+        return vatRate(DEFAULT_PURCHASE_VAT_PERCENT);
+    }
+
+    private Optional<VatRateEntity> vatRate(BigDecimal percent) {
         return java.util.stream.StreamSupport.stream(vatRateDao.findAll().spliterator(), false)
                 .filter(VatRateEntity::isActive)
-                .filter(v -> v.getRate() != null && v.getRate().compareTo(DEFAULT_PURCHASE_VAT_PERCENT) == 0)
+                .filter(v -> v.getRate() != null && v.getRate().compareTo(percent) == 0)
                 .findFirst();
     }
 

@@ -117,17 +117,25 @@ class PositionApprovalServiceSendTest {
     }
 
     @Test
-    void sendRejectsPendingPositionWithoutMaterial() {
-        // FOR-11-06 task 4.2 (R5.3)
+    void sendOfSlotWithoutMaterialOpensModelChoiceWithoutOptionOrPrice() {
+        // FOR-11-07b R26.1, R26.2 (replaces the FOR-11-06 rejection)
         PurchasePositionEntity p = position(1L, SourcingPath.AGREED, PositionStatus.PLANNED);
         p.setPlannedMaterial(null);
+        p.setSalePrice(null);
         when(positionDao.findAllById(List.of(1L))).thenReturn(List.of(p));
+        LocalDate deadline = TODAY.plusDays(2);
 
-        assertThatThrownBy(() -> service.send(new SendCommand(List.of(1L), null, null)))
-                .isInstanceOfSatisfying(ForemenApiException.class, e -> {
-                    assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
-                    assertThat(e.getMessageCode()).isEqualTo("error.estimateSync.materialRequired");
-                });
+        List<Long> ids = service.send(new SendCommand(List.of(1L), deadline, "pick a model"));
+
+        assertThat(ids).containsExactly(1001L);
+        ArgumentCaptor<PositionApprovalRoundEntity> round = ArgumentCaptor.forClass(PositionApprovalRoundEntity.class);
+        verify(roundDao).save(round.capture());
+        assertThat(round.getValue().getKind()).isEqualTo(ApprovalRoundKind.MODEL_CHOICE);
+        assertThat(round.getValue().getBaseUnitSalePrice()).isNull();
+        assertThat(round.getValue().getManagerNote()).isEqualTo("pick a model");
+        verify(optionDao, org.mockito.Mockito.never()).save(any());
+        assertThat(p.getDecisionDeadline()).isEqualTo(deadline);
+        verify(lifecycle).transition(1L, PositionStatus.PROPOSED, Actor.SYSTEM);
     }
 
     @Test
@@ -243,6 +251,76 @@ class PositionApprovalServiceSendTest {
     @Test
     void projectIdPathIsPositionProjectId() {
         assertThat(service.getProjectIdPath()).isEqualTo("position.project.id");
+    }
+
+    // --- FOR-11-07b R26.5: client catalog pick on a model choice round ---
+
+    private PurchasePositionEntity slotWithModelChoice(long typeId) {
+        PurchasePositionEntity p = position(1L, SourcingPath.AGREED, PositionStatus.PROPOSED);
+        p.setPlannedMaterial(null);
+        com.foremen.dao.model.MaterialTypeEntity type = new com.foremen.dao.model.MaterialTypeEntity();
+        type.setId(typeId);
+        com.foremen.dao.model.EstimateLineRoomMaterialEntity bom = new com.foremen.dao.model.EstimateLineRoomMaterialEntity();
+        bom.setFinishingType(type);
+        p.setEstimateReference(bom);
+        when(positionDao.findAllById(List.of(1L))).thenReturn(List.of(p));
+        PositionApprovalRoundEntity open = new PositionApprovalRoundEntity();
+        open.setKind(ApprovalRoundKind.MODEL_CHOICE);
+        open.setStatus(ApprovalRoundStatus.OPEN);
+        when(roundDao.findOpenByPositionId(1L, ApprovalRoundStatus.OPEN)).thenReturn(Optional.of(open));
+        return p;
+    }
+
+    private FinishingMaterialEntity catalogMaterial(long id, long typeId, String gross) {
+        FinishingMaterialEntity m = material(id);
+        com.foremen.dao.model.MaterialTypeEntity type = new com.foremen.dao.model.MaterialTypeEntity();
+        type.setId(typeId);
+        m.setType(type);
+        m.setRetailGross(new BigDecimal(gross));
+        m.setLink("https://shop.example.com/p/" + id);
+        when(materialDao.findById(id)).thenReturn(Optional.of(m));
+        return m;
+    }
+
+    @Test
+    void catalogPickCreatesSuggestionWithMaterialOptionAtIndicativeNet() {
+        slotWithModelChoice(20L);
+        FinishingMaterialEntity m = catalogMaterial(55L, 20L, "123.00");
+
+        service.suggestMaterial(1L, 55L, " this one ", PositionApprovalService.Decider.staffOnBehalf(9L));
+
+        ArgumentCaptor<PositionApprovalRoundEntity> round = ArgumentCaptor.forClass(PositionApprovalRoundEntity.class);
+        verify(roundDao).save(round.capture());
+        assertThat(round.getValue().getKind()).isEqualTo(ApprovalRoundKind.CLIENT_SUGGESTION);
+        assertThat(round.getValue().getSuggestionLink()).isEqualTo("https://shop.example.com/p/55");
+        assertThat(round.getValue().getDecisionComment()).isEqualTo("this one");
+        ArgumentCaptor<PositionApprovalOptionEntity> option = ArgumentCaptor.forClass(PositionApprovalOptionEntity.class);
+        verify(optionDao).save(option.capture());
+        assertThat(option.getValue().getMaterial()).isSameAs(m);
+        assertThat(option.getValue().getUnitSalePrice()).isEqualByComparingTo("100.00");
+    }
+
+    @Test
+    void catalogPickOfAnotherTypeIsRejected() {
+        slotWithModelChoice(20L);
+        catalogMaterial(56L, 21L, "50.00");
+
+        assertThatThrownBy(() -> service.suggestMaterial(1L, 56L, null,
+                PositionApprovalService.Decider.staffOnBehalf(9L)))
+                .isInstanceOfSatisfying(ForemenApiException.class,
+                        e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
+    }
+
+    @Test
+    void catalogPickWithoutModelChoiceRoundIsAConflict() {
+        slotWithModelChoice(20L);
+        when(roundDao.findOpenByPositionId(1L, ApprovalRoundStatus.OPEN)).thenReturn(Optional.empty());
+        catalogMaterial(57L, 20L, "50.00");
+
+        assertThatThrownBy(() -> service.suggestMaterial(1L, 57L, null,
+                PositionApprovalService.Decider.staffOnBehalf(9L)))
+                .isInstanceOfSatisfying(ForemenApiException.class,
+                        e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT));
     }
 
     private static PurchasePositionEntity position(Long id, SourcingPath path, PositionStatus status) {

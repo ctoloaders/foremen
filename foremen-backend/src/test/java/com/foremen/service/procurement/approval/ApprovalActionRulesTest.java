@@ -54,6 +54,21 @@ class ApprovalActionRulesTest {
     }
 
     @Test
+    void clientModelChoiceOffersCatalogLinkAndOwnButNoDecision() {
+        // FOR-11-07b R26.3
+        assertThat(client(SourcingPath.AGREED, PROPOSED, ApprovalRoundKind.MODEL_CHOICE)).containsExactlyInAnyOrder(
+                ClientAction.CLIENT_OWN, ClientAction.SUGGEST_LINK, ClientAction.PICK_CATALOG);
+    }
+
+    @Test
+    void staffModelChoiceCanWithdrawMoveDeadlineProposeAndRecordClientOwn() {
+        // FOR-11-07b R26.7
+        assertThat(staff("MANAGER", SourcingPath.AGREED, PROPOSED, ApprovalRoundKind.MODEL_CHOICE, 0))
+                .containsExactlyInAnyOrder(StaffAction.WITHDRAW, StaffAction.CHANGE_DEADLINE,
+                        StaffAction.PROPOSE_ANALOG, StaffAction.DECIDE_ON_BEHALF);
+    }
+
+    @Test
     void nonClientAudiencesGetNoClientActions() {
         assertThat(ApprovalActionRules.clientActions(Audience.STAFF_FULL, SourcingPath.AGREED, PROPOSED, PROPOSAL))
                 .isEmpty();

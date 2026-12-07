@@ -25,6 +25,8 @@ class ClientDtoLeakGuardTest {
                 org.mockito.Mockito.mock(com.foremen.service.image.ImageStorage.class);
         org.mockito.Mockito.when(storage.toCdnUrl(org.mockito.ArgumentMatchers.any())).thenAnswer(
                 i -> i.getArgument(0) == null ? null : "https://cdn.test/" + i.getArgument(0));
+        org.mockito.Mockito.when(storage.readableUrl(org.mockito.ArgumentMatchers.any())).thenAnswer(
+                i -> i.getArgument(0) == null ? null : "https://cdn.test/" + i.getArgument(0));
         return storage;
     }
 

@@ -119,6 +119,7 @@ public class ShipmentService {
     static final String FIELDS_MISSING = "error.shipment.method.fieldsMissing";
     static final String STATUS_INVALID = "error.shipment.status.invalid";
     static final String REVERT_NOT_AVAILABLE = "error.shipment.eta.revertNotAvailable";
+    static final String NOT_DELETABLE = "error.shipment.notDeletable";
     static final String HAS_RECEIPTS = "error.shipment.hasReceipts";
     static final String POSITION_HAS_RECEIPTS = "error.shipment.position.hasReceipts";
 
@@ -347,6 +348,34 @@ public class ShipmentService {
         propagate(shipment, positions, currentUserId());
         saveAudit(before, snapshot(shipment, currentLines(shipment)), shipment, "UPDATE");
         return toDto(shipment);
+    }
+
+    // --- Delete (FOR-11-07b R16.1, R21.7) ---
+
+    /**
+     * Removes a shipment that was created by mistake: status {@code CREATED}, no receipt rows (voided ones
+     * included) and no carrier ({@code TRACKING}) events. Positions go back {@code IN_DELIVERY -> SUPPLIER_PAID}
+     * through the same reversal as {@link #cancel}; lines, events and the shipment row are deleted.
+     */
+    @Transactional
+    public void delete(Long id) {
+        ShipmentEntity shipment = load(id);
+        if (shipment.getStatus() != ShipmentStatus.CREATED
+                || receiptDao.existsAnyByShipmentId(shipment.getId())
+                || eventDao.existsByShipmentIdAndSource(shipment.getId(), ShipmentSource.TRACKING)) {
+            throw new ForemenApiException(HttpStatus.CONFLICT, NOT_DELETABLE);
+        }
+        String before = snapshot(shipment, currentLines(shipment));
+        List<PurchasePositionEntity> positions = positionsOf(shipment);
+        lineDao.deleteAll(lineDao.findByShipmentId(shipment.getId()));
+        eventDao.deleteAll(eventDao.findByShipmentId(shipment.getId()));
+        shipmentDao.delete(shipment);
+        entityManager.flush();
+        reverseToSupplierPaid(positions);
+        for (PurchasePositionEntity p : positions) {
+            synchronizer.onShipmentChanged(p.getId());
+        }
+        saveAudit(before, null, shipment, "DELETE");
     }
 
     // --- ETA revert (R5.2) ---

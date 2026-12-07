@@ -68,8 +68,9 @@ public class ClientViewAssembler {
         Set<ClientAction> actions = ApprovalActionRules.clientActions(Audience.CLIENT, p.sourcingPath(),
                 p.status(), openKind);
         return new ClientApprovalPositionDto(p.positionId(), p.blockNo(),
-                item(p.materialId(), p.model(), p.sku(), p.producerNameRu(), p.producerNamePl(), p.link(),
-                        p.photo(), pl),
+                new ClientItemDto(p.materialId(), p.model(), p.sku(), pl ? p.producerNamePl() : p.producerNameRu(),
+                        p.link(), imageStorage.readableUrl(p.photo()), p.typeId(),
+                        pl ? p.typeNamePl() : p.typeNameRu()),
                 p.quantity(), pl ? p.unitNamePl() : p.unitNameRu(),
                 ClientStatusMapper.map(p.status(), p.sourcingPath(), open != null),
                 p.sourcingPath(), money, deadline, overdue,
