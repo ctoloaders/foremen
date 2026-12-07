@@ -23,7 +23,10 @@ class DeliveryScreenV8MessagesParityTest {
             "error.purchaseRequest.hasLiveSupply",
             "error.shipment.notDeletable",
             "error.materialAi.import.unreachable",
-            "error.materialAi.import.refused");
+            "error.materialAi.import.refused",
+            "error.materialAi.import.empty",
+            "error.materialAi.import.unreadable",
+            "error.materialAi.import.noSeller");
 
     @Test
     @DisplayName("every FOR-11-07b error key has a real PL and RU message")

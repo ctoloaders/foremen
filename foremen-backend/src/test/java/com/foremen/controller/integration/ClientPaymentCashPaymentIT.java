@@ -106,6 +106,11 @@ class ClientPaymentCashPaymentIT extends ProcurementIntegrationTestBase {
                 .andReturn().getResponse().getContentAsString();
         long cashId = new com.fasterxml.jackson.databind.ObjectMapper().readTree(body).get("id").asLong();
         assertThat(reload().getStatus()).isEqualTo(ProformaStatus.PARTIALLY_PAID);
+        // FOR-11-07 bug-report R1 #1: the cash is a SYSTEM income in the cash ledger, linked to the proforma
+        // (counted once: the paid sum is 50, not 100).
+        assertThat(reload().getPaidGross()).isEqualByComparingTo("50.00");
+        assertThat(ledgerEntries(cashId)).isEqualTo(1L);
+        assertThat(ledgerLinks(cashId)).isEqualByComparingTo("50.00");
 
         voidCash(admin, cashId, "{\"reason\":\"entered twice\"}").andExpect(status().isOk())
                 .andExpect(jsonPath("$.voided").value(true))
@@ -113,6 +118,7 @@ class ClientPaymentCashPaymentIT extends ProcurementIntegrationTestBase {
 
         assertThat(reload().getStatus()).isEqualTo(ProformaStatus.ISSUED);
         assertThat(reload().getPaidGross()).isEqualByComparingTo("0.00");
+        assertThat(ledgerEntries(cashId)).isZero();
         voidCash(admin, cashId, "{\"reason\":\"again\"}").andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("error.proforma.cash.alreadyVoided"));
         mockMvc.perform(get(URL + "/" + proforma.getPayment().getId()).with(admin))
@@ -173,6 +179,21 @@ class ClientPaymentCashPaymentIT extends ProcurementIntegrationTestBase {
         em.flush();
         em.clear();
         return em.find(ClientProformaEntity.class, proforma.getId());
+    }
+
+    /** SYSTEM PROFORMA_CASH ledger lines of a cash payment (income, linked to the proforma). */
+    private long ledgerEntries(long cashId) {
+        return em.createQuery("select count(t) from BankTransactionEntity t where t.systemSource = "
+                        + "com.foremen.dao.model.SystemSource.PROFORMA_CASH and t.systemSourceId = :id "
+                        + "and t.amount > 0", Long.class)
+                .setParameter("id", cashId).getSingleResult();
+    }
+
+    private java.math.BigDecimal ledgerLinks(long cashId) {
+        return em.createQuery("select coalesce(sum(l.amount), 0) from BankTransactionLinkEntity l "
+                        + "where l.transaction.systemSourceId = :id and l.clientProforma.id = :proforma",
+                        java.math.BigDecimal.class)
+                .setParameter("id", cashId).setParameter("proforma", proforma.getId()).getSingleResult();
     }
 
     private ResultActions addCash(RequestPostProcessor caller, String amount, String paidOn) throws Exception {

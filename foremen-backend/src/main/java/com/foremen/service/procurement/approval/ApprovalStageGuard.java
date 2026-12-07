@@ -16,7 +16,7 @@ import static com.foremen.dao.model.PositionStatus.*;
  * <pre>
  * SEND                   AGREED   PLANNED
  * SEND_CHOICE            PACKAGE  PLANNED
- * PROPOSE_ANALOG         AGREED   PROPOSED, ACCEPTED
+ * PROPOSE_ANALOG         AGREED   PLANNED, PROPOSED, ACCEPTED
  * SUGGEST, CLIENT_OWN    AGREED   PROPOSED, ACCEPTED
  * ACCEPT, REJECT         AGREED   PROPOSED;  PACKAGE: PLANNED
  * </pre>
@@ -42,7 +42,9 @@ public final class ApprovalStageGuard {
         return switch (operation) {
             case SEND -> path == SourcingPath.AGREED ? EnumSet.of(PLANNED) : none();
             case SEND_CHOICE -> path == SourcingPath.PACKAGE ? EnumSet.of(PLANNED) : none();
-            case PROPOSE_ANALOG, SUGGEST, CLIENT_OWN ->
+            // FOR-11-07b bug-report R6 #24: staff may also propose an analog before the first send (PLANNED).
+            case PROPOSE_ANALOG -> path == SourcingPath.AGREED ? EnumSet.of(PLANNED, PROPOSED, ACCEPTED) : none();
+            case SUGGEST, CLIENT_OWN ->
                     path == SourcingPath.AGREED ? EnumSet.of(PROPOSED, ACCEPTED) : none();
             case ACCEPT, REJECT -> switch (path) {
                 case AGREED -> EnumSet.of(PROPOSED);

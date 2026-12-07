@@ -139,3 +139,36 @@ Screen: `http://localhost:3000/company/bank-transactions?transactionId=1014`
 
 - **Wave 1:** 1 — withdrawn.
 - **Wave 2:** V4 — no validation.
+
+## Round 5 (2026-12-07)
+
+Screen URL: `http://localhost:3000/company/bank-transactions` ("cash entry" dialog).
+
+- [x] 1. A cash income must be linkable to the project's client as the payer, and must record who received the cash
+  - Triage: observed `CashEntryDialog` (account, direction, amount, date, optional document link) and
+    `CashEntryRequest` carry no payer and no receiver; the ledger row has only `counterpartyName` / IBAN. Expected:
+    for an income, pick the payer from the project's client members (stored on the entry, shown as the counterparty)
+    and the receiver from the company users (default: the current user). Layer: both (new columns + migration).
+    Suspect: `CashEntryDialog.tsx`, `CashEntryRequest`, `CashLedgerService`, `BankTransactionEntity`.
+  - _Requirements: FOR-07-04 (cash ledger)_
+  - _Depends on: none_
+- [x] V5. Validate Round 5 in the browser
+  - _Depends on: 1_
+
+## Parallel execution plan (waves) — Round 5
+
+- **Wave 1:** 1.
+- **Wave 2:** V5.
+
+## Round 5 — fixes and validation (2026-12-07)
+
+- User decision: the payer is an optional dropdown with a search over clients.
+- Fix: changeset 402 adds `bank_transactions.payer_user_id` / `received_by_user_id`; `CashEntryRequest` carries them
+  (edit: 0 clears, null keeps); a blank counterparty takes the payer's name; the ledger detail returns payer /
+  receiver names. Dialog: "Płatnik (klient)" (incomes, search over `role.code==CLIENT`) and "Kto przyjął" / "Kto
+  wydał" (default: the current user); the drawer shows both. PL + RU.
+- ✅ `/company/bank-transactions` → "Dodaj wpis gotówkowy" → Wpływ: payer search listed clients, picking "Client F
+  1795803401" filled the counterparty; receiver "Robert Jankowski"; after save the drawer shows "Płatnik (klient)" and
+  "Kto przyjął". The test entry (1016) was deleted afterwards.
+- Tests: `CashLedgerServiceIntegrationTest` (7), `BankLedgerQueryServiceIntegrationTest` (4), `CashEntryDialog`
+  tests green.

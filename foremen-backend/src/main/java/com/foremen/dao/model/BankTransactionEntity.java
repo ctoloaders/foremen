@@ -143,4 +143,12 @@ public class BankTransactionEntity extends BaseEntity {
     /** Author of a MANUAL entry. */
     @Column(name = "created_by_user", length = 255)
     private String createdByUser;
+    /** FOR-07-04 bug-report R5 #1: the client who paid a cash income (optional). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "payer_user_id")
+    private UserEntity payerUser;
+    /** FOR-07-04 bug-report R5 #1: the user who received the cash (optional). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "received_by_user_id")
+    private UserEntity receivedByUser;
 }

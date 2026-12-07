@@ -169,7 +169,12 @@ public final class LedgerDtos {
             BigDecimal remainingAmount,
             List<SuggestionView> suggestions,
             Map<String, Object> counterpartyRaw,
-            Map<String, Object> providerPayload) {
+            Map<String, Object> providerPayload,
+            /* FOR-07-04 bug-report R5 #1: the client who paid a cash income and who received it. */
+            Long payerUserId,
+            String payerName,
+            Long receivedByUserId,
+            String receivedByName) {
     }
 
     /** The type of a link-target picker item. */

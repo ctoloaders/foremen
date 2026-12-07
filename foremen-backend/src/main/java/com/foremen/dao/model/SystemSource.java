@@ -8,5 +8,7 @@ package com.foremen.dao.model;
  */
 public enum SystemSource {
     PAYROLL_PAYOUT,
-    PROCUREMENT_CASH
+    PROCUREMENT_CASH,
+    /** FOR-11-07 bug-report R1 #1: a cash payment of a client proforma (source id = the cash payment id). */
+    PROFORMA_CASH
 }

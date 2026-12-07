@@ -1106,4 +1106,6 @@
     <include file="database_files/changesets/400-grant-shipments-delete.xml"/>
     <!-- FOR-11-07b R26: a slot may be PROPOSED (model choice). -->
     <include file="database_files/changesets/401-position-material-pending-proposed.xml"/>
+    <!-- FOR-07-04 R5 / FOR-11-07 R1: cash entry payer + receiver; proforma cash in the ledger. -->
+    <include file="database_files/changesets/402-cash-entry-payer-receiver-proforma-cash.xml"/>
 </databaseChangeLog>

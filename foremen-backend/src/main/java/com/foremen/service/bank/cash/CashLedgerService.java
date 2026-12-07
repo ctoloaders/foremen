@@ -30,6 +30,7 @@ import com.foremen.dao.model.LedgerChannel;
 import com.foremen.dao.model.LedgerOrigin;
 import com.foremen.dao.model.LinkStatus;
 import com.foremen.dao.model.SystemSource;
+import com.foremen.dao.model.UserEntity;
 import com.foremen.exception.ForemenApiException;
 import com.foremen.service.bank.link.BankLedgerAudit;
 import com.foremen.service.bank.link.BankLinkService;
@@ -286,8 +287,15 @@ public class CashLedgerService {
                 : findCashAccount(request.accountId());
         assertNotArchived(account);
 
+        UserEntity payer = user(request.payerUserId());
+        String counterparty = trim(request.counterpartyName());
+        if (counterparty == null && payer != null) {
+            counterparty = payer.getName(); // R5 #1: the payer is the counterparty of the income
+        }
         BankTransactionEntity txn = newCashLine(account, LedgerOrigin.MANUAL, direction.signed(magnitude), date,
-                trim(request.counterpartyName()), trim(request.title()));
+                counterparty, trim(request.title()));
+        txn.setPayerUser(payer);
+        txn.setReceivedByUser(user(request.receivedByUserId()));
         txn = transactionDao.save(txn);
         entityManager.flush();
         audit.write(BankTransactionEntity.class, txn.getId(), "CREATE", null, entrySnapshot(txn));
@@ -345,6 +353,13 @@ public class CashLedgerService {
         if (request.title() != null) {
             txn.setTitle(trim(request.title()));
         }
+        // R5 #1: 0 clears the payer / receiver, null keeps them.
+        if (request.payerUserId() != null) {
+            txn.setPayerUser(request.payerUserId() == 0 ? null : user(request.payerUserId()));
+        }
+        if (request.receivedByUserId() != null) {
+            txn.setReceivedByUser(request.receivedByUserId() == 0 ? null : user(request.receivedByUserId()));
+        }
         transactionDao.save(txn);
         entityManager.flush();
         audit.write(BankTransactionEntity.class, txn.getId(), "UPDATE", before, entrySnapshot(txn));
@@ -388,7 +403,31 @@ public class CashLedgerService {
      */
     public record SystemEntry(SystemSource source, Long sourceId, Long accountId, String currency,
                               BigDecimal amount, LocalDate date, String counterparty, String title,
-                              LinkRequest link) {
+                              LinkRequest link,
+                              /* FOR-11-07 bug-report R1 #1: a proforma cash payment is an INCOME. */
+                              CashDirection direction, Long payerUserId, Long receivedByUserId) {
+        public SystemEntry(SystemSource source, Long sourceId, Long accountId, String currency, BigDecimal amount,
+                           LocalDate date, String counterparty, String title, LinkRequest link) {
+            this(source, sourceId, accountId, currency, amount, date, counterparty, title, link,
+                    CashDirection.EXPENSE, null, null);
+        }
+    }
+
+    /**
+     * FOR-11-07 bug-report R1 #1: removes the SYSTEM entry of a source with its links (the voided proforma cash
+     * payment); nothing happens when there is none.
+     */
+    @Transactional
+    public void deleteSystemEntry(SystemSource source, Long sourceId) {
+        BankTransactionEntity txn = findSystemEntry(source, sourceId).orElse(null);
+        if (txn == null) {
+            return;
+        }
+        Map<String, Object> before = entrySnapshot(txn);
+        linkService.removeAllLinks(txn.getId());
+        transactionDao.delete(txn);
+        entityManager.flush();
+        audit.write(BankTransactionEntity.class, txn.getId(), "DELETE", before, null);
     }
 
     /** The SYSTEM entry of a source, if any. */
@@ -418,8 +457,11 @@ public class CashLedgerService {
             account = findCashAccount(entry.accountId());
             assertNotArchived(account);
         }
-        BankTransactionEntity txn = newCashLine(account, LedgerOrigin.SYSTEM, magnitude.negate(), date,
+        CashDirection direction = entry.direction() == null ? CashDirection.EXPENSE : entry.direction();
+        BankTransactionEntity txn = newCashLine(account, LedgerOrigin.SYSTEM, direction.signed(magnitude), date,
                 trim(entry.counterparty()), trim(entry.title()));
+        txn.setPayerUser(user(entry.payerUserId()));
+        txn.setReceivedByUser(user(entry.receivedByUserId()));
         txn.setSystemSource(entry.source());
         txn.setSystemSourceId(entry.sourceId());
         txn = transactionDao.save(txn);
@@ -435,6 +477,18 @@ public class CashLedgerService {
     // ============================================================================================
     // Internals
     // ============================================================================================
+
+    /** A user by id ({@code null} → {@code null}); an unknown id is a 404. */
+    private UserEntity user(Long id) {
+        if (id == null || id == 0) {
+            return null;
+        }
+        UserEntity found = entityManager.find(UserEntity.class, id);
+        if (found == null) {
+            throw new ForemenApiException(HttpStatus.NOT_FOUND, "error.entity.not.found", id);
+        }
+        return found;
+    }
 
     private BankTransactionEntity newCashLine(BankAccountEntity account, LedgerOrigin origin, BigDecimal signed,
                                               LocalDate date, String counterparty, String title) {

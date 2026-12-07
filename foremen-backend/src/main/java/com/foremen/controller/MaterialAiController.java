@@ -83,6 +83,29 @@ public class MaterialAiController {
         return ResponseEntity.ok(service.importUrl(request.projectId(), request.url()));
     }
 
+    /**
+     * FOR-11-07b bug-report R6 #26: a product file (screenshot, photo, PDF, text, office document, saved page) instead
+     * of a link the server cannot open.
+     */
+    @PostMapping(value = "/import-file", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    @RequiresPermission(resource = "POSITION_APPROVALS", operation = "UPDATE")
+    public ResponseEntity<Imported> importFile(@RequestParam Long projectId,
+                                               @RequestParam("file") org.springframework.web.multipart.MultipartFile file,
+                                               @RequestParam(required = false) String url) throws java.io.IOException {
+        return ResponseEntity.ok(service.importFile(projectId, file.getOriginalFilename(), file.getContentType(),
+                file.getBytes(), url));
+    }
+
+    /** FOR-11-07b bug-report R6 #26: the page the bookmarklet sent from the user's own browser. */
+    @PostMapping("/import-page")
+    @RequiresPermission(resource = "POSITION_APPROVALS", operation = "UPDATE")
+    public ResponseEntity<Imported> importPage(@RequestBody PageRequest request) {
+        return ResponseEntity.ok(service.importPage(request.projectId(), request.url(), request.html()));
+    }
+
+    public record PageRequest(Long projectId, String url, String html) {
+    }
+
     public record SearchRequest(String query, Integer page, Long positionId) {
     }
 

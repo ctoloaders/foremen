@@ -24,13 +24,14 @@ import lombok.RequiredArgsConstructor;
 /**
  * FOR-11-07b R26.4: the catalog a client may pick the model of a slot from. Only active global and project
  * materials of the slot's finishing type; the price is indicative: the shop gross restated as the net
- * (gross / 1.23) and shown to the client at the 8 % sale VAT, as for an analog.
+ * (gross / 1.08, our 8 % sale VAT) so the client is shown the shop gross, as for an analog.
  */
 @Service
 @RequiredArgsConstructor
 public class SlotCatalog {
 
-    static final BigDecimal SHOP_VAT_FACTOR = new BigDecimal("1.23");
+    /** FOR-11-07b bug-report R7 #27: the shop gross is the client gross; our net is it without our 8 % VAT. */
+    static final BigDecimal SHOP_VAT_FACTOR = new BigDecimal("1.08");
     static final BigDecimal CLIENT_VAT = new BigDecimal("8");
     private static final int MAX_RESULTS = 50;
 

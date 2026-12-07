@@ -107,3 +107,29 @@ Checked on `http://localhost:3000/deliveries` after the frontend image rebuild, 
 - 1. "Wyślij do klienta" is only on the two PLANNED positions (`approval-send-5237`, `approval-send-900002`). The other nine cards have history and no send button.
 - 2. Page `scrollWidth` equals the viewport width. Each card is about 295px and ends inside the window.
 - 3. Ticking position 900002 disables the checkboxes of the other project. Their hover text is "Pozycja z innego projektu niż zaznaczone". The second position of the same project stays enabled.
+
+## Round 4 (2026-12-07)
+
+Screen URL: deliveries / purchases → "Dodaj pozycję" (buyer) → material picker → quick create of a project material.
+
+- [x] 1. When the buyer adds a new position, the package is not required
+  - Triage: observed `ProjectMaterialQuickCreate` requires at least one offer package (`offerPackageIds.min(1)`) and the API rejects an empty set (`ProjectMaterialCreateRequest` / `UpdateRequest` `@NotEmpty`). Expected: a project material may have no package. Layer: both. Suspect: `ProjectMaterialQuickCreate.tsx`, `ProjectMaterialCreateRequest`, `ProjectMaterialUpdateRequest`.
+  - _Requirements: FOR-11-01 R14.3_
+  - _Depends on: none_
+- [x] V4. Validate Round 4 in the browser
+  - _Depends on: 1_
+
+## Parallel execution plan (waves) — Round 4
+
+- **Wave 1:** 1.
+- **Wave 2:** V4.
+
+## Round 4 — fixes and validation (2026-12-07)
+
+- User note: procurement creates only project-specific materials, so only those drop the package rule; a catalog
+  (global) finishing material still needs a package.
+- Fix: `ProjectMaterialCreateRequest` / `UpdateRequest` no longer `@NotEmpty` on `offerPackageIds`;
+  `FinishingMaterialService.validatePackages` skips a `ProjectMaterialServiceExtendedModel`; the quick-create form
+  drops the `min(1)` rule and labels the field "Pakiety (opcjonalnie)" (PL + RU).
+- ✅ BUYER `POST /api/project-materials` with `offerPackageIds: []` → 200 (material "R6 test bez pakietu").
+  `ProjectMaterialControllerIntegrationTest` (13) and `project-material-quick-create.test.tsx` green.

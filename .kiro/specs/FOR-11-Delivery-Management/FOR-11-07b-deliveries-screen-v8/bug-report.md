@@ -440,3 +440,104 @@ Screen URL: `/deliveries?stage=REQUIREMENT&position=7412` → material card (dra
 - Tests: `CardWork.test.tsx` (3), `delivery-chain` + `purchase-planner` vitest 410 green, `tsc` clean;
   `PlannerQueryServiceIntegrationTest` (6), `PurchasePlannerIntegrationTest` (8) green.
 
+## Round 6 (2026-12-07)
+
+Screen URL: `/projects/2/positionApprovals?position=7371` (material card → "Znajdź / zaproponuj zamiennik").
+
+- [x] 24. The position had "Send for approval" and "Find analog"; choosing an analog failed with an error (it cannot
+  be sent for approval)
+  - Triage: observed the card / row offers the analog for a `PLANNED` position (`CardActions` and `PurchasesTab`
+    `ANALOG_STATUSES = PLANNED, PROPOSED, ACCEPTED`), but the backend stage matrix allows `PROPOSE_ANALOG` only on
+    `PROPOSED` / `ACCEPTED` (`ApprovalStageGuard`), so the submit answers 409 `error.positionApproval.stage.notAllowed`.
+    Position 7371 history: a PROPOSAL round sent, then the ANALOG round. Expected: an analog of a `PLANNED` position is
+    sent as its first proposal (the position moves to `PROPOSED`). Layer: backend (+ the frontend rule stays). Suspect:
+    `ApprovalStageGuard`, `PositionApprovalService.proposeAnalog`.
+  - _Requirements: FOR-11-02 R14.4; R26.8_
+  - _Depends on: none_
+- [x] 25. Analog dialog: when the price was not parsed, entering prices is awkward — only the purchase price is
+  entered and the net sale price is computed
+  - Triage: observed two inputs (net sale, internal purchase); expected one input "purchase price (shop, gross)" and
+    the net sale shown as computed (the same `pricesFromShopBrutto` rule the import uses), still editable on demand.
+    Layer: frontend. Suspect: `ProposeAnalogDialog.tsx`, `ChooseMaterialDialog.tsx`, `lib/shop-price`.
+  - _Requirements: R26_
+  - _Depends on: none_
+- [x] 26. 403 from a shop page (e.g. a pasted link): workaround for pages that cannot be parsed — fetch them through
+  the user's own browser as a real user
+  - Triage: feature-sized. Our server cannot open pages behind bot protection (Leroy Merlin, Allegro, Erli → 403).
+    A browser page of our app cannot read another site's HTML (CORS), so "through the local browser" needs one of:
+    (a) a small browser extension that fetches the shop page with the user's session and hands the HTML to our
+    import; (b) a bookmarklet run on the open shop page that sends its HTML to our import; (c) "paste the page" —
+    the user saves / copies the page and uploads it. A server-side residential proxy is a different option (paid
+    service). Recommended: a small spec after the user picks the option.
+  - _Requirements: R26_
+  - _Depends on: none_
+- [x] V6. Validate Round 6 in the browser
+  - _Depends on: 24, 25_
+
+## Parallel execution plan (waves) — Round 6
+
+- **Wave 1 (parallel):** 24 (backend), 25 (frontend).
+- **Wave 2:** 26 — after the option is chosen (separate spec).
+- **Wave 3:** V6.
+
+### Round 6 — user decisions (2026-12-07)
+- #25: make the price input clearly visible.
+- #26: support all three ways — link, file upload (any format: screenshots, text, office documents, PDF) and a
+  bookmarklet with a convenient button that creates it.
+
+### Round 6 — fixes
+- #24: `ApprovalStageGuard` allows `PROPOSE_ANALOG` on an AGREED `PLANNED` position; `proposeAnalog` moves it to
+  `PROPOSED` (the analog is its first proposal; withdraw restores `PLANNED`).
+- #25: `ShopPriceFields` (new), pinned below the scrolling search in the analog dialog and used in "Wybierz
+  materiał": a highlighted block with one input "Cena zakupu w sklepie, brutto"; the net sale is computed
+  (`pricesFromShopBrutto`), shown with "Klient zobaczy … z VAT 8%", and "Zmień" opens it for a manual value; amber
+  with a message while a material has no price.
+- #26 file: `POST /api/project-materials/ai/import-file` (multipart). Pictures and PDF go to Gemini as they are
+  (a picture is also stored as the material photo); text / CSV / JSON / RTF and zipped office files (docx, xlsx,
+  pptx, odt, ods, odp — `OfficeText`, no new library) are read as text; saved pages (html / mhtml) go through the page
+  import. In the dialog: a drop zone (click, drag and drop, Ctrl+V paste).
+- #26 bookmarklet: "Wyślij do Foremen" button (drag to the bookmarks bar). On the shop page it opens our relay window
+  `/page-import`, posts a reduced page (title, meta, ld+json, price / brand microdata, visible text); the relay hands
+  it to the open picker over a same-origin `BroadcastChannel`; the picker calls `POST /ai/import-page` with the user's
+  session (no CORS, no token on the shop side).
+- Shared import code: `importHtml` / `createMaterial`; the extraction prompt also asks for the page `url`; a price
+  in "zł" is accepted. The 403 message now points to the bookmarklet and the file upload (PL + RU).
+- The client analog dialog keeps link / search picks (a client suggests a link); file and bookmarklet are for staff.
+
+### Round 6 — validation results (2026-12-07, local stack rebuilt)
+- #24 ✅ `POST …/positions/7370/propose-analog` (PLANNED) with a missing material now answers 404 (material) instead
+  of 409 stage; the position stays PLANNED (no proposal sent to the real client). Card offers "Wyślij do uzgodnienia"
+  and "Znajdź / zaproponuj zamiennik". `ApprovalStageGuardTest`, `ApprovalActionRulesTest` updated and green.
+- #25 ✅ analog dialog of 7370: the price block is in view (y≈640 of 900); 123 → net 100.00, "Klient zobaczy 108.00";
+  "Zmień" + 110 keeps the manual net when the purchase price changes.
+- #26 ✅ text file → material 3504 "Sigma20 … 115.882.KJ.1", Sanitino.pl, 288.98, link from the text; screenshot PNG →
+  3505, Geberit, 288.98, photo stored. Bookmarklet run on the real Sanitino page → relay → dialog: spinner window,
+  then the form with purchase 288.98, net 234.94, photo and the note. `OfficeTextTest` (3) green.
+- Tests: frontend 955 green after test updates; `tsc` clean.
+- Test data: project materials 3504, 3505 and the one from the bookmarklet run.
+
+## Round 7 (2026-12-07)
+
+Screen URL: analog / choose-material dialog → price block.
+
+- [x] 27. The shop gross is always the client's sale price; when the sale price and the net are shown, the net is
+  computed with our 8 % VAT
+  - Triage: observed 288.98 → net 234.94 (÷ 1.23) → client 253.74; expected net 267.57 (÷ 1.08) → client 288.98.
+    Layer: both. Suspect: `lib/shop-price.ts`, `SlotCatalog` (client catalog indicative price), locales.
+  - _Requirements: R26_
+  - _Depends on: none_
+- [x] V7. Validate Round 7 in the browser
+  - _Depends on: 27_
+
+## Parallel execution plan (waves) — Round 7
+
+- **Wave 1:** 27.
+- **Wave 2:** V7.
+
+### Round 7 — fixes and validation
+- `pricesFromShopBrutto`: saleNet = gross / 1.08, clientGross = the shop gross, purchaseGross = the shop gross (23 %
+  VAT inside, unchanged). `SlotCatalog` restates a catalog gross as net with 1.08 too. Labels: "Cena w sklepie,
+  brutto" with "Klient płaci tę kwotę brutto; to też nasza cena zakupu (z VAT 23%)", "Cena sprzedaży netto (VAT 8%)".
+- ✅ analog dialog of 7370: 288.98 → "Cena sprzedaży netto (VAT 8%) 267.57", "Klient zobaczy 288.98 z VAT 8%".
+  `shop-price.test.ts` updated; position-approval + purchase-planner vitest 391 green; `tsc` clean.
+

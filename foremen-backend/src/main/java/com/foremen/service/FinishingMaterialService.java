@@ -252,6 +252,10 @@ public class FinishingMaterialService
      * one package (Requirements 2.3, 3.1).
      */
     private void validatePackages(FinishingMaterialServiceExtendedModel model) {
+        // FOR-11-01 bug-report R4 #1: a project-specific material (the ones procurement creates) needs no package.
+        if (model instanceof com.foremen.service.model.ProjectMaterialServiceExtendedModel) {
+            return;
+        }
         Set<Long> offerPackageIds = model.getOfferPackageIds();
         if (offerPackageIds == null || offerPackageIds.isEmpty()) {
             throw new ForemenApiException(HttpStatus.BAD_REQUEST, PACKAGES_REQUIRED_MESSAGE, "packages");

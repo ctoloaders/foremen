@@ -27,6 +27,11 @@ import com.foremen.dao.model.ClientPaymentEntity;
 import com.foremen.dao.model.ClientProformaCashPaymentEntity;
 import com.foremen.dao.model.ClientProformaEntity;
 import com.foremen.dao.model.UserEntity;
+import com.foremen.dao.model.LinkKind;
+import com.foremen.dao.model.SystemSource;
+import com.foremen.service.bank.cash.CashDirection;
+import com.foremen.service.bank.cash.CashLedgerService;
+import com.foremen.service.bank.link.LinkRequest;
 import com.foremen.exception.ForemenApiException;
 import com.foremen.service.audit.AuditLogDao;
 import com.foremen.service.audit.AuditLogEntity;
@@ -89,8 +94,20 @@ public class ProformaCashPaymentService {
         this.clock = clock;
     }
 
-    /** Input of {@link #add}. */
-    public record CashInput(BigDecimal amount, LocalDate paidOn, Long receivedByUserId, String note) {
+    /** Input of {@link #add}; {@code cashAccountId} null → the default PLN cash account (FOR-11-07 R1 #1). */
+    public record CashInput(BigDecimal amount, LocalDate paidOn, Long receivedByUserId, String note,
+                            Long cashAccountId) {
+        public CashInput(BigDecimal amount, LocalDate paidOn, Long receivedByUserId, String note) {
+            this(amount, paidOn, receivedByUserId, note, null);
+        }
+    }
+
+    /** Cash ledger, set by the container (setter injection keeps the constructor of the existing tests). */
+    private CashLedgerService cashLedger;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setCashLedger(@org.springframework.context.annotation.Lazy CashLedgerService cashLedger) {
+        this.cashLedger = cashLedger;
     }
 
     /** One cash payment as the API returns it. */
@@ -120,11 +137,36 @@ public class ProformaCashPaymentService {
         cash.setPaidOn(input.paidOn());
         cash.setReceivedBy(receiver == null ? null : entityManager.getReference(UserEntity.class, receiver));
         cash.setNote(blankToNull(input.note()));
+        // FOR-11-07 bug-report R1 #1: the cash goes to the cash ledger as a SYSTEM income linked to the proforma;
+        // the payment then counts through that link, not through the cash sum.
+        cash.setLedgerLinked(cashLedger != null);
         cash = cashDao.save(cash);
         entityManager.flush();
         audit(cash, "CREATE", null);
+        if (cashLedger != null) {
+            UserEntity client = projectClient(proforma);
+            cashLedger.recordSystemEntry(new CashLedgerService.SystemEntry(
+                    SystemSource.PROFORMA_CASH, cash.getId(), input.cashAccountId(), CashLedgerService.DEFAULT_CURRENCY,
+                    input.amount(), input.paidOn(), client == null ? null : client.getName(), proforma.getNumber(),
+                    LinkRequest.of(LinkKind.PROFORMA_PAYMENT, input.amount()).withClientProforma(proforma.getId()),
+                    CashDirection.INCOME, client == null ? null : client.getId(), receiver));
+        }
         recompute.recompute(proforma.getId());
         return view(cash);
+    }
+
+    /** The first client member of the proforma's project (the payer of its cash), or null. */
+    private UserEntity projectClient(ClientProformaEntity proforma) {
+        if (proforma.getProject() == null) {
+            return null;
+        }
+        List<UserEntity> clients = entityManager.createQuery(
+                "select u from ProjectMemberEntity m join m.user u join m.projectRole r "
+                        + "where m.projectId = :projectId and r.code = 'CLIENT' order by m.id", UserEntity.class)
+                .setParameter("projectId", proforma.getProject().getId())
+                .setMaxResults(1)
+                .getResultList();
+        return clients.isEmpty() ? null : clients.get(0);
     }
 
     @Transactional
@@ -149,6 +191,10 @@ public class ProformaCashPaymentService {
         cash.setVoidedAt(OffsetDateTime.now(clock));
         cashDao.save(cash);
         entityManager.flush();
+        if (cash.isLedgerLinked() && cashLedger != null) {
+            // R1 #1: the voided cash leaves the cash ledger with its link.
+            cashLedger.deleteSystemEntry(SystemSource.PROFORMA_CASH, cash.getId());
+        }
         audit(cash, "UPDATE", before);
         recompute.recompute(proforma.getId());
         return view(cash);

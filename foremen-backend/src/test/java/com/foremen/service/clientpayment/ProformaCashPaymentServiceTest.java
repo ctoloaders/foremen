@@ -114,6 +114,53 @@ class ProformaCashPaymentServiceTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void addWritesASystemCashIncomeLinkedToTheProformaAndVoidRemovesIt() {
+        // FOR-11-07 bug-report R1 #1
+        var ledger = mock(com.foremen.service.bank.cash.CashLedgerService.class);
+        service.setCashLedger(ledger);
+        UserEntity client = new UserEntity();
+        client.setId(44L);
+        client.setName("Jan Klient");
+        jakarta.persistence.TypedQuery<UserEntity> query = mock(jakarta.persistence.TypedQuery.class);
+        when(em.createQuery(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq(UserEntity.class)))
+                .thenReturn(query);
+        when(query.setParameter(org.mockito.ArgumentMatchers.anyString(), any())).thenReturn(query);
+        when(query.setMaxResults(org.mockito.ArgumentMatchers.anyInt())).thenReturn(query);
+        when(query.getResultList()).thenReturn(java.util.List.of(client));
+        when(cashDao.save(any())).thenAnswer(i -> {
+            ClientProformaCashPaymentEntity c = i.getArgument(0);
+            if (c.getId() == null) {
+                c.setId(81L);
+            }
+            return c;
+        });
+        proforma.setNumber("PF/2026/000001");
+
+        service.add(3L, new CashInput(new BigDecimal("40.00"), TODAY, null, null, 12L));
+
+        var entry = org.mockito.ArgumentCaptor.forClass(com.foremen.service.bank.cash.CashLedgerService.SystemEntry.class);
+        verify(ledger).recordSystemEntry(entry.capture());
+        var e = entry.getValue();
+        assertThat(e.source()).isEqualTo(com.foremen.dao.model.SystemSource.PROFORMA_CASH);
+        assertThat(e.sourceId()).isEqualTo(81L);
+        assertThat(e.accountId()).isEqualTo(12L);
+        assertThat(e.direction()).isEqualTo(com.foremen.service.bank.cash.CashDirection.INCOME);
+        assertThat(e.payerUserId()).isEqualTo(44L);
+        assertThat(e.receivedByUserId()).isEqualTo(7L);
+        assertThat(e.counterparty()).isEqualTo("Jan Klient");
+        assertThat(e.link().clientProformaId()).isEqualTo(5L);
+        var saved = org.mockito.ArgumentCaptor.forClass(ClientProformaCashPaymentEntity.class);
+        verify(cashDao).save(saved.capture());
+        assertThat(saved.getValue().isLedgerLinked()).isTrue();
+
+        ClientProformaCashPaymentEntity row = saved.getValue();
+        when(cashDao.findById(81L)).thenReturn(Optional.of(row));
+        service.voidPayment(3L, 81L, "mistake");
+        verify(ledger).deleteSystemEntry(com.foremen.dao.model.SystemSource.PROFORMA_CASH, 81L);
+    }
+
+    @Test
     void addRejectsNonPositiveOrOverPrecisionAmount() {
         for (String amount : new String[] {"0.00", "-1.00", "1.005"}) {
             assertThatThrownBy(() -> service.add(3L, new CashInput(new BigDecimal(amount), TODAY, null, null)))

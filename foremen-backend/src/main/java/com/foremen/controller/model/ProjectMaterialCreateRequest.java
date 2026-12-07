@@ -5,7 +5,6 @@ import java.util.Set;
 
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
-import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
@@ -20,7 +19,7 @@ public record ProjectMaterialCreateRequest(
     @NotNull Long materialId,
     Long typeId,
     Long producerId,
-    @NotEmpty Set<Long> offerPackageIds,
+    Set<Long> offerPackageIds,
     @NotNull Long unitId,
     @Size(max = 255) String model,
     @Size(max = 255) String sku,

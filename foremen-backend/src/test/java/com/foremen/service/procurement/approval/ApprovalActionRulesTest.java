@@ -78,7 +78,9 @@ class ApprovalActionRulesTest {
 
     @Test
     void managerOnPlannedAgreedCanSend() {
-        assertThat(staff("MANAGER", SourcingPath.AGREED, PLANNED, null, 0)).containsExactly(StaffAction.SEND);
+        // FOR-11-07b bug-report R6 #24: an analog may also be proposed before the first send.
+        assertThat(staff("MANAGER", SourcingPath.AGREED, PLANNED, null, 0))
+                .containsExactly(StaffAction.SEND, StaffAction.PROPOSE_ANALOG);
     }
 
     @Test

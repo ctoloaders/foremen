@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+        FOR-07-04 bug-report Round 5 #1: a cash entry may name its payer (a client user) and the user who received
+        the cash. FOR-11-07 bug-report Round 1 #1: "paid in cash" on a proforma writes a SYSTEM cash income
+        (system_source PROFORMA_CASH, system_source_id = the cash payment id) linked to the proforma; such a cash
+        payment is counted through its link, so it is flagged ledger_linked and left out of the cash sum.
+        Existing cash payments stay as they are (ledger_linked false). All steps are guarded.
+    -->
+    <changeSet id="402-1-bank-transactions-payer-receiver" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="bank_transactions" columnName="payer_user_id"/></not>
+        </preConditions>
+        <addColumn tableName="bank_transactions">
+            <column name="payer_user_id" type="bigint">
+                <constraints nullable="true" foreignKeyName="fk_bank_transactions_payer_user"
+                             referencedTableName="users" referencedColumnNames="id" deleteCascade="false"/>
+            </column>
+            <column name="received_by_user_id" type="bigint">
+                <constraints nullable="true" foreignKeyName="fk_bank_transactions_received_by_user"
+                             referencedTableName="users" referencedColumnNames="id" deleteCascade="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+    <changeSet id="402-2-bank-transactions-system-source-proforma-cash" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM pg_constraint
+                WHERE conname = 'ck_bank_transactions_system_source'
+                  AND pg_get_constraintdef(oid) LIKE '%PROFORMA_CASH%'
+            </sqlCheck>
+        </preConditions>
+        <sql>
+            ALTER TABLE bank_transactions DROP CONSTRAINT IF EXISTS ck_bank_transactions_system_source;
+            ALTER TABLE bank_transactions ADD CONSTRAINT ck_bank_transactions_system_source CHECK (
+                system_source IS NULL OR system_source IN ('PAYROLL_PAYOUT', 'PROCUREMENT_CASH', 'PROFORMA_CASH')
+            );
+        </sql>
+    </changeSet>
+    <changeSet id="402-3-proforma-cash-ledger-linked" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="client_proforma_cash_payments" columnName="ledger_linked"/></not>
+        </preConditions>
+        <addColumn tableName="client_proforma_cash_payments">
+            <column name="ledger_linked" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

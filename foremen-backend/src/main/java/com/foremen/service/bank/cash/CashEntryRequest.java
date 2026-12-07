@@ -18,5 +18,11 @@ import com.foremen.service.bank.link.LinkRequest;
  * @param link             optional link created in the same transaction (create only)
  */
 public record CashEntryRequest(Long accountId, CashDirection direction, BigDecimal amount, LocalDate date,
-                               String counterpartyName, String title, LinkRequest link) {
+                               String counterpartyName, String title, LinkRequest link,
+                               /* FOR-07-04 bug-report R5 #1: optional payer (a client user) and receiver. */
+                               Long payerUserId, Long receivedByUserId) {
+    public CashEntryRequest(Long accountId, CashDirection direction, BigDecimal amount, LocalDate date,
+                            String counterpartyName, String title, LinkRequest link) {
+        this(accountId, direction, amount, date, counterpartyName, title, link, null, null);
+    }
 }

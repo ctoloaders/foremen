@@ -15,7 +15,7 @@ public interface ClientProformaCashPaymentDao extends AdminDao<ClientProformaCas
 
     /** Σ of the non-void cash payments of a proforma; 0 when none. */
     @Query("SELECT COALESCE(SUM(c.amount), 0) FROM ClientProformaCashPaymentEntity c "
-            + "WHERE c.proforma.id = :proformaId AND c.voided = false")
+            + "WHERE c.proforma.id = :proformaId AND c.voided = false AND c.ledgerLinked = false")
     BigDecimal sumActiveByProformaId(@Param("proformaId") Long proformaId);
 
     @Query("SELECT c FROM ClientProformaCashPaymentEntity c WHERE c.proforma.id = :proformaId ORDER BY c.id")

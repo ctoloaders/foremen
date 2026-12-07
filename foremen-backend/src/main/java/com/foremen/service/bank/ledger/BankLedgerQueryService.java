@@ -287,7 +287,11 @@ public class BankLedgerQueryService {
                 txn.getIngestedAt(), txn.getCreatedByUser(), linked, remaining,
                 suggestions.stream().map(this::suggestionView).toList(),
                 includeProviderPayload ? txn.getCounterpartyRaw() : null,
-                includeProviderPayload ? txn.getProviderPayload() : null);
+                includeProviderPayload ? txn.getProviderPayload() : null,
+                txn.getPayerUser() == null ? null : txn.getPayerUser().getId(),
+                txn.getPayerUser() == null ? null : txn.getPayerUser().getName(),
+                txn.getReceivedByUser() == null ? null : txn.getReceivedByUser().getId(),
+                txn.getReceivedByUser() == null ? null : txn.getReceivedByUser().getName());
     }
 
     // ============================================================================================

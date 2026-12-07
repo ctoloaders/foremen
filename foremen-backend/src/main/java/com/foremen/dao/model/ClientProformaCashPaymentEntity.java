@@ -55,4 +55,10 @@ public class ClientProformaCashPaymentEntity extends BaseEntity {
 
     @Column(name = "voided_at")
     private OffsetDateTime voidedAt;
+    /**
+     * FOR-11-07 bug-report R1 #1: the payment has a SYSTEM cash income linked to the proforma; it is counted
+     * through that link, not through the cash sum.
+     */
+    @Column(name = "ledger_linked", nullable = false)
+    private boolean ledgerLinked;
 }

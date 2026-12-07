@@ -544,71 +544,167 @@ public class ProjectMaterialAiService {
             throw new ForemenApiException(HttpStatus.UNPROCESSABLE_ENTITY, "error.materialAi.import.refused",
                     first.status());
         }
-        url = first.finalUrl();
-        String page = pageText(first.html());
-        // FOR-11-07b bug-report R2 #16, stage 3: the manufacturer and the seller are parsed only here.
-        String raw = ask("Extract a product from this page as JSON {model,manufacturer,sellerName,sellerNip,"
-                + "purchasePrice}. sellerNip is digits only or null. JSON only.\n" + page, false).text();
-        String model = url;
-        String sellerName = host(url);
+        return importHtml(project, first.finalUrl(), first.html());
+    }
+
+    /**
+     * FOR-11-07b bug-report R6 #26 (bookmarklet): the product page as the user's own browser sees it — its address
+     * and the HTML (structured data, meta tags and visible text) the bookmarklet collected. Used for shops that
+     * refuse our server (403).
+     */
+    @Transactional
+    public Imported importPage(Long projectId, String url, String html) {
+        ProjectEntity project = project(projectId);
+        if (html == null || html.isBlank()) {
+            throw new ForemenApiException(HttpStatus.UNPROCESSABLE_ENTITY, "error.materialAi.import.empty");
+        }
+        String link = url != null && publicHttp(url) ? url : null;
+        return importHtml(project, link, html.length() > 2_000_000 ? html.substring(0, 2_000_000) : html);
+    }
+
+    /** Mime types the model reads as they are (pictures and PDF). */
+    private static final java.util.Set<String> INLINE_TYPES = java.util.Set.of("image/png", "image/jpeg", "image/webp", "image/gif",
+            "image/heic", "image/heif", "application/pdf");
+
+    /**
+     * FOR-11-07b bug-report R6 #26 (file): any file about the product — a screenshot or photo, a PDF, a text file, an
+     * office document (docx / xlsx / pptx / odt / ods), a saved web page. Pictures and PDF go to the model as they
+     * are; the other files are read as text first. A picture also becomes the material photo.
+     */
+    @Transactional
+    public Imported importFile(Long projectId, String fileName, String mimeType, byte[] bytes, String url) {
+        ProjectEntity project = project(projectId);
+        if (bytes == null || bytes.length == 0) {
+            throw new ForemenApiException(HttpStatus.UNPROCESSABLE_ENTITY, "error.materialAi.import.empty");
+        }
+        String type = mimeType == null ? "" : mimeType.toLowerCase(Locale.ROOT).split(";")[0].trim();
+        String name = fileName == null ? "" : fileName.toLowerCase(Locale.ROOT);
+        String link = url != null && publicHttp(url) ? url : null;
+        if (type.startsWith("text/html") || name.endsWith(".html") || name.endsWith(".htm")
+                || name.endsWith(".mhtml") || name.endsWith(".mht")) {
+            return importHtml(project, link, new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
+        }
+        String photoKey = null;
+        String raw;
+        if (INLINE_TYPES.contains(type) || name.matches(".*\\.(png|jpe?g|webp|gif|pdf)$")) {
+            String inline = !type.isEmpty() && INLINE_TYPES.contains(type) ? type
+                    : name.endsWith(".pdf") ? "application/pdf"
+                    : name.endsWith(".png") ? "image/png" : name.endsWith(".webp") ? "image/webp"
+                    : name.endsWith(".gif") ? "image/gif" : "image/jpeg";
+            raw = askWithFile(EXTRACT_PROMPT + " The attachment is a screenshot, photo or document about the product.",
+                    inline, bytes);
+            if (inline.startsWith("image/") && images.isConfigured()) {
+                String stored = storedType(imageType(inline, bytes));
+                if (stored != null && bytes.length <= 5_000_000) {
+                    try {
+                        photoKey = images.store(new BytesMultipart(bytes, stored), "finishing-materials");
+                    } catch (Exception ex) {
+                        log.warn("Could not store the uploaded picture: {}", ex.toString());
+                    }
+                }
+            }
+        } else {
+            String text = OfficeText.extract(name, type, bytes);
+            if (text == null || text.isBlank()) {
+                throw new ForemenApiException(HttpStatus.UNPROCESSABLE_ENTITY, "error.materialAi.import.unreadable");
+            }
+            raw = ask(EXTRACT_PROMPT + "\n" + (text.length() > 15_000 ? text.substring(0, 15_000) : text), false).text();
+        }
+        Extracted fields = parseExtracted(raw, link, null);
+        if (link == null && fields.url() != null && publicHttp(fields.url())) {
+            link = fields.url();
+        }
+        return createMaterial(project, link, fields, photoKey);
+    }
+
+    /** The extraction prompt of an import (stays in code, like the page-extract prompt). */
+    private static final String EXTRACT_PROMPT = "Extract a product from this page as JSON {model,manufacturer,"
+            + "sellerName,sellerNip,purchasePrice,url}. purchasePrice is the gross price in PLN as a number; url is the "
+            + "product page address when it is shown; sellerNip is digits only or null. JSON only.";
+
+    /** What an import read about the product. */
+    private record Extracted(String model, String manufacturer, String sellerName, String nip, BigDecimal price,
+                             String url) {
+    }
+
+    private Extracted parseExtracted(String raw, String link, String fallbackTitle) {
+        String model = null;
+        String sellerName = null;
         String nip = null;
         String manufacturer = null;
+        String url = null;
         BigDecimal price = BigDecimal.ZERO;
         try {
             JsonNode node = JSON.readTree(extractJson(raw));
-            if (text(node, "model") != null) {
-                model = text(node, "model");
-            }
-            if (text(node, "sellerName") != null) {
-                sellerName = text(node, "sellerName");
-            }
+            model = text(node, "model");
+            sellerName = text(node, "sellerName");
             nip = digits(text(node, "sellerNip"));
             manufacturer = text(node, "manufacturer");
+            url = text(node, "url");
             if (node.hasNonNull("purchasePrice")) {
-                price = new BigDecimal(node.get("purchasePrice").asText("0"));
+                BigDecimal parsed = amountOf(tidyPrice(node.get("purchasePrice").asText("0").replace(",", ".")));
+                price = parsed == null ? BigDecimal.ZERO : parsed;
             }
         } catch (Exception ignored) {
-            String title = titleOf(page);
-            if (title != null) {
-                model = title;
+            // the fallbacks below apply
+        }
+        if (model == null) {
+            model = firstText(fallbackTitle, link);
+        }
+        return new Extracted(model, manufacturer, sellerName, nip, price, url);
+    }
+
+    /** The import of a product page's HTML (opened by our server, or sent by the user's browser). */
+    private Imported importHtml(ProjectEntity project, String url, String html) {
+        String page = pageText(html);
+        // FOR-11-07b bug-report R2 #16, stage 3: the manufacturer and the seller are parsed only here.
+        String raw = ask(EXTRACT_PROMPT + "\n" + page, false).text();
+        JsonNode product = productNode(html);
+        String pageTitle = firstText(product == null ? null : text(product, "name"), titleOf(html));
+        Extracted fields = parseExtracted(raw, url, pageTitle == null ? null : unescape(pageTitle));
+        String link = url;
+        if (link == null && fields.url() != null && publicHttp(fields.url())) {
+            link = fields.url();
+        }
+        String imageUrl = link == null ? null : imageCandidate(html, product, link);
+        if (imageUrl == null) {
+            log.warn("Product page has no usable picture: {}", link);
+        }
+        String photoKey = storePageImage(imageUrl);
+        String manufacturer = fields.manufacturer() != null ? fields.manufacturer()
+                : unescape(firstText(brandOf(product), metaBrand(html)));
+        BigDecimal price = fields.price();
+        if (price.signum() <= 0) {
+            // R4 #22: the price printed on the page when the model found none.
+            BigDecimal shown = amountOf(tidyPrice(firstText(priceOf(product), metaPrice(html))));
+            if (shown != null) {
+                price = shown;
             }
         }
-        MaterialSellerEntity seller = reuseSeller(sellerName, nip, host(url));
+        return createMaterial(project, link, new Extracted(fields.model(), manufacturer, fields.sellerName(),
+                fields.nip(), price, fields.url()), photoKey);
+    }
+
+    /** The project-specific material of an import. */
+    private Imported createMaterial(ProjectEntity project, String link, Extracted fields, String photoKey) {
+        String sellerHost = link == null ? null : host(link);
+        String sellerName = firstText(fields.sellerName(), sellerHost);
+        if (sellerName == null) {
+            throw new ForemenApiException(HttpStatus.UNPROCESSABLE_ENTITY, "error.materialAi.import.noSeller");
+        }
+        MaterialSellerEntity seller = reuseSeller(sellerName, fields.nip(), sellerHost);
         FinishingMaterialEntity material = new FinishingMaterialEntity();
         material.setProject(project);
         material.setSeller(seller);
         material.setCategory(first(MaterialCategoryEntity.class));
         material.setMaterial(first(MaterialEntity.class));
         material.setUnit(first(MeasurementUnitEntity.class));
-        material.setLink(trim(url, 1024));
-        String photoKey = null;
-        Opened opened = first;
-        JsonNode product = productNode(opened.html());
-        String imageUrl = imageCandidate(opened.html(), product, opened.finalUrl());
-        if (imageUrl == null) {
-            log.warn("Product page has no usable picture: {}", opened.finalUrl());
+        material.setLink(link == null ? null : trim(link, 1024));
+        if (fields.manufacturer() != null && !fields.manufacturer().isBlank()) {
+            material.setProducer(reuseProducer(fields.manufacturer().strip()));
         }
-        photoKey = storePageImage(imageUrl);
-        if (model.equals(url)) {
-            String title = firstText(product == null ? null : text(product, "name"), titleOf(opened.html()));
-            if (title != null) {
-                model = unescape(title);
-            }
-        }
-        if (manufacturer == null) {
-            manufacturer = unescape(firstText(brandOf(product), metaBrand(opened.html())));
-        }
-        if (price.signum() <= 0) {
-            // R4 #22: the price printed on the page when the model found none.
-            BigDecimal shown = amountOf(tidyPrice(firstText(priceOf(product), metaPrice(opened.html()))));
-            if (shown != null) {
-                price = shown;
-            }
-        }
-        if (manufacturer != null && !manufacturer.isBlank()) {
-            material.setProducer(reuseProducer(manufacturer.strip()));
-        }
-        material.setModel(trim(model, 255));
+        BigDecimal price = fields.price() == null ? BigDecimal.ZERO : fields.price();
+        material.setModel(trim(firstText(fields.model(), sellerName), 255));
         material.setPhoto(photoKey);
         material.setPurchasePrice(price);
         material.setCostNet(price);
@@ -620,13 +716,25 @@ public class ProjectMaterialAiService {
                 displayUrl(photoKey), price.signum() > 0 ? price : null);
     }
 
+    private ProjectEntity project(Long projectId) {
+        ProjectEntity project = projectId == null ? null : entityManager.find(ProjectEntity.class, projectId);
+        if (project == null) {
+            throw new ForemenApiException(HttpStatus.NOT_FOUND, "error.entity.not.found", projectId);
+        }
+        return project;
+    }
+
     /** {@code 288.98 PLN} → 288.98; null for a missing or non-PLN price. */
     static BigDecimal amountOf(String tidy) {
-        if (tidy == null || !tidy.endsWith(" PLN")) {
+        if (tidy == null) {
+            return null;
+        }
+        Matcher m = Pattern.compile("^([0-9]+(?:\\.[0-9]+)?) (?i:PLN|zł|zl)$").matcher(tidy.trim());
+        if (!m.matches()) {
             return null;
         }
         try {
-            return new BigDecimal(tidy.substring(0, tidy.length() - 4));
+            return new BigDecimal(m.group(1));
         } catch (NumberFormatException ex) {
             return null;
         }
@@ -834,6 +942,36 @@ public class ProjectMaterialAiService {
                 }
             }
             return new Answer("[]", List.of());
+        }
+    }
+
+    /**
+     * FOR-11-07b bug-report R6 #26: one call with a file the model reads as it is (a picture or a PDF);
+     * {@code "{}"} when the model is not configured or the call fails.
+     */
+    private String askWithFile(String prompt, String mimeType, byte[] bytes) {
+        EstimateAiProperties.Llm llm = estimateAi.llm();
+        if (llm == null || llm.stub() || (blank(llm.apiKey()) && blank(llm.project()))) {
+            return "{}";
+        }
+        EstimateAiProperties.Credentials credentials = llm.credentials();
+        Client client = GeminiClientFactory.build(llm.apiKey(), llm.project(), llm.location(),
+                credentials == null ? null : credentials.path(),
+                credentials == null ? null : credentials.location());
+        try {
+            String fallback = llm.model() == null || llm.model().isBlank() ? "gemini-2.5-flash" : llm.model();
+            com.google.genai.types.Content content = com.google.genai.types.Content.fromParts(
+                    com.google.genai.types.Part.fromText(prompt),
+                    com.google.genai.types.Part.fromBytes(bytes, mimeType));
+            GenerateContentResponse response = client.models.generateContent(
+                    aiConfig.model(AiFeatureCode.MATERIAL_ANALOG, fallback), content,
+                    GenerateContentConfig.builder()
+                            .httpOptions(com.google.genai.types.HttpOptions.builder().timeout(90_000).build())
+                            .build());
+            return response.text() == null ? "{}" : response.text();
+        } catch (Exception ex) {
+            log.warn("File import call failed: {}", ex.toString());
+            return "{}";
         }
     }
 

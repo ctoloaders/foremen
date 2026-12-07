@@ -243,7 +243,8 @@ public class ClientPaymentController {
     public ResponseEntity<ProformaCashPaymentService.CashPaymentView> addCashPayment(
             @PathVariable Long id, @Valid @RequestBody ProformaCashPaymentRequest request) {
         return ResponseEntity.ok(cashPaymentService.add(id, new ProformaCashPaymentService.CashInput(
-                request.amount(), request.paidOn(), request.receivedByUserId(), request.note())));
+                request.amount(), request.paidOn(), request.receivedByUserId(), request.note(),
+                request.cashAccountId())));
     }
 
     /** FOR-11-07 (R4.4): voids a cash payment; the reason is mandatory. */
@@ -426,7 +427,9 @@ public class ClientPaymentController {
 
     /** FOR-11-07 (R4.3): body of {@code POST /{id}/cash-payments}. */
     public record ProformaCashPaymentRequest(@NotNull BigDecimal amount, @NotNull LocalDate paidOn,
-                                             Long receivedByUserId, @Size(max = 500) String note) {
+                                             Long receivedByUserId, @Size(max = 500) String note,
+                                             /* FOR-11-07 bug-report R1 #1: the cash account (null → default). */
+                                             Long cashAccountId) {
     }
 
     /** FOR-11-07 (R4.4): body of {@code POST /{id}/cash-payments/{cashId}/void}; a blank reason answers 400. */

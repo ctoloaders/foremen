@@ -610,7 +610,8 @@ public class PositionApprovalService implements ProjectScopedService<PositionApp
             saveRoundChange(suggestion);
         }
 
-        if (position.getStatus() == PositionStatus.ACCEPTED) {
+        // FOR-11-07b bug-report R6 #24: an analog of a not yet sent (PLANNED) position is its first proposal.
+        if (position.getStatus() == PositionStatus.ACCEPTED || position.getStatus() == PositionStatus.PLANNED) {
             lifecycleService.transition(position.getId(), PositionStatus.PROPOSED, Actor.SYSTEM);
         }
         setDeadline(position, cmd.decisionDeadline());
