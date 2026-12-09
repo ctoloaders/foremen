@@ -56,9 +56,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.ResourceBundle;
 import java.util.Set;
 
 /**
@@ -704,7 +707,7 @@ public class ProjectMemberService
         // NotificationService failure (R18.7). The body carries the project id + assigned Project_Role
         // code (the role name is resolved on the frontend, R18.9); no tags / no rate / cost (R18.12).
         emitTeamNotification(userId, NOTIFICATION_MEMBER_ASSIGNED,
-                notificationBody(projectId, "role=" + (companyRole == null ? null : companyRole.getCode())),
+                projectId, teamDetail("role", companyRole),
                 workspaceDeepLink(projectId));
         return saved;
     }
@@ -808,7 +811,7 @@ public class ProjectMemberService
         projectAccessCache.invalidate(userId);
 
         emitTeamNotification(userId, NOTIFICATION_MEMBER_ASSIGNED,
-                notificationBody(projectId, "role=" + (companyRole == null ? null : companyRole.getCode())),
+                projectId, teamDetail("role", companyRole),
                 workspaceDeepLink(projectId));
         return saved;
     }
@@ -875,7 +878,7 @@ public class ProjectMemberService
         // The creator IS the acting caller, so emitTeamNotification suppresses the self-notification
         // (R18.4) — no notification row is created for a self-assignment.
         emitTeamNotification(userId, NOTIFICATION_MEMBER_ASSIGNED,
-                notificationBody(projectId, "role=" + (companyRole == null ? null : companyRole.getCode())),
+                projectId, teamDetail("role", companyRole),
                 workspaceDeepLink(projectId));
         return saved;
     }
@@ -1005,7 +1008,7 @@ public class ProjectMemberService
         // It carries the project id + removed Project_Role code and has NO deep-link (R18.3).
         // Suppressed for a self-removal (R18.4) and swallowed on a NotificationService failure (R18.7).
         emitTeamNotification(userId, NOTIFICATION_MEMBER_REMOVED,
-                notificationBody(projectId, "role=" + removedRoleCode),
+                projectId, teamDetail("role", removedRole),
                 null);
     }
 
@@ -1545,7 +1548,7 @@ public class ProjectMemberService
         // carries the project id + new Assignment_Status (name resolved on the frontend, R18.9).
         // Suppressed for a self-operation (R18.4) and swallowed on a NotificationService failure (R18.7).
         emitTeamNotification(userId, NOTIFICATION_STATUS_CHANGED,
-                notificationBody(projectId, "assignmentStatus=" + target.name()),
+                projectId, teamDetail("status", target.name()),
                 workspaceDeepLink(projectId));
         return toView(saved);
     }
@@ -1695,8 +1698,7 @@ public class ProjectMemberService
         // cost, and no tags (R18.10, R18.12). Suppressed for a self-change (R18.4) and swallowed on a
         // NotificationService failure (R18.7).
         emitTeamNotification(userId, NOTIFICATION_WORKER_TYPE_CHANGED,
-                notificationBody(projectId, "workerType="
-                        + (typeHolder.workerType == null ? null : typeHolder.workerType.getCode())),
+                projectId, teamDetail("workerType", typeHolder.workerType),
                 workspaceDeepLink(projectId));
         return toView(saved);
     }
@@ -1899,7 +1901,8 @@ public class ProjectMemberService
      * @param body            the message body carrying the project/role/status/worker-type identity
      * @param deepLink        the Workspace_Shell deep-link, or {@code null} for a remove (R18.3)
      */
-    private void emitTeamNotification(Long recipientUserId, String type, String body, String deepLink) {
+    private void emitTeamNotification(Long recipientUserId, String type, Long projectId,
+                                      Map<String, Object> detail, String deepLink) {
         if (recipientUserId == null) {
             return;
         }
@@ -1907,11 +1910,67 @@ public class ProjectMemberService
             return; // R18.4: no notification for a self-operation.
         }
         try {
-            notificationService.create(recipientUserId, type, body, deepLink);
+            Locale locale = userDao.findById(recipientUserId)
+                    .map(UserEntity::getLocale).orElse(null);
+            notificationService.create(recipientUserId, type,
+                    teamParams(projectId, detail, locale), null, deepLink);
         } catch (Exception e) {
             // R18.7: a NotificationService failure is log-only — never propagate, never roll back the
             // committed membership change, and still return the normal success response.
             log.error("Failed to emit team notification (type {}) to user {}", type, recipientUserId, e);
+        }
+    }
+
+    /** One raw detail (role / status / workerType) for a team notification; resolved per recipient locale. */
+    private static Map<String, Object> teamDetail(String key, Object value) {
+        Map<String, Object> m = new HashMap<>(2);
+        m.put(key, value);
+        return m;
+    }
+
+    /**
+     * Template params for a team notification (R8.10, R16.6): {@code project} (name, else {@code #id})
+     * plus the one detail param, as a display name in the recipient's locale (entity name_ru / name_pl,
+     * status label from the {@code notification.team.status.*} bundle keys, else the raw code).
+     */
+    private Map<String, Object> teamParams(Long projectId, Map<String, Object> detail, Locale locale) {
+        boolean pl = locale != null && "pl".equalsIgnoreCase(locale.getLanguage());
+        Map<String, Object> params = new HashMap<>();
+        String project = projectId == null ? null
+                : projectDao.findById(projectId).map(ProjectEntity::getName).orElse(null);
+        if (project == null || project.isBlank()) {
+            project = projectId == null ? "" : "#" + projectId;
+        }
+        params.put("project", project);
+        for (Map.Entry<String, Object> e : detail.entrySet()) {
+            Object v = e.getValue();
+            String label;
+            if (v instanceof RoleEntity r) {
+                label = firstNonBlank(pl ? r.getNamePL() : r.getNameRU(), r.getCode());
+            } else if (v instanceof WorkerTypeEntity w) {
+                label = firstNonBlank(pl ? w.getNamePL() : w.getNameRU(), w.getCode());
+            } else if ("status".equals(e.getKey()) && v != null) {
+                label = statusLabel(v.toString(), pl);
+            } else {
+                label = v == null ? "" : v.toString();
+            }
+            params.put(e.getKey(), label == null ? "" : label);
+        }
+        return params;
+    }
+
+    private static String firstNonBlank(String a, String b) {
+        return a != null && !a.isBlank() ? a : b;
+    }
+
+    private static String statusLabel(String status, boolean pl) {
+        try {
+            ResourceBundle bundle = ResourceBundle.getBundle("messages",
+                    pl ? Locale.ROOT : Locale.forLanguageTag("ru"),
+                    ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES));
+            return bundle.getString("notification.team.status." + status);
+        } catch (RuntimeException e) {
+            return status;
         }
     }
 
@@ -1939,25 +1998,6 @@ public class ProjectMemberService
      */
     private static String workspaceDeepLink(Long projectId) {
         return projectId == null ? null : "/projects/" + projectId;
-    }
-
-    /**
-     * Builds the identity body for a team notification (Requirement 18 criteria 1, 2, 3, 10, 12). The
-     * localized Notification_Type title and the Project_Role / Assignment_Status / Worker_Type names
-     * are resolved from i18n keys on the frontend (R18.9); this body carries the stable identifiers
-     * (project id and the relevant code) so the message names the concrete subject. It carries
-     * <b>no</b> Assignment_Tag and no Worker_Type other than the one of criterion 10 (R18.12), and no
-     * tier percentage, rate, or cost (R18.10) — none of those are read here.
-     */
-    private static String notificationBody(Long projectId, String detail) {
-        List<String> parts = new ArrayList<>(2);
-        if (projectId != null) {
-            parts.add("projectId=" + projectId);
-        }
-        if (detail != null && !detail.isBlank()) {
-            parts.add(detail);
-        }
-        return parts.isEmpty() ? null : String.join(" ", parts);
     }
 
     // --- Individual canonical checks wired by task 6.1 ---

@@ -321,7 +321,7 @@ class AdminControllerDefaultMethodsTest {
 
         ResponseEntity<Void> result = controller.deleteById(id);
 
-        assertThat(result.getStatusCode().value()).isEqualTo(200);
+        assertThat(result.getStatusCode().value()).isEqualTo(204);
         verify(service).deleteById(id);
     }
 
@@ -335,7 +335,7 @@ class AdminControllerDefaultMethodsTest {
 
         ResponseEntity<Void> result = controller.setPropertiesToNull(id, properties);
 
-        assertThat(result.getStatusCode().value()).isEqualTo(200);
+        assertThat(result.getStatusCode().value()).isEqualTo(204);
         verify(service).setPropertiesToNull(id, properties);
     }
 

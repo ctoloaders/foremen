@@ -191,7 +191,9 @@ class GeminiWidgetDraftClientTest {
                 .contains("aggregatable");
 
         Map<String, Object> schema = WidgetDraftSchemas.draft(REQUEST.catalog(), REQUEST.routes());
-        assertThat(schema.toString()).contains("PROJECTS").contains("status").contains("/users")
+        // Field names are free strings in the schema (a catalog-wide enum made it too large for Gemini);
+        // they are checked by the config validator instead.
+        assertThat(schema.toString()).contains("PROJECTS").contains("/users")
                 .contains("SINGLE_PROJECT");
     }
 

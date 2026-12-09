@@ -43,7 +43,11 @@ public final class DatasetCoverage {
             Map.entry("DASHBOARD_WIDGETS", "widget definitions are dashboard configuration, not business data"),
             Map.entry("WORK_EXECUTORS", "reference directory of contract executors (legal data, bank accounts), no dashboard value (FOR-05-14 R1.8)"),
             Map.entry("CLIENT_PROFILES", "personal data of clients (NIP, address, phone, e-mail), never exposed to dashboards or the AI assistant (FOR-05-14 R2.8)"),
-            Map.entry("AI_SETTINGS", "AI model and instruction configuration, not business data"));
+            Map.entry("AI_SETTINGS", "AI model and instruction configuration, not business data"),
+            Map.entry("NOTIFICATION_CHANNELS", "per-user channel preferences and linked chat/phone addresses, personal data never exposed to dashboards (FOR-05-07c R15.5)"),
+            Map.entry("NOTIFICATION_DELIVERY_LOG", "technical delivery log with rendered message bodies, never exposed to dashboards or the AI assistant (FOR-05-07c R15.5)"),
+            Map.entry("MESSAGE_TEMPLATES", "notification text configuration, not business data (FOR-05-07c R15.5)"),
+            Map.entry("NOTIFICATION_CHANNELS_ADMIN", "per-user delivery settings, not business data (FOR-05-07c R21)"));
 
     public static Set<String> excludedCodes() {
         return EXCLUDED.keySet();

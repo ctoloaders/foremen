@@ -156,6 +156,7 @@ class ClientMessagesAbacStartupIntegrationTest {
     @AfterEach
     void cleanUp() {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            entityManager.createNativeQuery("DELETE FROM notification_delivery_log").executeUpdate();
             // Notifications reference users; drop them first (recipient belongs to a per-run user).
             entityManager.createQuery(
                             "delete from NotificationEntity n where n.recipient.id in "

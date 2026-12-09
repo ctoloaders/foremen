@@ -16,6 +16,8 @@ import com.foremen.service.offer.NotificationService;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
@@ -34,7 +36,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
  * context).
  *
  * <p>The emitter is a pure mapper: it turns one {@link AmendmentLifecycleEvent} into one
- * {@link NotificationService#create(Long, String, String, String)} call per recipient, mapping the
+ * {@link NotificationService#create(Long, String, java.util.Map, String, String)} call per recipient, mapping the
  * {@link Trigger} to its {@code notification.amendment.*} i18n key and attaching the clickable
  * Aneksy-tab deep-link {@code /projects/{projectId}/amendments} (R7.3, R7.5). These tests assert:
  *
@@ -81,10 +83,10 @@ class AmendmentNotificationEmitterTest {
         emitter.onAmendmentLifecycle(event(Trigger.SENT_FOR_SIGNING, RECIPIENTS));
 
         verify(notificationService).create(eq(OWNER_MANAGER_ID),
-                eq("notification.amendment.sentForSigning"), anyString(), eq(EXPECTED_DEEP_LINK));
+                eq("notification.amendment.sentForSigning"), anyMap(), isNull(), eq(EXPECTED_DEEP_LINK));
         verify(notificationService).create(eq(FINANCIER_ID),
-                eq("notification.amendment.sentForSigning"), anyString(), eq(EXPECTED_DEEP_LINK));
-        verify(notificationService, times(2)).create(anyLong(), anyString(), anyString(), anyString());
+                eq("notification.amendment.sentForSigning"), anyMap(), isNull(), eq(EXPECTED_DEEP_LINK));
+        verify(notificationService, times(2)).create(anyLong(), anyString(), anyMap(), isNull(), anyString());
     }
 
     @Test
@@ -93,10 +95,10 @@ class AmendmentNotificationEmitterTest {
         emitter.onAmendmentLifecycle(event(Trigger.REOPENED, RECIPIENTS));
 
         verify(notificationService).create(eq(OWNER_MANAGER_ID),
-                eq("notification.amendment.reopened"), anyString(), eq(EXPECTED_DEEP_LINK));
+                eq("notification.amendment.reopened"), anyMap(), isNull(), eq(EXPECTED_DEEP_LINK));
         verify(notificationService).create(eq(FINANCIER_ID),
-                eq("notification.amendment.reopened"), anyString(), eq(EXPECTED_DEEP_LINK));
-        verify(notificationService, times(2)).create(anyLong(), anyString(), anyString(), anyString());
+                eq("notification.amendment.reopened"), anyMap(), isNull(), eq(EXPECTED_DEEP_LINK));
+        verify(notificationService, times(2)).create(anyLong(), anyString(), anyMap(), isNull(), anyString());
     }
 
     @Test
@@ -105,10 +107,10 @@ class AmendmentNotificationEmitterTest {
         emitter.onAmendmentLifecycle(event(Trigger.EFFECTIVE, RECIPIENTS));
 
         verify(notificationService).create(eq(OWNER_MANAGER_ID),
-                eq("notification.amendment.effective"), anyString(), eq(EXPECTED_DEEP_LINK));
+                eq("notification.amendment.effective"), anyMap(), isNull(), eq(EXPECTED_DEEP_LINK));
         verify(notificationService).create(eq(FINANCIER_ID),
-                eq("notification.amendment.effective"), anyString(), eq(EXPECTED_DEEP_LINK));
-        verify(notificationService, times(2)).create(anyLong(), anyString(), anyString(), anyString());
+                eq("notification.amendment.effective"), anyMap(), isNull(), eq(EXPECTED_DEEP_LINK));
+        verify(notificationService, times(2)).create(anyLong(), anyString(), anyMap(), isNull(), anyString());
     }
 
     @Test
@@ -124,11 +126,11 @@ class AmendmentNotificationEmitterTest {
             org.mockito.Mockito.reset(notificationService);
             emitter.onAmendmentLifecycle(event(c.trigger(), RECIPIENTS));
 
-            verify(notificationService).create(eq(OWNER_MANAGER_ID), eq(c.type()), anyString(),
+            verify(notificationService).create(eq(OWNER_MANAGER_ID), eq(c.type()), anyMap(), isNull(),
                     eq(EXPECTED_DEEP_LINK));
-            verify(notificationService).create(eq(FINANCIER_ID), eq(c.type()), anyString(),
+            verify(notificationService).create(eq(FINANCIER_ID), eq(c.type()), anyMap(), isNull(),
                     eq(EXPECTED_DEEP_LINK));
-            verify(notificationService, times(2)).create(anyLong(), anyString(), anyString(), anyString());
+            verify(notificationService, times(2)).create(anyLong(), anyString(), anyMap(), isNull(), anyString());
         }
     }
 
@@ -146,10 +148,10 @@ class AmendmentNotificationEmitterTest {
 
             // Every emitted type starts with notification.amendment.
             verify(notificationService, times(RECIPIENTS.size()))
-                    .create(anyLong(), startsWith("notification.amendment."), anyString(), anyString());
+                    .create(anyLong(), startsWith("notification.amendment."), anyMap(), isNull(), anyString());
             // and no notification.document.* type is ever emitted.
             verify(notificationService, never())
-                    .create(anyLong(), contains("notification.document."), anyString(), anyString());
+                    .create(anyLong(), contains("notification.document."), anyMap(), isNull(), anyString());
         }
     }
 
@@ -162,10 +164,10 @@ class AmendmentNotificationEmitterTest {
         // never in the amendment recipient set (the CLIENT ceremony is the reused document.* notif).
         emitter.onAmendmentLifecycle(event(Trigger.SENT_FOR_SIGNING, RECIPIENTS));
 
-        verify(notificationService).create(eq(OWNER_MANAGER_ID), anyString(), anyString(), anyString());
-        verify(notificationService).create(eq(FINANCIER_ID), anyString(), anyString(), anyString());
-        verify(notificationService, never()).create(eq(clientUserId), anyString(), anyString(), anyString());
-        verify(notificationService, times(2)).create(anyLong(), anyString(), anyString(), anyString());
+        verify(notificationService).create(eq(OWNER_MANAGER_ID), anyString(), anyMap(), isNull(), anyString());
+        verify(notificationService).create(eq(FINANCIER_ID), anyString(), anyMap(), isNull(), anyString());
+        verify(notificationService, never()).create(eq(clientUserId), anyString(), anyMap(), isNull(), anyString());
+        verify(notificationService, times(2)).create(anyLong(), anyString(), anyMap(), isNull(), anyString());
     }
 
     // ------------------------------------------------------------------------------------------
@@ -180,7 +182,7 @@ class AmendmentNotificationEmitterTest {
 
         emitter.onAmendmentLifecycle(event);
 
-        verify(notificationService).create(eq(OWNER_MANAGER_ID), anyString(), anyString(),
+        verify(notificationService).create(eq(OWNER_MANAGER_ID), anyString(), anyMap(), isNull(),
                 eq("/projects/99/amendments"));
     }
 
@@ -189,11 +191,26 @@ class AmendmentNotificationEmitterTest {
     void bodyIdentifiesAmendment() {
         emitter.onAmendmentLifecycle(event(Trigger.SENT_FOR_SIGNING, List.of(OWNER_MANAGER_ID)));
 
-        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
-        verify(notificationService).create(eq(OWNER_MANAGER_ID), anyString(), body.capture(), anyString());
-        assertThat(body.getValue())
-                .contains(String.valueOf(PROJECT_ID))
-                .contains(String.valueOf(SEQ_NO));
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<java.util.Map<String, Object>> params = ArgumentCaptor.forClass(java.util.Map.class);
+        verify(notificationService).create(eq(OWNER_MANAGER_ID), anyString(), params.capture(), isNull(),
+                anyString());
+        assertThat(params.getValue())
+                .containsEntry("seqNo", SEQ_NO)
+                .containsEntry("project", "#" + PROJECT_ID)
+                .doesNotContainKey("date");
+    }
+
+    @Test
+    @DisplayName("EFFECTIVE also passes a dd.MM.yyyy date param (FOR-05-07c R16.6)")
+    void effectivePassesDateParam() {
+        emitter.onAmendmentLifecycle(event(Trigger.EFFECTIVE, List.of(OWNER_MANAGER_ID)));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<java.util.Map<String, Object>> params = ArgumentCaptor.forClass(java.util.Map.class);
+        verify(notificationService).create(eq(OWNER_MANAGER_ID), anyString(), params.capture(), isNull(),
+                anyString());
+        assertThat((String) params.getValue().get("date")).matches("\\d{2}\\.\\d{2}\\.\\d{4}");
     }
 
     // ------------------------------------------------------------------------------------------
@@ -204,7 +221,7 @@ class AmendmentNotificationEmitterTest {
     @DisplayName("a NotificationService.create failure is swallowed — no exception propagates (R7.6)")
     void createFailureSwallowed() {
         doThrow(new RuntimeException("boom"))
-                .when(notificationService).create(anyLong(), anyString(), anyString(), anyString());
+                .when(notificationService).create(anyLong(), anyString(), anyMap(), isNull(), anyString());
 
         assertThatCode(() -> emitter.onAmendmentLifecycle(event(Trigger.EFFECTIVE, RECIPIENTS)))
                 .doesNotThrowAnyException();
@@ -214,17 +231,17 @@ class AmendmentNotificationEmitterTest {
     @DisplayName("one failing recipient does not starve the remaining recipients (R7.6)")
     void oneFailingRecipientDoesNotStarveOthers() {
         doThrow(new RuntimeException("boom"))
-                .when(notificationService).create(eq(FINANCIER_ID), anyString(), anyString(), anyString());
+                .when(notificationService).create(eq(FINANCIER_ID), anyString(), anyMap(), isNull(), anyString());
 
         assertThatCode(() -> emitter.onAmendmentLifecycle(
                 event(Trigger.EFFECTIVE, List.of(OWNER_MANAGER_ID, FINANCIER_ID, 33L))))
                 .doesNotThrowAnyException();
 
         // All three are attempted even though the middle one throws.
-        verify(notificationService).create(eq(OWNER_MANAGER_ID), anyString(), anyString(), anyString());
-        verify(notificationService).create(eq(FINANCIER_ID), anyString(), anyString(), anyString());
-        verify(notificationService).create(eq(33L), anyString(), anyString(), anyString());
-        verify(notificationService, times(3)).create(anyLong(), anyString(), anyString(), anyString());
+        verify(notificationService).create(eq(OWNER_MANAGER_ID), anyString(), anyMap(), isNull(), anyString());
+        verify(notificationService).create(eq(FINANCIER_ID), anyString(), anyMap(), isNull(), anyString());
+        verify(notificationService).create(eq(33L), anyString(), anyMap(), isNull(), anyString());
+        verify(notificationService, times(3)).create(anyLong(), anyString(), anyMap(), isNull(), anyString());
     }
 
     // ------------------------------------------------------------------------------------------

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!-- FOR-05-07c (R8.1): rendered localized title and raw params on notifications. Legacy rows keep NULL. -->
+    <changeSet id="405-notifications-add-title" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="notifications" columnName="title"/></not>
+        </preConditions>
+        <addColumn tableName="notifications">
+            <column name="title" type="TEXT"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="notifications" columnName="title"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="405-notifications-add-params" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="notifications" columnName="params"/></not>
+        </preConditions>
+        <addColumn tableName="notifications">
+            <column name="params" type="JSONB"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="notifications" columnName="params"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

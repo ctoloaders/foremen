@@ -1,5 +1,11 @@
 package com.foremen.dao.model;
 
+import java.util.Map;
+
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -38,6 +44,15 @@ public class NotificationEntity extends BaseEntity {
     /** Message body; nullable. */
     @Column(name = "body")
     private String body;
+
+    /** FOR-05-07c (R8.1): rendered, localized title; null for legacy rows. */
+    @Column(name = "title", columnDefinition = "TEXT")
+    private String title;
+
+    /** FOR-05-07c (R8.1): raw placeholder values the title was rendered from; nullable. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "params", columnDefinition = "jsonb")
+    private Map<String, Object> params;
 
     /** Optional UI target; null ⇒ non-interactive (R13.10). */
     @Column(name = "deep_link", length = 512)

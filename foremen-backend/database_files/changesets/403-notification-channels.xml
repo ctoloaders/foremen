@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+        FOR-05-07c (task 1.1): notification channels. Per-user channel preferences, one-time link tokens
+        (Telegram / WhatsApp handshake) and the delivery log. user_notification_channels carries the
+        BaseEntity audit columns (created_date, created_by, updated_date, updated_by).
+        Registered LAST in changelog.xml.
+    -->
+
+    <changeSet id="403-create-user-notification-channels" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><tableExists tableName="user_notification_channels"/></not>
+        </preConditions>
+        <createTable tableName="user_notification_channels">
+            <column name="id" type="BIGSERIAL" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="user_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="channel" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="enabled" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="address" type="VARCHAR(64)"/>
+            <column name="linked_at" type="TIMESTAMP"/>
+            <column name="created_date" type="TIMESTAMP" defaultValueComputed="NOW()">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_by" type="VARCHAR(255)"/>
+            <column name="updated_date" type="TIMESTAMP"/>
+            <column name="updated_by" type="VARCHAR(255)"/>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="user_notification_channels" baseColumnNames="user_id"
+                                 constraintName="fk_user_notification_channels_user"
+                                 referencedTableName="users" referencedColumnNames="id"
+                                 onDelete="CASCADE"/>
+        <addUniqueConstraint tableName="user_notification_channels" columnNames="user_id, channel"
+                             constraintName="uq_user_notification_channels_user_channel"/>
+        <sql dbms="postgresql">CREATE UNIQUE INDEX uq_user_notification_channels_channel_address ON user_notification_channels (channel, address) WHERE address IS NOT NULL</sql>
+        <rollback>
+            <dropTable tableName="user_notification_channels"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="403-create-notification-link-tokens" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><tableExists tableName="notification_link_tokens"/></not>
+        </preConditions>
+        <createTable tableName="notification_link_tokens">
+            <column name="id" type="BIGSERIAL" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="user_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="channel" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="token_hash" type="CHAR(64)">
+                <constraints nullable="false" unique="true" uniqueConstraintName="uq_notification_link_tokens_hash"/>
+            </column>
+            <column name="expires_at" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="used_at" type="TIMESTAMP"/>
+            <column name="created_at" type="TIMESTAMP" defaultValueComputed="NOW()">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="notification_link_tokens" baseColumnNames="user_id"
+                                 constraintName="fk_notification_link_tokens_user"
+                                 referencedTableName="users" referencedColumnNames="id"
+                                 onDelete="CASCADE"/>
+        <createIndex tableName="notification_link_tokens" indexName="idx_notification_link_tokens_user_channel_created">
+            <column name="user_id"/>
+            <column name="channel"/>
+            <column name="created_at"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="notification_link_tokens"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="403-create-notification-delivery-log" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><tableExists tableName="notification_delivery_log"/></not>
+        </preConditions>
+        <createTable tableName="notification_delivery_log">
+            <column name="id" type="BIGSERIAL" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="notification_id" type="BIGINT"/>
+            <column name="user_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="channel" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="body" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="error_message" type="VARCHAR(1000)"/>
+            <column name="created_at" type="TIMESTAMP" defaultValueComputed="NOW()">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="notification_delivery_log" baseColumnNames="notification_id"
+                                 constraintName="fk_notification_delivery_log_notification"
+                                 referencedTableName="notifications" referencedColumnNames="id"
+                                 onDelete="SET NULL"/>
+        <addForeignKeyConstraint baseTableName="notification_delivery_log" baseColumnNames="user_id"
+                                 constraintName="fk_notification_delivery_log_user"
+                                 referencedTableName="users" referencedColumnNames="id"
+                                 onDelete="CASCADE"/>
+        <sql dbms="postgresql">CREATE INDEX idx_notification_delivery_log_created_at ON notification_delivery_log (created_at DESC)</sql>
+        <createIndex tableName="notification_delivery_log" indexName="idx_notification_delivery_log_user">
+            <column name="user_id"/>
+        </createIndex>
+        <createIndex tableName="notification_delivery_log" indexName="idx_notification_delivery_log_channel">
+            <column name="channel"/>
+        </createIndex>
+        <createIndex tableName="notification_delivery_log" indexName="idx_notification_delivery_log_status">
+            <column name="status"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="notification_delivery_log"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

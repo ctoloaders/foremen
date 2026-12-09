@@ -103,6 +103,12 @@ public class SecurityConfig {
                         // callback URL (401 error.bank.callback.unverified otherwise). CSRF is disabled
                         // globally below, so no extra exemption is needed.
                         .requestMatchers(HttpMethod.POST, "/api/bank-feed/saltedge/callbacks/**").permitAll()
+                        // FOR-05-07c (13.4): the Telegram bot webhook /api/public/telegram/** is
+                        // protected by the X-Telegram-Bot-Api-Secret-Token check, and the Twilio WhatsApp
+                        // webhook /api/public/twilio/** by the X-Twilio-Signature check, both inside the
+                        // controllers. Neither carries permission annotations.
+                        .requestMatchers("/api/public/telegram/**", "/api/public/twilio/**",
+                                "/api/public/sendgrid/**").permitAll()
                         // FOR-04-13 (5.6): the standalone Google Places proxy AddressController is
                         // cross-cutting and intentionally NOT tied to the PROJECTS ABAC resource. It
                         // carries none of the three permission annotations (authenticated-any-user),

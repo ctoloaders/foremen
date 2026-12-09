@@ -34,6 +34,10 @@ class WidgetDraftClientWiringTest {
         }
 
         @Bean
+        com.foremen.service.ai.AiRuntimeConfig aiRuntimeConfig() {
+            return com.foremen.service.ai.AiRuntimeConfig.passthrough();
+        }
+        @Bean
         WidgetConfigValidator widgetConfigValidator() {
             return new WidgetConfigValidator(code -> Optional.empty());
         }

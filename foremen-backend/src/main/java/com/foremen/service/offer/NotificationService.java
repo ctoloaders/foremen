@@ -1,7 +1,10 @@
 package com.foremen.service.offer;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -12,8 +15,11 @@ import com.foremen.dao.UserDao;
 import com.foremen.dao.model.NotificationEntity;
 import com.foremen.dao.model.UserEntity;
 import com.foremen.exception.ForemenApiException;
+import com.foremen.service.messagetemplate.MessageTemplateService;
+import com.foremen.service.notification.channel.NotificationCreatedEvent;
 
 import jakarta.persistence.EntityManager;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * Recipient-scoped, offer-decoupled in-app notification service (FOR-05-07, Requirements 13.1, 13.2,
@@ -40,6 +46,7 @@ import jakarta.persistence.EntityManager;
  * {@link #unreadCount(Long)}) only ever return the acting user's own rows (R13.8), so a foreign
  * notification is never even surfaced.
  */
+@Slf4j
 @Service
 public class NotificationService {
 
@@ -56,13 +63,19 @@ public class NotificationService {
     private final NotificationDao notificationDao;
     private final UserDao userDao;
     private final EntityManager entityManager;
+    private final MessageTemplateService messageTemplateService;
+    private final ApplicationEventPublisher events;
 
     public NotificationService(NotificationDao notificationDao,
                                UserDao userDao,
-                               EntityManager entityManager) {
+                               EntityManager entityManager,
+                               MessageTemplateService messageTemplateService,
+                               ApplicationEventPublisher events) {
         this.notificationDao = notificationDao;
         this.userDao = userDao;
         this.entityManager = entityManager;
+        this.messageTemplateService = messageTemplateService;
+        this.events = events;
     }
 
     /**
@@ -91,6 +104,27 @@ public class NotificationService {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public NotificationEntity create(Long recipientUserId, String type, String body, String deepLink) {
+        return create(recipientUserId, type, null, body, deepLink);
+    }
+
+    /**
+     * FOR-05-07c (R8.1, R16.6): creates a notification and stores its text, rendered once in the
+     * recipient's locale ({@code users.locale}) from the message template whose key equals
+     * {@code type}, together with the raw {@code params} the text was rendered from. Rendering goes
+     * through {@link MessageTemplateService#renderSafe}, so a missing template or a render failure
+     * never prevents the notification from being created (generic fallback text).
+     *
+     * @param recipientUserId the user to notify (ownership root); must resolve to a user
+     * @param type            the notification type, equal to the message template key
+     * @param params          placeholder values for the template; may be {@code null}
+     * @param body            the message body; may be {@code null}
+     * @param deepLink        optional UI target; {@code null} means non-interactive
+     * @return the persisted notification entity
+     * @throws ForemenApiException 404 when {@code recipientUserId} resolves to no user
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public NotificationEntity create(Long recipientUserId, String type, Map<String, Object> params,
+                                     String body, String deepLink) {
         UserEntity recipient = userDao.findById(recipientUserId)
                 .orElseThrow(() -> new ForemenApiException(
                         HttpStatus.NOT_FOUND, ENTITY_NOT_FOUND_MESSAGE, "recipientUserId", recipientUserId));
@@ -98,12 +132,23 @@ public class NotificationService {
         NotificationEntity notification = new NotificationEntity();
         notification.setRecipient(recipient);
         notification.setType(type);
+        notification.setTitle(messageTemplateService.renderSafe(type, recipient.getLocale(), params));
+        notification.setParams(params == null || params.isEmpty() ? null : new LinkedHashMap<>(params));
         notification.setBody(body);
         notification.setDeepLink(deepLink);
         notification.setRead(false);
 
         NotificationEntity saved = notificationDao.save(notification);
         entityManager.flush();
+        // FOR-05-07c (R7.1, R7.4): the external fan-out is best-effort and must never break creation.
+        // The listener runs after this REQUIRES_NEW transaction commits.
+        try {
+            if (events != null) {
+                events.publishEvent(new NotificationCreatedEvent(saved.getId(), recipientUserId));
+            }
+        } catch (RuntimeException ex) {
+            log.warn("notification fan-out publish failed id={}", saved.getId(), ex);
+        }
         return saved;
     }
 

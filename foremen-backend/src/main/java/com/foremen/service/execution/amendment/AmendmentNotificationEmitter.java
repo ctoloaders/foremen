@@ -1,5 +1,10 @@
 package com.foremen.service.execution.amendment;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -67,6 +72,8 @@ public class AmendmentNotificationEmitter {
     /** The Aneksy-tab key the deep-link targets ({@code /projects/{projectId}/amendments}, R7.3 / R7.5). */
     private static final String AMENDMENTS_TAB = "amendments";
 
+    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("dd.MM.yyyy");
+
     private final NotificationService notificationService;
 
     public AmendmentNotificationEmitter(NotificationService notificationService) {
@@ -90,20 +97,20 @@ public class AmendmentNotificationEmitter {
             return;
         }
         String deepLink = deepLink(event.projectId());
-        String body = messageBody(event);
+        Map<String, Object> params = params(event);
         for (Long recipientUserId : event.recipientUserIds()) {
-            emitTo(recipientUserId, type, body, deepLink, event);
+            emitTo(recipientUserId, type, params, deepLink, event);
         }
     }
 
     /** Creates one notification for a single recipient, logging and swallowing any failure (R7.1, R7.6). */
-    private void emitTo(Long recipientUserId, String type, String body, String deepLink,
+    private void emitTo(Long recipientUserId, String type, Map<String, Object> params, String deepLink,
                         AmendmentLifecycleEvent event) {
         if (recipientUserId == null) {
             return;
         }
         try {
-            notificationService.create(recipientUserId, type, body, deepLink);
+            notificationService.create(recipientUserId, type, params, null, deepLink);
         } catch (Exception e) {
             // R7.1 / R7.6: log-only on failure — never propagate, never block the committed amendment
             // transition, and never starve the remaining recipients.
@@ -136,19 +143,22 @@ public class AmendmentNotificationEmitter {
     }
 
     /**
-     * Identifies the amendment in the notification body by project + {@code seqNo} (R7.5). The
-     * localized title of the notification itself is resolved from the {@code type} i18n key on the
-     * frontend; this body carries the amendment identity so the message names the concrete amendment.
-     * Returns {@code null} when nothing identifying is known (the type key alone then stands).
+     * Template placeholders for the amendment message (FOR-05-07c R16.6): {@code seqNo}, {@code project}
+     * and, for the EFFECTIVE trigger, {@code date} ({@code dd.MM.yyyy}, locale-neutral). The identity is
+     * carried here and no longer duplicated in the notification body. The event carries only the project
+     * id, so {@code project} is rendered as {@code #<projectId>}. Null values are omitted.
      */
-    private static String messageBody(AmendmentLifecycleEvent event) {
-        java.util.List<String> parts = new java.util.ArrayList<>(2);
-        if (event.projectId() != null) {
-            parts.add("project #" + event.projectId());
-        }
+    private static Map<String, Object> params(AmendmentLifecycleEvent event) {
+        Map<String, Object> params = new LinkedHashMap<>(3);
         if (event.seqNo() != null) {
-            parts.add("amendment #" + event.seqNo());
+            params.put("seqNo", event.seqNo());
         }
-        return parts.isEmpty() ? null : String.join(" — ", parts);
+        if (event.projectId() != null) {
+            params.put("project", "#" + event.projectId());
+        }
+        if (event.trigger() == AmendmentLifecycleEvent.Trigger.EFFECTIVE) {
+            params.put("date", LocalDate.now().format(DATE_FORMAT));
+        }
+        return params;
     }
 }

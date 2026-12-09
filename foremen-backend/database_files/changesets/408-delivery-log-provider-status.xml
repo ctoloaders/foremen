@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!-- FOR-05-07c (R20.1, R20.2): provider message id and webhook-reported delivery status on the delivery log. -->
+    <changeSet id="408-delivery-log-add-provider-message-id" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="notification_delivery_log" columnName="provider_message_id"/></not>
+        </preConditions>
+        <addColumn tableName="notification_delivery_log">
+            <column name="provider_message_id" type="VARCHAR(100)"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="notification_delivery_log" columnName="provider_message_id"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="408-delivery-log-add-delivery-status" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="notification_delivery_log" columnName="delivery_status"/></not>
+        </preConditions>
+        <addColumn tableName="notification_delivery_log">
+            <column name="delivery_status" type="VARCHAR(20)"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="notification_delivery_log" columnName="delivery_status"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="408-delivery-log-add-delivery-status-at" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="notification_delivery_log" columnName="delivery_status_at"/></not>
+        </preConditions>
+        <addColumn tableName="notification_delivery_log">
+            <column name="delivery_status_at" type="TIMESTAMP WITH TIME ZONE"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="notification_delivery_log" columnName="delivery_status_at"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="408-delivery-log-add-delivery-error" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="notification_delivery_log" columnName="delivery_error"/></not>
+        </preConditions>
+        <addColumn tableName="notification_delivery_log">
+            <column name="delivery_error" type="VARCHAR(1000)"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="notification_delivery_log" columnName="delivery_error"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="408-delivery-log-provider-message-id-index" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><indexExists tableName="notification_delivery_log" indexName="idx_ndl_provider_message_id"/></not>
+        </preConditions>
+        <createIndex tableName="notification_delivery_log" indexName="idx_ndl_provider_message_id">
+            <column name="provider_message_id"/>
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="notification_delivery_log" indexName="idx_ndl_provider_message_id"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

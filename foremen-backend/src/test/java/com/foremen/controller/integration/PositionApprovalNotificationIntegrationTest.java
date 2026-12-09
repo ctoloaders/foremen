@@ -217,8 +217,8 @@ class PositionApprovalNotificationIntegrationTest {
     }
 
     @Test
-    @DisplayName("decision on behalf of the client notifies nobody")
-    void onBehalfNotifiesNobody() {
+    @DisplayName("decision on behalf of the client tells the ACTIVE clients and nobody on the staff side")
+    void onBehalfNotifiesClientsOnly() {
         Fixture f = fixture();
         PurchasePositionEntity p = agreed(f);
         Long roundId = service.send(new SendCommand(List.of(p.getId()), null, null)).get(0);
@@ -227,14 +227,18 @@ class PositionApprovalNotificationIntegrationTest {
         service.accept(roundId, new AcceptCommand(null, new BigDecimal("100.00"), "phone call"),
                 Decider.staffOnBehalf(f.manager.getId()));
 
-        assertThat(countAll(f)).isEqualTo(before);
+        assertThat(of(f.client1, "notification.position.decidedOnBehalf")).hasSize(1);
+        assertThat(of(f.client2, "notification.position.decidedOnBehalf")).hasSize(1);
+        assertThat(all(f.manager, f.inactiveManager, f.otherManager, f.buyerUser, f.inactiveClient, f.otherClient))
+                .noneMatch(n -> "notification.position.decidedOnBehalf".equals(n.getType()));
         assertThat(positionDao.findById(p.getId()).orElseThrow().getStatus()).isEqualTo(PositionStatus.ACCEPTED);
 
         PurchasePositionEntity p2 = agreed(f);
         Long round2 = service.send(new SendCommand(List.of(p2.getId()), null, null)).get(0);
         int before2 = countAll(f);
         service.reject(round2, "phone call", Decider.staffOnBehalf(f.manager.getId()));
-        assertThat(countAll(f)).isEqualTo(before2);
+        assertThat(of(f.client1, "notification.position.decidedOnBehalf")).hasSize(2);
+        assertThat(of(f.client2, "notification.position.decidedOnBehalf")).hasSize(2);
     }
 
     // ------------------------------------------------------------ suggest
@@ -541,7 +545,13 @@ class PositionApprovalNotificationIntegrationTest {
         if (createdUsers.isEmpty()) {
             return;
         }
+        try {
+            Thread.sleep(300); // let async delivery-log writes of this test land before the cleanup
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
         new TransactionTemplate(txManager).executeWithoutResult(s -> {
+            em.createNativeQuery("DELETE FROM notification_delivery_log").executeUpdate();
             em.createQuery("delete from NotificationEntity n where n.recipient.id in :ids")
                     .setParameter("ids", createdUsers).executeUpdate();
             em.createQuery("update UserEntity u set u.active = false where u.id in :ids")

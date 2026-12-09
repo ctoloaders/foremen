@@ -2,6 +2,8 @@ package com.foremen.service.dashboard;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -12,6 +14,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
@@ -69,9 +72,9 @@ class DashboardNotificationEmitterTest {
 
         emitter.onWidgetDeactivated(new DashboardWidgetDeactivatedEvent(3L));
 
-        verify(service).create(10L, "notification.dashboard.widget.deactivated", "Сметы", "/");
-        verify(service).create(11L, "notification.dashboard.widget.deactivated", "Сметы", "/");
-        verify(service, times(2)).create(anyLong(), any(), any(), any());
+        verify(service).create(10L, "notification.dashboard.widget.deactivated", Map.of("name", "Сметы"), null, "/");
+        verify(service).create(11L, "notification.dashboard.widget.deactivated", Map.of("name", "Сметы"), null, "/");
+        verify(service, times(2)).create(anyLong(), any(), anyMap(), any(), any());
     }
 
     @Test
@@ -86,7 +89,7 @@ class DashboardNotificationEmitterTest {
         emitter.onWidgetDeactivated(new DashboardWidgetDeactivatedEvent(3L));
 
         verify(service, times(DashboardNotificationEmitter.CHUNK_SIZE + 1))
-                .create(anyLong(), eq("notification.dashboard.widget.deactivated"), eq("W"), eq("/"));
+                .create(anyLong(), eq("notification.dashboard.widget.deactivated"), eq(Map.of("name", "W")), isNull(), eq("/"));
         verify(query).setParameter("lastUserId", (long) DashboardNotificationEmitter.CHUNK_SIZE);
     }
 
@@ -94,11 +97,11 @@ class DashboardNotificationEmitterTest {
     void deactivated_oneRecipientFailureDoesNotStopOthers() {
         when(em.find(DashboardWidgetEntity.class, 3L)).thenReturn(widget("W"));
         when(query.getResultList()).thenReturn(List.of(1L, 2L));
-        when(service.create(eq(1L), any(), any(), any())).thenThrow(new IllegalStateException("x"));
+        when(service.create(eq(1L), any(), anyMap(), any(), any())).thenThrow(new IllegalStateException("x"));
 
         emitter.onWidgetDeactivated(new DashboardWidgetDeactivatedEvent(3L));
 
-        verify(service).create(2L, "notification.dashboard.widget.deactivated", "W", "/");
+        verify(service).create(2L, "notification.dashboard.widget.deactivated", Map.of("name", "W"), null, "/");
     }
 
     @Test
@@ -110,6 +113,6 @@ class DashboardNotificationEmitterTest {
         emitter.onWidgetDeactivated(new DashboardWidgetDeactivatedEvent(5L)); // must not throw
 
         emitter.onWidgetDeactivated(null);
-        verify(service, never()).create(anyLong(), any(), any(), any());
+        verify(service, never()).create(anyLong(), any(), anyMap(), any(), any());
     }
 }

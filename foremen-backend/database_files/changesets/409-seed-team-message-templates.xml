@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+        FOR-05-07c (R16.6, R8.10): templates for the four team notification types emitted by
+        ProjectMemberService. Idempotent per key. Registered LAST in changelog.xml, after 408.
+    -->
+    <changeSet id="409-seed-message-template-notification.team.memberAssigned" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM message_templates WHERE key = 'notification.team.memberAssigned'</sqlCheck>
+        </preConditions>
+        <sql splitStatements="false">
+            INSERT INTO message_templates (key, text_ru, text_pl, allowed_params, whatsapp_sync, created_date, created_by)
+            SELECT 'notification.team.memberAssigned', 'Вас добавили в проект «{{project}}» с ролью «{{role}}»', 'Dodano Cię do projektu „{{project}}” z rolą „{{role}}”', '["project","role"]'::jsonb, TRUE, now(), 'liquibase'
+            WHERE NOT EXISTS (SELECT 1 FROM message_templates WHERE key = 'notification.team.memberAssigned')
+        </sql>
+    </changeSet>
+    <changeSet id="409-seed-message-template-notification.team.statusChanged" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM message_templates WHERE key = 'notification.team.statusChanged'</sqlCheck>
+        </preConditions>
+        <sql splitStatements="false">
+            INSERT INTO message_templates (key, text_ru, text_pl, allowed_params, whatsapp_sync, created_date, created_by)
+            SELECT 'notification.team.statusChanged', 'Ваш статус в проекте «{{project}}» изменён: {{status}}', 'Twój status w projekcie „{{project}}” został zmieniony: {{status}}', '["project","status"]'::jsonb, TRUE, now(), 'liquibase'
+            WHERE NOT EXISTS (SELECT 1 FROM message_templates WHERE key = 'notification.team.statusChanged')
+        </sql>
+    </changeSet>
+    <changeSet id="409-seed-message-template-notification.team.memberRemoved" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM message_templates WHERE key = 'notification.team.memberRemoved'</sqlCheck>
+        </preConditions>
+        <sql splitStatements="false">
+            INSERT INTO message_templates (key, text_ru, text_pl, allowed_params, whatsapp_sync, created_date, created_by)
+            SELECT 'notification.team.memberRemoved', 'Вас исключили из проекта «{{project}}»', 'Usunięto Cię z projektu „{{project}}”', '["project"]'::jsonb, TRUE, now(), 'liquibase'
+            WHERE NOT EXISTS (SELECT 1 FROM message_templates WHERE key = 'notification.team.memberRemoved')
+        </sql>
+    </changeSet>
+    <changeSet id="409-seed-message-template-notification.team.workerTypeChanged" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM message_templates WHERE key = 'notification.team.workerTypeChanged'</sqlCheck>
+        </preConditions>
+        <sql splitStatements="false">
+            INSERT INTO message_templates (key, text_ru, text_pl, allowed_params, whatsapp_sync, created_date, created_by)
+            SELECT 'notification.team.workerTypeChanged', 'Ваш тип работника в проекте «{{project}}» изменён: {{workerType}}', 'Twój typ pracownika w projekcie „{{project}}” został zmieniony: {{workerType}}', '["project","workerType"]'::jsonb, TRUE, now(), 'liquibase'
+            WHERE NOT EXISTS (SELECT 1 FROM message_templates WHERE key = 'notification.team.workerTypeChanged')
+        </sql>
+    </changeSet>
+</databaseChangeLog>

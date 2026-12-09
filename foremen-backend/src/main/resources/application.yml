@@ -28,6 +28,9 @@ spring:
         smtp:
           auth: ${MAIL_SMTP_AUTH:true}
           from: ${MAIL_ENVELOPE_FROM:${MAIL_FROM:${MAIL_USERNAME:}}}
+          connectiontimeout: 5000
+          timeout: 10000
+          writetimeout: 10000
           starttls:
             enable: ${MAIL_SMTP_STARTTLS:true}
 
@@ -415,6 +418,40 @@ foremen:
       api-key: ${BANK_AI_API_KEY:}
       credentials-location: ${BANK_AI_CREDENTIALS:}
       max-per-run: ${BANK_AI_MAX_PER_RUN:200}
+  notifications:
+    # FOR-05-07c: external notification channels. Secrets come from the environment only. An empty
+    # value makes the provider "not configured" (skipped silently); EMAIL uses the existing mail setup.
+    public-base-url: ${APP_PUBLIC_BASE_URL:http://localhost:3000}
+    telegram:
+      bot-token: ${TELEGRAM_BOT_TOKEN:}
+      bot-username: ${TELEGRAM_BOT_USERNAME:}
+      # Telegram webhook: secret_token checked on every update, and the public HTTPS URL registered via setWebhook.
+      webhook-secret: ${TELEGRAM_WEBHOOK_SECRET:}
+      webhook-url: ${TELEGRAM_WEBHOOK_URL:}
+    sendgrid:
+      # Twilio SendGrid Mail Send v3 for the EMAIL channel; blank key => falls back to SMTP (spring.mail).
+      api-key: ${SENDGRID_API_KEY:}
+      from: ${SENDGRID_FROM_EMAIL:}      # a verified sender / authenticated domain address
+      from-name: ${SENDGRID_FROM_NAME:Foremen}
+      # Base64 ECDSA public key of the SendGrid Event Webhook signature (FOR-05-07c R20); blank => events rejected.
+      event-webhook-public-key: ${SENDGRID_EVENT_WEBHOOK_PUBLIC_KEY:}
+    twilio:
+      account-sid: ${TWILIO_ACCOUNT_SID:}
+      auth-token: ${TWILIO_AUTH_TOKEN:}
+      sms-from: ${TWILIO_SMS_FROM:}
+      messaging-service-sid: ${TWILIO_MESSAGING_SERVICE_SID:}
+      whatsapp-from: ${TWILIO_WHATSAPP_FROM:}      # +E164 of the WhatsApp sender
+      whatsapp-content-sid: ${TWILIO_WHATSAPP_CONTENT_SID:}
+      webhook-url: ${TWILIO_WHATSAPP_WEBHOOK_URL:}
+      # Public URL Twilio posts message status callbacks to (FOR-05-07c R20); blank => no StatusCallback is set.
+      status-callback-url: ${TWILIO_STATUS_CALLBACK_URL:}
+      template-sync:
+        enabled: ${TWILIO_TEMPLATE_SYNC_ENABLED:false}
+        interval: ${TWILIO_TEMPLATE_SYNC_INTERVAL:PT15M}
+    executor:
+      core: 2
+      max: 8
+      queue: 500
   bank-secrets:
     # AES-256-GCM key for per-connection bank credentials (R2.6): base64 of exactly 32 bytes,
     # key-version 1. Blank => not configured (per-connection secrets unavailable); never in the DB.

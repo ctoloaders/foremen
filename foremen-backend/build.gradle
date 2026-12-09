@@ -52,6 +52,10 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-websocket'
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
 
+    // Twilio Java SDK (FOR-05-07c): SMS/WhatsApp delivery and webhook RequestValidator.
+    // Not managed by the Spring Boot BOM, so pin the version.
+    implementation "com.twilio.sdk:twilio:${twilioVersion}"
+
     // MapStruct
     implementation "org.mapstruct:mapstruct:${mapstructVersion}"
 
@@ -159,6 +163,11 @@ test {
     // "Connection refused" and delays shutdown. Bounding the Spring test context cache to 1
     // evicts and closes each prior context (and its Hikari pool) before the next starts.
     systemProperty 'spring.test.context.cache.maxSize', '1'
+
+    // The default test JVM heap (512 MB) is exhausted by the full application context (Twilio, Google,
+    // Hibernate metamodel, ...) once many integration classes run in one JVM: the context load then fails
+    // with OutOfMemoryError and the cascade "ApplicationContext failure threshold exceeded" fails the rest.
+    maxHeapSize = '3g'
 }
 
 liquibase {

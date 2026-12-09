@@ -1,0 +1,721 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Create changeset `403-notification-channels.xml` with `user_notification_channels`, `notification_link_tokens`, `notification_delivery_log` (columns, FKs, unique and partial-unique constraints, indexes) using `tableExists` preconditions with `MARK_RAN`; register last in `changelog.xml`.": [
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688365233
+      },
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688371355
+      }
+    ],
+    "1.2 Create changeset `404-seed-notification-channel-resources.xml`: resources `NOTIFICATION_CHANNELS`, `NOTIFICATION_DELIVERY_LOG`, `MESSAGE_TEMPLATES` (ru/pl names and descriptions), role matrix grants, idempotent `SELECT COUNT(*)` preconditions; register last in `changelog.xml`.": [
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688365278
+      },
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688470416
+      }
+    ],
+    "1.3 Add `NotificationChannel`, `DeliveryStatus` enums, entities `UserNotificationChannelEntity`, `NotificationLinkTokenEntity`, `NotificationDeliveryLogEntity` and their DAOs.": [
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688365315
+      },
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688471225
+      }
+    ],
+    "1.4 Create changesets `405-notifications-title-params.xml` and `406-message-templates.xml` (`notifications.title/params`, `message_templates`, `message_template_whatsapp`); add `title`/`params` to `NotificationEntity` and the notification API model; add `MessageTemplateEntity`, `MessageTemplateWhatsAppEntity`, `WhatsAppTemplateStatus` and DAOs; register changesets last in `changelog.xml`.": [
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688365347
+      },
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688572468
+      },
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688891304
+      }
+    ],
+    "1.5 Write `scripts/generate-message-templates-seed.py` and generate `407-seed-message-templates.xml` from the `notification` block of `ru.json` and `pl.json` (all 80 keys, `allowed_params` from placeholders) plus `notification.generic` and `notification.email.subjectPrefix`; the script fails on a key missing in one locale; register the changeset last in `changelog.xml`.": [
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688365381
+      },
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688665836
+      },
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796689367693
+      }
+    ],
+    "2.1 Add the `com.twilio.sdk:twilio` dependency to `build.gradle`; add `NotificationChannelsProperties` (including `template-sync.enabled/interval`), the `foremen.notifications.*` block in `application.yml`, env variables in `docker-compose.yml`, and `NotificationChannelExecutorConfig` (bean `notificationChannelExecutor`).": [
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688365462
+      },
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688372315
+      }
+    ],
+    "2.2 Implement `MessageTemplateService` (placeholder parser, `render`, `renderSafe` with `notification.generic` fallback, cache with eviction, validation) and `ChannelMessageComposer`; add `templates/mail/notification.html`.": [
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688365484
+      },
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688666649
+      }
+    ],
+    "2.3 Change `NotificationService.create` (new overload with `params`, render and store `title`/`params`); update `AmendmentNotificationEmitter` and the dashboard widget-deactivated emitter to pass `params`; keep `NotificationsDataset` free of `title`/`params`.": [
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688365517
+      },
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796689049700
+      }
+    ],
+    "2.4 Implement `MessageTemplateAdminService` and `MessageTemplateController` (paged list with WhatsApp status per locale, update with validation, cache eviction, error codes).": [
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688365543
+      },
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796689049917
+      }
+    ],
+    "2.5 Implement `WhatsAppTemplateSyncService`, `WhatsAppTemplateSyncScheduler` and `MessageTemplateSyncController`: first verify the WhatsApp template rules in the current Twilio documentation and adjust the text builder; then implement text and variable building, hashing, Content create, approval submit, status refresh, `activeVersion`, no-op when not configured, per-template error isolation, sync after text update.": [
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688365574
+      },
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796689051226
+      }
+    ],
+    "3.1 Implement `ChannelPolicy` and `ChannelPreferenceService` (defaults, enable/disable validation, SMS role gate, E.164 normalization, address masking, unlink).": [
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688365599
+      },
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688573349
+      }
+    ],
+    "3.2 Implement `NotificationChannelSender` and the four senders (`EmailChannelSender`, `TelegramChannelSender`, `WhatsAppChannelSender` using the active template version with free-form fallback, `SmsChannelSender`) with timeouts and credential-safe error messages.": [
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688365627
+      },
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796689410666
+      },
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796690168272
+      }
+    ],
+    "3.3 Implement `NotificationCreatedEvent`, `NotificationFanOutListener`, `NotificationFanOutService`, `DeliveryLogWriter`; add the guarded event publication to `NotificationService.create` (after the task 2.3 change).": [
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688365658
+      },
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796690237477
+      }
+    ],
+    "3.4 Implement `ChannelLinkService` (issue with rate limit, consume Telegram, consume WhatsApp, rebinding) and controllers `NotificationChannelsController`, `InternalNotificationLinkController`, `TwilioWhatsAppWebhookController`; allow `/api/internal/**` and `/api/public/twilio/**` in the security config; add the WhatsApp reply texts to `messages*.properties`.": [
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688365696
+      },
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796689052318
+      }
+    ],
+    "3.5 Implement `NotificationDeliveryLogService` and `NotificationDeliveryLogController` (read-only, user/channel/status/text/date filters, user display name); add the three resource codes to the `DatasetCoverage` exclusion list.": [
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688365742
+      },
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688667371
+      }
+    ],
+    "4.1 Add `src/handlers/link.ts`, `src/services/backend-link.ts`, the two optional config variables, register the handler before the existing `/start` in `src/bot.ts`, update `deploy.sh` and the env example, and write `link.test.ts` proving the existing `/start` flow is reached unchanged for non-link payloads.": [
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688365779
+      },
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796689410716
+      }
+    ],
+    "5.1 Create `features/notification-settings` API module and types (`getChannels`, `setEnabled`, `issueLinkToken`, `unlink`) and the polling hook.": [
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688365812
+      },
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796689411373
+      }
+    ],
+    "5.2 Build `NotificationSettingsPage`, `ChannelCard`, `InAppLockedRow`, `LinkTelegramDialog`, `LinkWhatsAppDialog` (locked in-app row, per-channel toggle, SMS hidden for other roles, unavailable state, error messages).": [
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688365846
+      },
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796690238541
+      }
+    ],
+    "5.3 Wire navigation and routes: `/settings/notifications` as the last item of the settings section (all users); `/notification-log` and `/message-templates` in the admin section gated by `NOTIFICATION_DELIVERY_LOG` READ and `MESSAGE_TEMPLATES` READ; update `router.tsx`, `navigation.ts`, `route-permissions.ts`.": [
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688365884
+      },
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796691922864
+      }
+    ],
+    "5.4 Build `NotificationLogPage` on `DataTable` with columns user/date/channel/status/text/error and filters (user reference dropdown with search, channel and status searchable enum filters, text contains, date); add the optional `searchable` flag to the enum filter if absent.": [
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688365912
+      },
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796690239639
+      }
+    ],
+    "5.5 Add the `notificationSettings.*`, `notificationLog.*`, `messageTemplates.*`, `nav.settings.notifications`, `nav.admin.notificationLog`, `nav.admin.messageTemplates`, `notifications.row.legacyTitle` keys to `ru.json` and `pl.json` exactly as listed in the design.": [
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688365949
+      },
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796691087180
+      }
+    ],
+    "5.6 Build `features/message-templates` (`MessageTemplatesPage` table with search, `TemplateEditDialog` with placeholder chips and preview, `WhatsAppStatusBadge`, sync-all and sync-one actions shown only with UPDATE permission, server validation errors).": [
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688365981
+      },
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796689412409
+      }
+    ],
+    "5.7 Change `NotificationBell` to show `title` (legacy fallback to `body` or `notifications.row.legacyTitle`), add `title` to the notification type, delete the `notification` block from `ru.json` and `pl.json`, add a guard test against remaining `t('notification.` usages, update bell tests.": [
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688366003
+      },
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796691923460
+      }
+    ],
+    "6.1 Backend tests for fan-out: property tests P1–P3 (isolation, availability, log completeness), `create` never throws on publish/executor failure, integration test with stub senders.": [
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688366034
+      },
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796691087450
+      }
+    ],
+    "6.2 Backend tests: preference service and controller (defaults, validations, SMS role gate, ownership), link service and endpoints (P4 token safety, internal secret, Twilio signature valid/invalid, rebinding), delivery-log filters and ADMIN-only access, `DatasetCoverageTest`, `SensitiveFieldGuardTest`, permission validator startup.": [
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688366061
+      },
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796691088552
+      }
+    ],
+    "6.3 Frontend tests: settings page states and dialogs, navigation visibility, log table columns and filters, templates page and edit dialog, bell title and legacy fallback.": [
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688366083
+      },
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796692336543
+      }
+    ],
+    "6.4 Backend tests for templates: parser/render/validation units, property test P5 (render safety), seed completeness test for every emitted `TYPE_*`, locale-at-creation test, admin API (ADMIN only, validation errors, cache eviction), sync service against a Twilio Content stub (create, approve, reject, outdated after edit, Twilio down, not configured), `activeVersion` selection, emitters pass `params`.": [
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688366112
+      },
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796689413656
+      },
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796690233986
+      }
+    ],
+    "7. Author test-cases.md": [
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688366143
+      },
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796692671930
+      }
+    ],
+    "8. Checkpoint": [
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796688366169
+      },
+      {
+        "executionId": "9acc8066-68d5-4f73-bbf3-354f3a6aff5b",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796692728169
+      }
+    ],
+    "9.1 Create changeset `408-delivery-log-provider-status.xml` (`columnExists` preconditions with `MARK_RAN`, index on `provider_message_id`, registered last after `407`); add the four fields to `NotificationDeliveryLogEntity`, the enum `ProviderDeliveryStatus`, and `deliveryStatus`, `deliveryStatusAt`, `deliveryError` to the delivery-log API model.": [
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796746691699
+      },
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796746704910
+      }
+    ],
+    "9.2 Add `providerMessageId` and `ok(String id)` to `SendResult`; make `EmailChannelSender` add custom argument `foremen_ref` on the SendGrid path; make `SmsChannelSender` and `WhatsAppChannelSender` set `StatusCallback` (when configured) and return the SID; make `DeliveryLogWriter` store `provider_message_id`; add the config keys `sendgrid.event-webhook-public-key` and `twilio.status-callback-url` and the `docker-compose.yml` env passthrough.": [
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796746691904
+      },
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796746810846
+      }
+    ],
+    "9.3 Implement `DeliveryStatusService.apply(providerMessageId, status, eventTime, error)` with the SendGrid and Twilio status mapping and the monotonic rules (`REQUIRES_NEW`, never throws per event, error truncation and credential stripping).": [
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796746691935
+      },
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796746813031
+      }
+    ],
+    "9.4 Implement `SendGridEventSignatureVerifier`, `SendGridEventWebhookController` and the `SecurityConfig` `permitAll` for `/api/public/sendgrid/**`.": [
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796746691965
+      },
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796746929199
+      }
+    ],
+    "9.5 Implement `TwilioStatusCallbackController` (Twilio `RequestValidator`, status-callback URL from config).": [
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796746691995
+      },
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796746929989
+      }
+    ],
+    "9.6 Frontend: add the Delivery column with tooltip and the searchable enum filter to the notification log, and the i18n keys `notificationLog.column.delivery` and `notificationLog.deliveryStatus.*` in `ru.json` and `pl.json`.": [
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796746692020
+      },
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796746813835
+      }
+    ],
+    "9.7 Backend tests: signature verification valid, invalid and stale (generate an EC key pair in the test), mapping and monotonic property test, unknown refs answer 200 while known refs in the same batch are applied, Twilio signature valid and invalid, an end-to-end integration test, and a unit test of `EmailChannelSender` SendGrid path versus SMTP fallback with a stubbed HTTP endpoint.": [
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796746692045
+      },
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796747000820
+      }
+    ],
+    "9.8 Frontend tests for the Delivery column, tooltip and filter.": [
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796746692070
+      },
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796747001604
+      }
+    ],
+    "9.9 Ops: configure the SendGrid Event Webhook through the API with signature verification, load the public key and `TWILIO_STATUS_CALLBACK_URL` into Secret Manager and `.secrets/twilio.env`, and verify with a real e-mail.": [
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796746692095
+      },
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796747819467
+      }
+    ],
+    "9.10 Update `test-cases.md` with the delivery-status scenarios.": [
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796746692129
+      },
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796747820016
+      }
+    ],
+    "9.11 Checkpoint: compile backend and frontend, run the affected test classes only, and check `git status` in both repos.": [
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796746692153
+      },
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796757393019
+      }
+    ],
+    "10.1 Extract `TelegramBotClient` (`sendMessage`, `setWebhook`; shared Bot API base URL, token and timeouts) and make `TelegramChannelSender` use it; add config keys `webhook-secret` / `webhook-url` (env `TELEGRAM_WEBHOOK_SECRET` / `TELEGRAM_WEBHOOK_URL`); remove `internal-secret` and `NOTIFICATION_INTERNAL_SECRET` from `application.yml`, `docker-compose.yml` and the properties record.": [
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796746692180
+      },
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796757985551
+      }
+    ],
+    "10.2 Implement `TelegramUpdateHandler` and `TelegramBotWebhookController`; add the `notification.telegram.*` texts to `messages*.properties` (RU, PL); allow `/api/public/telegram/**` in `SecurityConfig`; delete `InternalNotificationLinkController` and its `/api/internal/**` `permitAll` if nothing else uses it.": [
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796746692209
+      },
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796758200382
+      }
+    ],
+    "10.3 Implement `TelegramWebhookRegistrar` on `ApplicationReadyEvent` (idempotent `setWebhook` with `secret_token` and `allowed_updates=[\"message\"]`; WARN on failure; no-op when url or secret is empty).": [
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796746692243
+      },
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796758201445
+      }
+    ],
+    "10.4 Tests: secret header valid / invalid / unconfigured, `/start link_<token>` valid and invalid, help for other text, group chat ignored, always 200, registrar idempotent and failure-tolerant; update or remove tests that reference the internal endpoint (the internal-secret cases in `NotificationChannelsIntegrationTest`). Run only the affected test classes.": [
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796746692271
+      },
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796758289167
+      }
+    ],
+    "10.5 Ops: set `TELEGRAM_WEBHOOK_SECRET` (generated) and `TELEGRAM_WEBHOOK_URL` (ngrok) in `.secrets/twilio.env`, load them into Secret Manager, restart the backend, and verify linking end to end with `@forementestbot`.": [
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796746692303
+      },
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796758686839
+      }
+    ],
+    "10.6 Update `test-cases.md`: replace the bot-flow cases with backend webhook cases.": [
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796746692333
+      },
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796758687491
+      }
+    ],
+    "10.7 Checkpoint: compile the backend, run the affected test classes only, and check `git status` in the root repo.": [
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796746692362
+      },
+      {
+        "executionId": "b7489bbe-4e3b-4a96-90b8-8bfd5bcf4654",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796758906840
+      }
+    ],
+    "11.1 Seed RU/PL templates for the four team types (`notification.team.memberAssigned`, `statusChanged`, `memberRemoved`, `workerTypeChanged`) in idempotent changeset `409-seed-team-message-templates.xml` registered last; make `ProjectMemberService` pass `params` (`project` = project name; `role` / `status` / `workerType` = display name) with a null `body` instead of the technical `projectId=… role=…` body; remove the four types from `KNOWN_GAPS` in `MessageTemplateSeedCompletenessTest`.": [
+      {
+        "executionId": "d9ddf8f2-b5b6-4a5c-993f-09edeebcd5cd",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796764784581
+      },
+      {
+        "executionId": "d9ddf8f2-b5b6-4a5c-993f-09edeebcd5cd",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796764790735
+      }
+    ],
+    "11.2 Store `delivery_error` only for non-`DELIVERED` statuses (a SendGrid `response` such as `250 2.0.0 OK` on a delivered event is not an error).": [
+      {
+        "executionId": "d9ddf8f2-b5b6-4a5c-993f-09edeebcd5cd",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796764784623
+      },
+      {
+        "executionId": "d9ddf8f2-b5b6-4a5c-993f-09edeebcd5cd",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796764791871
+      }
+    ],
+    "11.3 Tests: affected ProjectMemberService notification tests, seed completeness, DeliveryStatusService / SendGrid controller tests for 11.2. Run only affected classes.": [
+      {
+        "executionId": "d9ddf8f2-b5b6-4a5c-993f-09edeebcd5cd",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796764784653
+      },
+      {
+        "executionId": "d9ddf8f2-b5b6-4a5c-993f-09edeebcd5cd",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796765241479
+      }
+    ],
+    "11.4 Rebuild the local frontend and backend containers and verify: a member-assigned SMS/e-mail shows the template text, and the delivery-log screen shows the Delivery column with DELIVERED.": [
+      {
+        "executionId": "d9ddf8f2-b5b6-4a5c-993f-09edeebcd5cd",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796764784681
+      },
+      {
+        "executionId": "d9ddf8f2-b5b6-4a5c-993f-09edeebcd5cd",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796765351896
+      }
+    ],
+    "12.1 Add changeset `410-seed-notification-channels-admin-resource.xml` seeding `NOTIFICATION_CHANNELS_ADMIN` (RU/PL names) with ADMIN `READ` + `UPDATE` (idempotent `MARK_RAN`, registered last in `changelog.xml`); add the code to the `DatasetCoverage` exclusion list.": [
+      {
+        "executionId": "4c2c01e2-cd7c-4f3a-be31-fb2b3ec4b791",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796766054544
+      },
+      {
+        "executionId": "4c2c01e2-cd7c-4f3a-be31-fb2b3ec4b791",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796766061964
+      }
+    ],
+    "12.2 Implement `AdminNotificationChannelService` and `AdminNotificationChannelController` (list with search, role filter, paging and sorting in two queries; PUT with rules: EMAIL both ways, SMS enable checks, TELEGRAM/WHATSAPP disable only with `403 error.notificationChannel.adminCannotEnable`, address kept), audit row, no user notification, `messages*.properties` key (RU/PL).": [
+      {
+        "executionId": "4c2c01e2-cd7c-4f3a-be31-fb2b3ec4b791",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796766054676
+      },
+      {
+        "executionId": "4c2c01e2-cd7c-4f3a-be31-fb2b3ec4b791",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796766127044
+      }
+    ],
+    "12.3 Frontend: `features/admin-notification-channels` page, `ChannelSwitchCell` with disabled states and tooltips, optimistic toggle with rollback and toast, API hooks, route `/admin/notification-channels`, nav item in the system section gated by `NOTIFICATION_CHANNELS_ADMIN` READ, `route-permissions.ts`, i18n RU/PL.": [
+      {
+        "executionId": "4c2c01e2-cd7c-4f3a-be31-fb2b3ec4b791",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796766054794
+      },
+      {
+        "executionId": "4c2c01e2-cd7c-4f3a-be31-fb2b3ec4b791",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796766128418
+      }
+    ],
+    "12.4 Backend tests: list (no raw addresses, availability flags, search, role filter), PUT rules including 403 for enabling Telegram/WhatsApp, SMS checks, audit row, ADMIN-only access (403 for other roles), `PermissionAnnotationValidator`, `DatasetCoverageTest`. Run only the affected classes.": [
+      {
+        "executionId": "4c2c01e2-cd7c-4f3a-be31-fb2b3ec4b791",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796766054818
+      },
+      {
+        "executionId": "4c2c01e2-cd7c-4f3a-be31-fb2b3ec4b791",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796766338113
+      }
+    ],
+    "12.5 Frontend tests: switch states and tooltips, optimistic toggle and rollback, Telegram/WhatsApp cannot be turned on, nav visibility.": [
+      {
+        "executionId": "4c2c01e2-cd7c-4f3a-be31-fb2b3ec4b791",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796766054844
+      },
+      {
+        "executionId": "4c2c01e2-cd7c-4f3a-be31-fb2b3ec4b791",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796766338770
+      }
+    ],
+    "12.6 Update `test-cases.md` with admin channel-management scenarios.": [
+      {
+        "executionId": "4c2c01e2-cd7c-4f3a-be31-fb2b3ec4b791",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796766054865
+      },
+      {
+        "executionId": "4c2c01e2-cd7c-4f3a-be31-fb2b3ec4b791",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796766626035
+      }
+    ],
+    "12.7 Rebuild the local frontend and backend containers and verify the screen in the running app.": [
+      {
+        "executionId": "4c2c01e2-cd7c-4f3a-be31-fb2b3ec4b791",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796766054888
+      },
+      {
+        "executionId": "4c2c01e2-cd7c-4f3a-be31-fb2b3ec4b791",
+        "chatSessionId": "sess_9573bdda-e47d-4ed3-828d-1718ef87e802",
+        "timestamp": 1796766875195
+      }
+    ]
+  }
+}

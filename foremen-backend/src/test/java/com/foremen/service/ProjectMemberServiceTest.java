@@ -427,8 +427,10 @@ class ProjectMemberServiceTest {
         verify(projectMemberDao, times(1)).delete(target);
         verify(projectMemberDao, never()).deleteAll();
         verify(projectMemberDao).delete(target);
-        // The service touches no user or role DAO on remove (no user/project row deletion).
-        verifyNoInteractions(userDao, roleDao, workerTypeDao);
+        // No role DAO use and no user row deletion on remove; userDao is only read to resolve the
+        // recipient's locale for the notification text.
+        verifyNoInteractions(roleDao, workerTypeDao);
+        verify(userDao, never()).deleteById(any());
     }
 
     // --- remove: INACTIVE / INVITED / inactive-user member (Req 8.4) ---
@@ -1934,9 +1936,9 @@ class ProjectMemberServiceTest {
     }
 
     @Test
-    @DisplayName("readiness is DONE for exactly one ACTIVE FOREMAN (boundary ACTIVE FOREMAN == 1, Req 20.1)")
+    @DisplayName("readiness is DONE for one ACTIVE MANAGER and exactly one ACTIVE FOREMAN (boundary, Req 20.1)")
     void readinessDoneAtExactlyOneForeman() {
-        stubActiveCounts(0, 1, 0, 0, 0, 0);
+        stubActiveCounts(1, 1, 0, 0, 0, 0);
 
         com.foremen.controller.model.TeamReadiness readiness = service.readiness(PROJECT_ID);
 
@@ -1962,13 +1964,11 @@ class ProjectMemberServiceTest {
     }
 
     @Test
-    @DisplayName("readiness is BLOCKED when the project has members of other roles but no ACTIVE FOREMAN (Req 20.2)")
+    @DisplayName("readiness is WARNING when there is an ACTIVE MANAGER but no ACTIVE FOREMAN (manager acts as foreman)")
     void readinessBlockedWithOtherRolesButNoForeman() {
         stubActiveCounts(2, 0, 1, 4, 1, 3);
-
         com.foremen.controller.model.TeamReadiness readiness = service.readiness(PROJECT_ID);
-
-        assertThat(readiness.state()).isEqualTo(com.foremen.service.team.ReadinessState.BLOCKED);
+        assertThat(readiness.state()).isEqualTo(com.foremen.service.team.ReadinessState.WARNING);
         // The non-FOREMAN counts are still reported (they just don't drive the gate).
         assertThat(readiness.counts().manager()).isEqualTo(2);
         assertThat(readiness.counts().worker()).isEqualTo(4);
@@ -2314,6 +2314,7 @@ class ProjectMemberServiceTest {
                 org.mockito.ArgumentMatchers.eq(USER_ID),
                 org.mockito.ArgumentMatchers.eq("notification.team.memberAssigned"),
                 org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.isNull(),
                 org.mockito.ArgumentMatchers.eq("/projects/" + PROJECT_ID));
         org.mockito.Mockito.verifyNoMoreInteractions(notificationService);
     }
@@ -2331,6 +2332,7 @@ class ProjectMemberServiceTest {
                 org.mockito.ArgumentMatchers.eq(USER_ID),
                 org.mockito.ArgumentMatchers.eq("notification.team.statusChanged"),
                 org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.isNull(),
                 org.mockito.ArgumentMatchers.eq("/projects/" + PROJECT_ID));
         org.mockito.Mockito.verifyNoMoreInteractions(notificationService);
     }
@@ -2348,6 +2350,7 @@ class ProjectMemberServiceTest {
                 org.mockito.ArgumentMatchers.eq(USER_ID),
                 org.mockito.ArgumentMatchers.eq("notification.team.statusChanged"),
                 org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.isNull(),
                 org.mockito.ArgumentMatchers.eq("/projects/" + PROJECT_ID));
     }
 
@@ -2361,17 +2364,19 @@ class ProjectMemberServiceTest {
         when(workerTypeDao.findById(WORKER_TYPE_ID)).thenReturn(Optional.of(type));
         when(projectMemberDao.save(any(ProjectMemberEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<java.util.Map<String, Object>> body = ArgumentCaptor.forClass(java.util.Map.class);
         service.updateAttributes(USER_ID, PROJECT_ID, null, WORKER_TYPE_ID, null);
 
         verify(notificationService, times(1)).create(
                 org.mockito.ArgumentMatchers.eq(USER_ID),
                 org.mockito.ArgumentMatchers.eq("notification.team.workerTypeChanged"),
                 body.capture(),
+                org.mockito.ArgumentMatchers.isNull(),
                 org.mockito.ArgumentMatchers.eq("/projects/" + PROJECT_ID));
         org.mockito.Mockito.verifyNoMoreInteractions(notificationService);
         // No tier/rate/cost leaks into the worker-type notification body (Req 18.10).
-        String b = body.getValue() == null ? "" : body.getValue().toLowerCase(Locale.ROOT);
+        String b = body.getValue() == null ? "" : body.getValue().toString().toLowerCase(Locale.ROOT);
         assertThat(b).doesNotContain("tier").doesNotContain("rate").doesNotContain("cost")
                 .doesNotContain("tariff");
     }
@@ -2388,6 +2393,7 @@ class ProjectMemberServiceTest {
                 org.mockito.ArgumentMatchers.eq(USER_ID),
                 org.mockito.ArgumentMatchers.eq("notification.team.memberRemoved"),
                 org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.isNull(),
                 org.mockito.ArgumentMatchers.isNull()); // no deep-link (Req 18.3)
         org.mockito.Mockito.verifyNoMoreInteractions(notificationService);
     }

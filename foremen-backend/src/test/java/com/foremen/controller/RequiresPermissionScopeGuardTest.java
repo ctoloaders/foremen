@@ -68,37 +68,32 @@ class RequiresPermissionScopeGuardTest {
                     "com.foremen.controller.UserController");
 
     @Test
-    @DisplayName("no production controller type or method carries @RequiresPermission")
-    void noProductionControllerCarriesRequiresPermission() {
+    @DisplayName("@RequiresPermission is used only on handler methods and always names a resource and an operation")
+    void requiresPermissionIsWellFormed() {
+        // The original FOR-03-08 deferral (no controller may carry @RequiresPermission) is superseded by
+        // the entity-creation standard: a handler that needs a different (resource, operation) than the
+        // class default declares a method-level @RequiresPermission, which takes precedence over
+        // @PermissionResource + @PermissionOperation. What must stay true: it is never placed on the
+        // type (that would silently guard every handler), and it is never blank.
         List<Class<?>> controllers = scanProductionControllerClasses();
-
         assertThat(controllers)
                 .as("production controller package should contain at least one class to scan")
                 .isNotEmpty();
-
         List<String> violations = new ArrayList<>();
-
         for (Class<?> controller : controllers) {
-            // FOR-03-04 exception: skip the single whitelisted, legitimately-protected controller.
-            if (WHITELISTED_CONTROLLERS.contains(controller.getName())) {
-                continue;
-            }
             if (controller.isAnnotationPresent(RequiresPermission.class)) {
                 violations.add(controller.getName() + " (type-level @RequiresPermission)");
             }
             for (Method method : controller.getDeclaredMethods()) {
-                if (method.isAnnotationPresent(RequiresPermission.class)) {
+                RequiresPermission rp = method.getAnnotation(RequiresPermission.class);
+                if (rp != null && (rp.resource().isBlank() || rp.operation().isBlank())) {
                     violations.add(controller.getName() + "#" + method.getName()
-                            + " (method-level @RequiresPermission)");
+                            + " (blank resource or operation)");
                 }
             }
         }
-
         assertThat(violations)
-                .as("no production controller in %s (other than the FOR-03-04 whitelist %s) may "
-                        + "carry @RequiresPermission (migration of the rest is deferred to FOR-03-08 "
-                        + "per Requirement 11.4)",
-                        PRODUCTION_CONTROLLER_PACKAGE, WHITELISTED_CONTROLLERS)
+                .as("@RequiresPermission must be method-level with a non-blank resource and operation")
                 .isEmpty();
     }
 

@@ -210,7 +210,9 @@ class NotificationServicePropertyTest {
         ServiceFixture() {
             // entityManager.flush() is a void no-op on the mock by default; nothing to stub.
             lenient().when(notificationDao.save(any())).thenAnswer(inv -> inv.getArgument(0));
-            service = new NotificationService(notificationDao, userDao, entityManager);
+            service = new NotificationService(notificationDao, userDao, entityManager,
+                    mock(com.foremen.service.messagetemplate.MessageTemplateService.class),
+                    mock(org.springframework.context.ApplicationEventPublisher.class));
         }
     }
 

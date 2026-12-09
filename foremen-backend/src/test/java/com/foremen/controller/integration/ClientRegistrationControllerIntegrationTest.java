@@ -145,6 +145,8 @@ class ClientRegistrationControllerIntegrationTest {
 
     @Autowired
     private ProjectMemberDao projectMemberDao;
+    @Autowired
+    private com.foremen.dao.ProjectDao projectDao;
 
     @Autowired
     private InviteTokenDao inviteTokenDao;
@@ -189,10 +191,26 @@ class ClientRegistrationControllerIntegrationTest {
             // CLIENT: the seeded role the service resolves via findByCode("CLIENT"); its code drives
             // the client-portal invitation variant in the invite flow.
             ensureClientRole();
-
             entityManager.flush();
+            UserEntity mgr = new UserEntity();
+            mgr.setName("Caller Manager");
+            mgr.setEmail("caller-mgr+" + runId + "@example.com");
+            mgr.setRole(ensureRole(MANAGER));
+            callerManagerId = userDao.save(mgr).getId();
         });
     }
+
+    /** Real MANAGER user that acts as the JWT principal; project scope is membership-based. */
+    private long callerManagerId;
+
+    /** Memberships on the project other than the caller manager's own scope membership. */
+    private List<ProjectMemberEntity> clientMembers(long projectId) {
+        return projectMemberDao.findByProjectId(projectId).stream()
+                .filter(m -> !m.getUser().getId().equals(callerManagerId)).toList();
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.foremen.service.ProjectAccessCache projectAccessCache;
 
     @AfterEach
     void cleanUp() {
@@ -201,6 +219,9 @@ class ClientRegistrationControllerIntegrationTest {
         // users -> roles, and the ABAC join tables -> role_resources -> resources/operations.
         // The resources/operations DAOs are read-only, so those are cleared via native SQL.
         tx.executeWithoutResult(status -> {
+            // Tables that now reference users/projects (client profile, notifications) and the projects
+            // created by newProjectId(); TRUNCATE ... CASCADE clears their dependants in one statement.
+            entityManager.createNativeQuery("TRUNCATE TABLE client_profiles, notifications, projects CASCADE").executeUpdate();
             projectMemberDao.deleteAll();
             inviteTokenDao.deleteAll();
             refreshTokenDao.deleteAll();
@@ -218,7 +239,7 @@ class ClientRegistrationControllerIntegrationTest {
     @Test
     @DisplayName("POST /api/users/client with PROJECT_MEMBERS/CREATE -> 201; CLIENT+INVITED user, one project_members row, invite email captured")
     void register_withEditPermission_createsClientAndMembershipAndSendsInvite() throws Exception {
-        long projectId = nextId();
+        long projectId = newProjectId();
         String email = uniqueEmail();
 
         MvcResult result = mockMvc.perform(post(CLIENT_PATH)
@@ -251,7 +272,7 @@ class ClientRegistrationControllerIntegrationTest {
             assertThat(created.getPasswordHash()).as("client has no password").isNull();
 
             // Exactly one project_members row for (userId, projectId) (Req 10.6).
-            List<ProjectMemberEntity> members = projectMemberDao.findByProjectId(projectId);
+            List<ProjectMemberEntity> members = clientMembers(projectId);
             assertThat(members).as("exactly one membership on the supplied project").hasSize(1);
             assertThat(members.get(0).getUser().getId()).isEqualTo(clientId);
             assertThat(members.get(0).getProjectId()).isEqualTo(projectId);
@@ -267,7 +288,7 @@ class ClientRegistrationControllerIntegrationTest {
     @Test
     @DisplayName("POST /api/users/client as WORKER (no PROJECTS grant) -> 403 error.access.denied, no user or membership created")
     void register_withoutPermission_returns403AndCreatesNothing() throws Exception {
-        long projectId = nextId();
+        long projectId = newProjectId();
         String email = uniqueEmail();
 
         mockMvc.perform(post(CLIENT_PATH)
@@ -278,14 +299,14 @@ class ClientRegistrationControllerIntegrationTest {
 
         // The interceptor rejects before the controller runs: no user, no membership, no email.
         assertThat(userDao.findByEmail(email)).as("no client user created on denial").isEmpty();
-        assertThat(projectMemberDao.findByProjectId(projectId)).as("no membership created on denial").isEmpty();
+        assertThat(clientMembers(projectId)).as("no membership created on denial").isEmpty();
         verifyNoInteractions(invitationMailSender);
     }
 
     @Test
     @DisplayName("POST /api/users/client as WORKER -> 403 body carries resolved error.access.denied")
     void register_withoutPermission_bodyIsAccessDenied() throws Exception {
-        long projectId = nextId();
+        long projectId = newProjectId();
 
         mockMvc.perform(post(CLIENT_PATH)
                         .header("Authorization", bearer(WORKER))
@@ -313,7 +334,7 @@ class ClientRegistrationControllerIntegrationTest {
     @Test
     @DisplayName("POST /api/users/client as ADMIN -> 201 via the bypass regardless of the matrix")
     void register_asAdmin_reachesEndpointViaBypass() throws Exception {
-        long projectId = nextId();
+        long projectId = newProjectId();
         String email = uniqueEmail();
 
         mockMvc.perform(post(CLIENT_PATH)
@@ -348,7 +369,7 @@ class ClientRegistrationControllerIntegrationTest {
     @Test
     @DisplayName("POST /api/users/client with blank name -> 400 and nothing created")
     void register_blankName_returns400() throws Exception {
-        long projectId = nextId();
+        long projectId = newProjectId();
         String email = uniqueEmail();
 
         mockMvc.perform(post(CLIENT_PATH)
@@ -364,7 +385,7 @@ class ClientRegistrationControllerIntegrationTest {
     @Test
     @DisplayName("POST /api/users/client with blank email -> 400 and nothing created")
     void register_blankEmail_returns400() throws Exception {
-        long projectId = nextId();
+        long projectId = newProjectId();
         String bodyBlankEmail = """
                 {"name": "Blank Email", "email": "   ", "projectId": %d}
                 """.formatted(projectId);
@@ -375,7 +396,7 @@ class ClientRegistrationControllerIntegrationTest {
                         .content(bodyBlankEmail))
                 .andExpect(result -> assertThat(result.getResponse().getStatus()).isEqualTo(400));
 
-        assertThat(projectMemberDao.findByProjectId(projectId)).isEmpty();
+        assertThat(clientMembers(projectId)).isEmpty();
         verifyNoInteractions(invitationMailSender);
     }
 
@@ -385,7 +406,7 @@ class ClientRegistrationControllerIntegrationTest {
     @DisplayName("POST /api/users/client with an already-used email -> 409 duplicate-email, no membership created")
     void register_duplicateEmail_returns409() throws Exception {
         String email = uniqueEmail();
-        long firstProject = nextId();
+        long firstProject = newProjectId();
 
         // First registration succeeds and creates the client.
         mockMvc.perform(post(CLIENT_PATH)
@@ -396,14 +417,14 @@ class ClientRegistrationControllerIntegrationTest {
 
         // A second registration with the SAME email on a DIFFERENT project -> 409 from the
         // established duplicate-email uniqueness behavior, and no membership on the second project.
-        long secondProject = nextId();
+        long secondProject = newProjectId();
         mockMvc.perform(post(CLIENT_PATH)
                         .header("Authorization", bearer(MANAGER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(clientBody("Second Client", email, secondProject)))
                 .andExpect(result -> assertThat(result.getResponse().getStatus()).isEqualTo(409));
 
-        assertThat(projectMemberDao.findByProjectId(secondProject))
+        assertThat(clientMembers(secondProject))
                 .as("duplicate email must not create a membership on the second project")
                 .isEmpty();
         // Exactly one user exists for the email (the first one); no orphan from the failed attempt.
@@ -422,7 +443,7 @@ class ClientRegistrationControllerIntegrationTest {
         // contract (Req 10.7, 10.9) is that this 409 rolls back the whole transaction, leaving no
         // orphaned CLIENT user and no membership from the failed attempt.
         String email = uniqueEmail();
-        long projectId = nextId();
+        long projectId = newProjectId();
 
         // First registration succeeds: one CLIENT user + one membership on projectId.
         MvcResult first = mockMvc.perform(post(CLIENT_PATH)
@@ -433,7 +454,7 @@ class ClientRegistrationControllerIntegrationTest {
         assertThat(first.getResponse().getStatus()).isEqualTo(201);
 
         long usersAfterFirst = userDao.count();
-        long membersOnProjectAfterFirst = projectMemberDao.findByProjectId(projectId).size();
+        long membersOnProjectAfterFirst = clientMembers(projectId).size();
         assertThat(membersOnProjectAfterFirst).isEqualTo(1);
 
         // Re-register the SAME (email, projectId) -> 409 (duplicate email at the create step).
@@ -450,7 +471,7 @@ class ClientRegistrationControllerIntegrationTest {
         assertThat(userDao.count())
                 .as("a failed registration must not leave an orphaned CLIENT user")
                 .isEqualTo(usersAfterFirst);
-        assertThat(projectMemberDao.findByProjectId(projectId).size())
+        assertThat(clientMembers(projectId).size())
                 .as("the project's membership set is unchanged after the failed attempt")
                 .isEqualTo(membersOnProjectAfterFirst);
     }
@@ -461,6 +482,21 @@ class ClientRegistrationControllerIntegrationTest {
         return RUN_ID.incrementAndGet();
     }
 
+    /** project_members.project_id is a real foreign key, so each scenario needs an existing project. */
+    private long newProjectId() {
+        com.foremen.dao.model.ProjectEntity project = new com.foremen.dao.model.ProjectEntity();
+        project.setName("Client registration project " + nextId());
+        project.setStatus(com.foremen.dao.model.ProjectStatus.DRAFT);
+        long id = projectDao.save(project).getId();
+        ProjectMemberEntity member = new ProjectMemberEntity();
+        member.setUser(userDao.findById(callerManagerId).orElseThrow());
+        member.setProjectId(id);
+        member.setProjectRole(roleDao.findByCode(MANAGER).orElseThrow());
+        projectMemberDao.save(member);
+        projectAccessCache.invalidate(callerManagerId);
+        return id;
+    }
+
     private String uniqueEmail() {
         return "client-reg+" + runId + "-" + nextId() + "@example.com";
     }
@@ -468,7 +504,7 @@ class ClientRegistrationControllerIntegrationTest {
     /** Mints a JWT whose principal name is a userId (1L) and whose authority is ROLE_<code>. */
     private String bearer(String roleCode) {
         return "Bearer " + jwtTokenProvider.generateAccessToken(
-                1L, roleCode, roleCode.toLowerCase() + "+" + nextId() + "@example.com");
+                MANAGER.equals(roleCode) ? callerManagerId : 1L, roleCode, roleCode.toLowerCase() + "+" + nextId() + "@example.com");
     }
 
     private String clientBody(String name, String email, long projectId) {

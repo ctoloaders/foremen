@@ -14,6 +14,7 @@ import com.foremen.dao.model.NotificationEntity;
  *
  * @param id          the notification id
  * @param type        the {@code Notification_Type} i18n key (R13.2)
+ * @param title       the rendered localized title (FOR-05-07c), or {@code null} for legacy rows
  * @param body        the message body, or {@code null}
  * @param deepLink    the optional UI target; {@code null} ⇒ non-interactive (R13.10)
  * @param read        whether the notification has been read
@@ -22,6 +23,7 @@ import com.foremen.dao.model.NotificationEntity;
 public record NotificationView(
         Long id,
         String type,
+        String title,
         String body,
         String deepLink,
         boolean read,
@@ -32,6 +34,7 @@ public record NotificationView(
         return new NotificationView(
                 entity.getId(),
                 entity.getType(),
+                entity.getTitle(),
                 entity.getBody(),
                 entity.getDeepLink(),
                 entity.isRead(),

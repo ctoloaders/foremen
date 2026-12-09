@@ -44,6 +44,21 @@ public interface UserDao extends AdminDao<UserEntity, Long> {
     List<UserEntity> findActiveByRoleCode(@Param("roleCode") String roleCode);
 
     /**
+     * FOR-05-07c (Requirement 21.2): active users for the admin notification-channel table. {@code term}
+     * is lower-cased and {@code %…%}-wrapped (or {@code null}); matches name or e-mail. {@code roleCode}
+     * is an exact role code or {@code null}. Sorting comes from the pageable.
+     */
+    @Query(value = "SELECT u FROM UserEntity u JOIN FETCH u.role WHERE u.active = true "
+            + "AND (:term IS NULL OR LOWER(u.name) LIKE :term OR LOWER(u.email) LIKE :term) "
+            + "AND (:roleCode IS NULL OR u.role.code = :roleCode)",
+            countQuery = "SELECT COUNT(u) FROM UserEntity u WHERE u.active = true "
+                    + "AND (:term IS NULL OR LOWER(u.name) LIKE :term OR LOWER(u.email) LIKE :term) "
+                    + "AND (:roleCode IS NULL OR u.role.code = :roleCode)")
+    Page<UserEntity> searchActiveForChannelAdmin(@Param("term") String term,
+                                                 @Param("roleCode") String roleCode,
+                                                 Pageable pageable);
+
+    /**
      * FOR-07-03 R12.3 - the Company_Role code of a user, read without touching the lazy {@code role}
      * association (usable outside a transaction, e.g. from the OCR worker thread).
      */

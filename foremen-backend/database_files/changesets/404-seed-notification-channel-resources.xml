@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        FOR-05-07c (R15.1, R15.2): seeds the three managed resources and their role matrix.
+          NOTIFICATION_CHANNELS      - self-service: READ/UPDATE/CREATE/DELETE for every role
+          NOTIFICATION_DELIVERY_LOG  - admin read-only: READ for ADMIN
+          MESSAGE_TEMPLATES          - admin: READ/UPDATE for ADMIN
+        Every changeset is guarded by a SELECT COUNT(*) precondition (onFail=MARK_RAN) and the
+        inserts are additionally self-guarded. Registered LAST in changelog.xml, after 403.
+    -->
+
+    <!-- ===== NOTIFICATION_CHANNELS ===== -->
+    <changeSet id="404-seed-notification-channels-resource" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM resources WHERE code = 'NOTIFICATION_CHANNELS'</sqlCheck>
+        </preConditions>
+        <insert tableName="resources">
+            <column name="code" value="NOTIFICATION_CHANNELS"/>
+            <column name="name_ru" value="Каналы уведомлений"/>
+            <column name="name_pl" value="Kanały powiadomień"/>
+            <column name="description_ru" value="Настройка каналов доставки уведомлений пользователя (e-mail, Telegram, WhatsApp, SMS)"/>
+            <column name="description_pl" value="Konfiguracja kanałów dostarczania powiadomień użytkownika (e-mail, Telegram, WhatsApp, SMS)"/>
+        </insert>
+    </changeSet>
+
+    <changeSet id="404-seed-notification-channels-permissions" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM role_resources rr
+                JOIN resources res ON rr.resource_id = res.id
+                WHERE res.code = 'NOTIFICATION_CHANNELS'
+            </sqlCheck>
+        </preConditions>
+        <sql>
+            INSERT INTO role_resources (role_id, resource_id, created_date, created_by)
+            SELECT r.id, res.id, NOW(), 'system'
+            FROM roles r, resources res
+            WHERE r.code IN ('ADMIN', 'MANAGER', 'FOREMAN', 'WORKER', 'FINANCIER', 'CLIENT')
+              AND res.code = 'NOTIFICATION_CHANNELS'
+              AND NOT EXISTS (
+                  SELECT 1 FROM role_resources rr
+                  WHERE rr.role_id = r.id AND rr.resource_id = res.id
+              );
+        </sql>
+        <sql>
+            INSERT INTO role_resource_operations (role_resource_id, operation_id)
+            SELECT rr.id, o.id
+            FROM role_resources rr
+            JOIN roles r ON rr.role_id = r.id
+            JOIN resources res ON rr.resource_id = res.id
+            JOIN operations o ON o.code IN ('CREATE', 'READ', 'UPDATE', 'DELETE')
+            WHERE r.code IN ('ADMIN', 'MANAGER', 'FOREMAN', 'WORKER', 'FINANCIER', 'CLIENT')
+              AND res.code = 'NOTIFICATION_CHANNELS'
+              AND NOT EXISTS (
+                  SELECT 1 FROM role_resource_operations rro
+                  WHERE rro.role_resource_id = rr.id AND rro.operation_id = o.id
+              );
+        </sql>
+    </changeSet>
+
+    <!-- Roles added by later changesets (ESTIMATOR 136, SALESMAN 189, BUYER 223) must reach the self-service
+         screen too. A separate changeset keeps the checksum of the one above intact for databases that ran it. -->
+    <changeSet id="404-seed-notification-channels-permissions-other-roles" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM role_resources rr
+                JOIN resources res ON rr.resource_id = res.id
+                JOIN roles r ON rr.role_id = r.id
+                WHERE res.code = 'NOTIFICATION_CHANNELS' AND r.code IN ('ESTIMATOR', 'SALESMAN', 'BUYER')
+            </sqlCheck>
+        </preConditions>
+        <sql>
+            INSERT INTO role_resources (role_id, resource_id, created_date, created_by)
+            SELECT r.id, res.id, NOW(), 'system'
+            FROM roles r, resources res
+            WHERE r.code IN ('ESTIMATOR', 'SALESMAN', 'BUYER')
+              AND res.code = 'NOTIFICATION_CHANNELS'
+              AND NOT EXISTS (
+                  SELECT 1 FROM role_resources rr
+                  WHERE rr.role_id = r.id AND rr.resource_id = res.id
+              );
+        </sql>
+        <sql>
+            INSERT INTO role_resource_operations (role_resource_id, operation_id)
+            SELECT rr.id, o.id
+            FROM role_resources rr
+            JOIN roles r ON rr.role_id = r.id
+            JOIN resources res ON rr.resource_id = res.id
+            JOIN operations o ON o.code IN ('CREATE', 'READ', 'UPDATE', 'DELETE')
+            WHERE r.code IN ('ESTIMATOR', 'SALESMAN', 'BUYER')
+              AND res.code = 'NOTIFICATION_CHANNELS'
+              AND NOT EXISTS (
+                  SELECT 1 FROM role_resource_operations rro
+                  WHERE rro.role_resource_id = rr.id AND rro.operation_id = o.id
+              );
+        </sql>
+    </changeSet>
+    <!-- ===== NOTIFICATION_DELIVERY_LOG ===== -->
+    <changeSet id="404-seed-notification-delivery-log-resource" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM resources WHERE code = 'NOTIFICATION_DELIVERY_LOG'</sqlCheck>
+        </preConditions>
+        <insert tableName="resources">
+            <column name="code" value="NOTIFICATION_DELIVERY_LOG"/>
+            <column name="name_ru" value="Журнал доставки уведомлений"/>
+            <column name="name_pl" value="Dziennik dostarczania powiadomień"/>
+            <column name="description_ru" value="Журнал доставки уведомлений по каналам (только чтение, для администратора)"/>
+            <column name="description_pl" value="Dziennik dostarczania powiadomień według kanałów (tylko odczyt, dla administratora)"/>
+        </insert>
+    </changeSet>
+
+    <changeSet id="404-seed-notification-delivery-log-permissions" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM role_resources rr
+                JOIN resources res ON rr.resource_id = res.id
+                WHERE res.code = 'NOTIFICATION_DELIVERY_LOG'
+            </sqlCheck>
+        </preConditions>
+        <sql>
+            INSERT INTO role_resources (role_id, resource_id, created_date, created_by)
+            SELECT r.id, res.id, NOW(), 'system'
+            FROM roles r, resources res
+            WHERE r.code = 'ADMIN'
+              AND res.code = 'NOTIFICATION_DELIVERY_LOG'
+              AND NOT EXISTS (
+                  SELECT 1 FROM role_resources rr
+                  WHERE rr.role_id = r.id AND rr.resource_id = res.id
+              );
+        </sql>
+        <sql>
+            INSERT INTO role_resource_operations (role_resource_id, operation_id)
+            SELECT rr.id, o.id
+            FROM role_resources rr
+            JOIN roles r ON rr.role_id = r.id
+            JOIN resources res ON rr.resource_id = res.id
+            JOIN operations o ON o.code = 'READ'
+            WHERE r.code = 'ADMIN'
+              AND res.code = 'NOTIFICATION_DELIVERY_LOG'
+              AND NOT EXISTS (
+                  SELECT 1 FROM role_resource_operations rro
+                  WHERE rro.role_resource_id = rr.id AND rro.operation_id = o.id
+              );
+        </sql>
+    </changeSet>
+
+    <!-- ===== MESSAGE_TEMPLATES ===== -->
+    <changeSet id="404-seed-message-templates-resource" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM resources WHERE code = 'MESSAGE_TEMPLATES'</sqlCheck>
+        </preConditions>
+        <insert tableName="resources">
+            <column name="code" value="MESSAGE_TEMPLATES"/>
+            <column name="name_ru" value="Шаблоны сообщений"/>
+            <column name="name_pl" value="Szablony wiadomości"/>
+            <column name="description_ru" value="Тексты уведомлений на русском и польском языках и синхронизация шаблонов WhatsApp"/>
+            <column name="description_pl" value="Teksty powiadomień w języku rosyjskim i polskim oraz synchronizacja szablonów WhatsApp"/>
+        </insert>
+    </changeSet>
+
+    <changeSet id="404-seed-message-templates-permissions" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM role_resources rr
+                JOIN resources res ON rr.resource_id = res.id
+                WHERE res.code = 'MESSAGE_TEMPLATES'
+            </sqlCheck>
+        </preConditions>
+        <sql>
+            INSERT INTO role_resources (role_id, resource_id, created_date, created_by)
+            SELECT r.id, res.id, NOW(), 'system'
+            FROM roles r, resources res
+            WHERE r.code = 'ADMIN'
+              AND res.code = 'MESSAGE_TEMPLATES'
+              AND NOT EXISTS (
+                  SELECT 1 FROM role_resources rr
+                  WHERE rr.role_id = r.id AND rr.resource_id = res.id
+              );
+        </sql>
+        <sql>
+            INSERT INTO role_resource_operations (role_resource_id, operation_id)
+            SELECT rr.id, o.id
+            FROM role_resources rr
+            JOIN roles r ON rr.role_id = r.id
+            JOIN resources res ON rr.resource_id = res.id
+            JOIN operations o ON o.code IN ('READ', 'UPDATE')
+            WHERE r.code = 'ADMIN'
+              AND res.code = 'MESSAGE_TEMPLATES'
+              AND NOT EXISTS (
+                  SELECT 1 FROM role_resource_operations rro
+                  WHERE rro.role_resource_id = rr.id AND rro.operation_id = o.id
+              );
+        </sql>
+    </changeSet>
+
+</databaseChangeLog>

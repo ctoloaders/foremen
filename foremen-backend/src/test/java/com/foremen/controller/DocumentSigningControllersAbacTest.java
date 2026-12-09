@@ -184,7 +184,7 @@ class DocumentSigningControllersAbacTest {
                     SIGNABLE_DOCUMENTS, UPDATE);
             assertResolvesTo(docHandler("sign", Long.class, MultipartFile.class),
                     SIGNABLE_DOCUMENTS, UPDATE);
-            assertResolvesTo(docHandler("signTablet", Long.class, MultipartFile.class),
+            assertResolvesTo(docHandler("signTablet", Long.class, MultipartFile.class, Long.class),
                     SIGNABLE_DOCUMENTS, UPDATE);
             assertResolvesTo(docHandler("signProvider", Long.class, SignRequest.class),
                     SIGNABLE_DOCUMENTS, UPDATE);
@@ -271,7 +271,7 @@ class DocumentSigningControllersAbacTest {
             assertComplete(docHandler("requestSignatures", Long.class, RequestSignaturesInput.class));
             assertComplete(docHandler("fillFormFields", Long.class, FormFieldValuesInput.class));
             assertComplete(docHandler("sign", Long.class, MultipartFile.class));
-            assertComplete(docHandler("signTablet", Long.class, MultipartFile.class));
+            assertComplete(docHandler("signTablet", Long.class, MultipartFile.class, Long.class));
             assertComplete(docHandler("signProvider", Long.class, SignRequest.class));
             assertComplete(docHandler("decline", Long.class, DeclineRequest.class));
             assertComplete(docHandler("uploadMedia", Long.class, MultipartFile.class));

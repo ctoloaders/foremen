@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!-- FOR-05-07c (R16.1, R18.1): message_templates and message_template_whatsapp. Seed is in 407. -->
+    <changeSet id="406-create-message-templates" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><tableExists tableName="message_templates"/></not>
+        </preConditions>
+        <createTable tableName="message_templates">
+            <column name="id" type="BIGSERIAL" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="key" type="VARCHAR(128)">
+                <constraints nullable="false" unique="true" uniqueConstraintName="uq_message_templates_key"/>
+            </column>
+            <column name="text_ru" type="VARCHAR(900)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="text_pl" type="VARCHAR(900)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="allowed_params" type="JSONB" defaultValue="[]">
+                <constraints nullable="false"/>
+            </column>
+            <column name="whatsapp_sync" type="BOOLEAN" defaultValueBoolean="true">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_date" type="TIMESTAMP" defaultValueComputed="NOW()">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_by" type="VARCHAR(255)"/>
+            <column name="updated_date" type="TIMESTAMP"/>
+            <column name="updated_by" type="VARCHAR(255)"/>
+        </createTable>
+        <rollback>
+            <dropTable tableName="message_templates"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="406-create-message-template-whatsapp" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><tableExists tableName="message_template_whatsapp"/></not>
+        </preConditions>
+        <createTable tableName="message_template_whatsapp">
+            <column name="id" type="BIGSERIAL" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="template_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="locale" type="VARCHAR(2)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="version" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="text_hash" type="CHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="twilio_content_sid" type="VARCHAR(64)"/>
+            <column name="approval_name" type="VARCHAR(128)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="rejection_reason" type="VARCHAR(1000)"/>
+            <column name="variable_names" type="JSONB">
+                <constraints nullable="false"/>
+            </column>
+            <column name="submitted_at" type="TIMESTAMP"/>
+            <column name="checked_at" type="TIMESTAMP"/>
+            <column name="created_date" type="TIMESTAMP" defaultValueComputed="NOW()">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_by" type="VARCHAR(255)"/>
+            <column name="updated_date" type="TIMESTAMP"/>
+            <column name="updated_by" type="VARCHAR(255)"/>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="message_template_whatsapp" baseColumnNames="template_id"
+                                 constraintName="fk_message_template_whatsapp_template"
+                                 referencedTableName="message_templates" referencedColumnNames="id"
+                                 onDelete="CASCADE"/>
+        <addUniqueConstraint tableName="message_template_whatsapp" columnNames="template_id, locale, version"
+                             constraintName="uq_message_template_whatsapp_tpl_locale_version"/>
+        <rollback>
+            <dropTable tableName="message_template_whatsapp"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

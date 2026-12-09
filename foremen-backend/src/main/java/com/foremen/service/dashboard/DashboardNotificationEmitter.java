@@ -1,6 +1,7 @@
 package com.foremen.service.dashboard;
 
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
@@ -73,7 +74,7 @@ public class DashboardNotificationEmitter {
                     widgetId);
             return;
         }
-        String name = widget.getNameRu();
+        Map<String, Object> params = Map.of("name", widget.getNameRu() == null ? "" : widget.getNameRu());
         long lastUserId = 0L;
         while (true) {
             List<Long> chunk = entityManager.createQuery(
@@ -88,7 +89,7 @@ public class DashboardNotificationEmitter {
                 return;
             }
             for (Long userId : chunk) {
-                send(userId, TYPE_WIDGET_DEACTIVATED, name, LINK_DASHBOARD);
+                sendWithParams(userId, TYPE_WIDGET_DEACTIVATED, params, LINK_DASHBOARD);
             }
             if (chunk.size() < CHUNK_SIZE) {
                 return;
@@ -100,6 +101,14 @@ public class DashboardNotificationEmitter {
     private void send(Long recipientId, String type, String body, String deepLink) {
         try {
             notificationService.create(recipientId, type, body, deepLink);
+        } catch (Exception e) {
+            log.warn("Dashboard notification {} for user {} failed: {}", type, recipientId, e.toString());
+        }
+    }
+
+    private void sendWithParams(Long recipientId, String type, Map<String, Object> params, String deepLink) {
+        try {
+            notificationService.create(recipientId, type, params, null, deepLink);
         } catch (Exception e) {
             log.warn("Dashboard notification {} for user {} failed: {}", type, recipientId, e.toString());
         }

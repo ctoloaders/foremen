@@ -393,13 +393,16 @@ class PositionApprovalServiceFlowsIntegrationTest extends ProcurementIntegration
     }
 
     @Test
-    @DisplayName("client own from ACCEPTED goes through PROPOSED back to PLANNED")
+    @DisplayName("client own from ACCEPTED: the client is refused (409), staff on behalf of the client may revert to PLANNED")
     void clientOwnFromAccepted() {
         PurchasePositionEntity p = agreed(PositionStatus.PLANNED);
         service.accept(send(p), acceptAt("100.00"), clientDecider);
         em.flush();
 
-        service.declareClientOwn(p.getId(), null, clientDecider);
+        assertThatThrownBy(() -> service.declareClientOwn(p.getId(), null, clientDecider))
+                .isInstanceOfSatisfying(ForemenApiException.class,
+                        e -> assertThat(e.getMessage()).contains("clientOwn.notAllowed"));
+        service.declareClientOwn(p.getId(), null, Decider.staffOnBehalf(manager.getId()));
 
         PurchasePositionEntity after = reload(p);
         assertThat(after.getStatus()).isEqualTo(PositionStatus.PLANNED);
