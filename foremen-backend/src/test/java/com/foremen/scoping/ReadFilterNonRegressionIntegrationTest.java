@@ -112,6 +112,17 @@ class ReadFilterNonRegressionIntegrationTest {
     private long projectB;
     private long projectC;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.foremen.dao.ProjectDao projectDao;
+
+    /** project_members.project_id is a real foreign key, so scoped projects must exist. */
+    private long newProject(String name) {
+        com.foremen.dao.model.ProjectEntity p = new com.foremen.dao.model.ProjectEntity();
+        p.setName(name);
+        p.setStatus(com.foremen.dao.model.ProjectStatus.DRAFT);
+        return projectDao.save(p).getId();
+    }
+
     @BeforeEach
     void setUp() {
         runId = String.valueOf(System.nanoTime());
@@ -119,9 +130,9 @@ class ReadFilterNonRegressionIntegrationTest {
 
         // Three distinct project ids, unique per run so cached membership sets never collide.
         long base = System.nanoTime();
-        projectA = base + 1;
-        projectB = base + 2;
-        projectC = base + 3;
+        projectA = newProject("a-" + base);
+        projectB = newProject("b-" + base);
+        projectC = newProject("c-" + base);
 
         // Six fixture rows: two in each of the three projects, filtered on the single-segment
         // "projectId" path (the fixture service's default).

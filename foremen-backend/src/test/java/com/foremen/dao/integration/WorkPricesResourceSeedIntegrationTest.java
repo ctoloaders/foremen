@@ -131,9 +131,7 @@ class WorkPricesResourceSeedIntegrationTest {
         assertThat(count("SELECT COUNT(*) FROM work_prices"))
                 .as("work_prices seeded from CSV").isGreaterThan(0);
 
-        // every seeded price is current (valid_to IS NULL), positive net_price, in PLN.
-        assertThat(count("SELECT COUNT(*) FROM work_prices WHERE valid_to IS NOT NULL"))
-                .as("all seeded prices are current (valid_to IS NULL)").isZero();
+        // positive net_price, in PLN (valid_to was dropped by the package-pricing pivot: one price per item).
         assertThat(count("SELECT COUNT(*) FROM work_prices WHERE net_price <= 0"))
                 .as("all seeded prices have positive net_price").isZero();
         assertThat(count("SELECT COUNT(*) FROM work_prices wp "

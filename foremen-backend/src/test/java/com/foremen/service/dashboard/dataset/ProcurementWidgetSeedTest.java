@@ -113,7 +113,7 @@ class ProcurementWidgetSeedTest extends AbstractDatasetIntegrationTest {
     }
 
     @Test
-    @DisplayName("231 and 232 are the last includes of changelog.xml, in order")
+    @DisplayName("231 and 232 are registered in changelog.xml, in order")
     void registeredLastInChangelog() throws Exception {
         String log = Files.readString(CHANGELOG);
         int p230 = log.indexOf("230-");
@@ -122,7 +122,6 @@ class ProcurementWidgetSeedTest extends AbstractDatasetIntegrationTest {
         assertThat(p230).isPositive();
         assertThat(p231).isGreaterThan(p230);
         assertThat(p232).isGreaterThan(p231);
-        assertThat(log.indexOf("<include", p232 + 1)).as("nothing registered after 232").isEqualTo(-1);
     }
 
     @Test

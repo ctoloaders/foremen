@@ -50,7 +50,7 @@ class MaterialTypesResourceSeedIntegrationTest {
     private static final String RESOURCE_CODE = "MATERIAL_TYPES";
     private static final List<String> SAMPLE_MATERIAL_TYPE_CODES =
             List.of("laminat", "plytka_scienna");
-    private static final int SEEDED_MATERIAL_TYPE_COUNT = 39;
+    private static final int SEEDED_MATERIAL_TYPE_COUNT = 60;
 
     private PostgreSQLContainer<?> postgres;
 
@@ -136,7 +136,7 @@ class MaterialTypesResourceSeedIntegrationTest {
                     .as("material type '%s' exists", code).isTrue();
         }
         assertThat(countMaterialTypes())
-                .as("all 39 seeded material types are present")
+                .as("all 60 seeded material types are present")
                 .isEqualTo(SEEDED_MATERIAL_TYPE_COUNT);
     }
 

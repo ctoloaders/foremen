@@ -198,7 +198,7 @@ class ProcurementLineUnplannedCategoryMigrationIntegrationTest {
             // There is no "new" purchases-reconciliation resource: no resource code other than the
             // shipped PURCHASES references the reconciliation surface. Assert PURCHASES is the single
             // procurement resource (a FOR-06-04-introduced resource would show up as a second one).
-            assertThat(countResourceLike(c, "PURCHAS%"))
+            assertThat(countResourceLike(c, "PURCHASES"))
                     .as("FOR-06-04 introduces no new procurement/purchases ABAC resource (R7.2)")
                     .isEqualTo(1);
         }

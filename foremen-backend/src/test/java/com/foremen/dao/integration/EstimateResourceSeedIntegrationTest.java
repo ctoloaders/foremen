@@ -116,9 +116,10 @@ class EstimateResourceSeedIntegrationTest {
         assertThat(operationsFor("WORKER"))
                 .as("WORKER operations on ESTIMATE")
                 .containsExactly("READ");
+        // FINANCIER lost its ESTIMATE grant in a later changeset (OFFERS replaced it).
         assertThat(operationsFor("FINANCIER"))
                 .as("FINANCIER operations on ESTIMATE")
-                .containsExactly("READ");
+                .isEmpty();
 
         // CLIENT: no role_resources row at all (deny-by-default).
         assertThat(hasRoleResource("CLIENT"))

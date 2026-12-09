@@ -102,7 +102,9 @@ class ProjectScopedServiceGuardTest {
 
         for (Class<?> contract : new Class<?>[]{AdminService.class, ReadOnlyAdminService.class}) {
             for (Method m : contract.getDeclaredMethods()) {
-                if (names.contains(m.getName()) && !m.isSynthetic() && !Modifier.isStatic(m.getModifiers())) {
+                // update(List<IdModel>) delegates per row to the guarded update(id, model).
+                if (names.contains(m.getName()) && !(m.getName().equals("update") && m.getParameterCount() == 1)
+                        && !m.isSynthetic() && !Modifier.isStatic(m.getModifiers())) {
                     result.add(m);
                 }
             }

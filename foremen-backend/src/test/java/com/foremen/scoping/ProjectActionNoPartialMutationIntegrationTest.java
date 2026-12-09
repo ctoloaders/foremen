@@ -117,6 +117,17 @@ class ProjectActionNoPartialMutationIntegrationTest {
     /** The non-ADMIN caller whose only membership is {@code projectInScope}. */
     private UserEntity user;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.foremen.dao.ProjectDao projectDao;
+
+    /** project_members.project_id is a real foreign key, so scoped projects must exist. */
+    private long newProject(String name) {
+        com.foremen.dao.model.ProjectEntity p = new com.foremen.dao.model.ProjectEntity();
+        p.setName(name);
+        p.setStatus(com.foremen.dao.model.ProjectStatus.DRAFT);
+        return projectDao.save(p).getId();
+    }
+
     @BeforeEach
     void setUp() {
         runId = String.valueOf(System.nanoTime());
@@ -124,8 +135,8 @@ class ProjectActionNoPartialMutationIntegrationTest {
         scopedFixtureService.setProjectIdPath("projectId");
 
         long base = System.nanoTime();
-        projectInScope = base + 1;
-        projectOutOfScope = base + 2;
+        projectInScope = newProject("in-" + base);
+        projectOutOfScope = newProject("out-" + base);
 
         user = seedUser();
         saveMembership(user, projectInScope);

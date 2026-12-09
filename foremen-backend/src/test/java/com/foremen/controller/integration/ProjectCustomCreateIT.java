@@ -208,6 +208,8 @@ class ProjectCustomCreateIT {
             // Child tables that reference users must be cleared before deleting users, otherwise the
             // FK from these token tables (e.g. invite_tokens created by the newClient flow) blocks
             // userDao.deleteAll(). All four token tables exist under the create-drop JPA schema.
+            entityManager.createNativeQuery("DELETE FROM notification_delivery_log").executeUpdate();
+            entityManager.createNativeQuery("DELETE FROM client_profiles").executeUpdate();
             entityManager.createNativeQuery("DELETE FROM notifications").executeUpdate();
             entityManager.createNativeQuery("DELETE FROM invite_tokens").executeUpdate();
             entityManager.createNativeQuery("DELETE FROM otp_tokens").executeUpdate();

@@ -246,6 +246,7 @@ class WorkerRegistrationFlowIntegrationTest {
     @AfterEach
     void cleanUp() {
         tx.executeWithoutResult(status -> {
+            entityManager.createNativeQuery("TRUNCATE TABLE client_profiles, notifications CASCADE").executeUpdate();
             projectMemberDao.deleteAll();
             inviteTokenDao.deleteAll();
             refreshTokenDao.deleteAll();

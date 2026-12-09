@@ -113,8 +113,9 @@ class ProjectMembersResourceSeedIntegrationTest {
                 .containsExactly("READ");
 
         // WORKER and CLIENT: no role_resources row at all (deny-by-default, Requirement 11.4, 11.7).
-        assertThat(hasRoleResource("WORKER"))
-                .as("WORKER must have no role_resources row on PROJECT_MEMBERS").isFalse();
+        assertThat(operationsFor("WORKER"))
+                .as("WORKER operations on PROJECT_MEMBERS (READ granted by a later changeset)")
+                .containsExactly("READ");
         assertThat(hasRoleResource("CLIENT"))
                 .as("CLIENT must have no role_resources row on PROJECT_MEMBERS").isFalse();
     }

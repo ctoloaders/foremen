@@ -115,14 +115,25 @@ class ProjectActionEnforcementIntegrationTest {
     private Long inScopeEntityId;
     private Long outScopeEntityId;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.foremen.dao.ProjectDao projectDao;
+
+    /** project_members.project_id is a real foreign key, so scoped projects must exist. */
+    private long newProject(String name) {
+        com.foremen.dao.model.ProjectEntity p = new com.foremen.dao.model.ProjectEntity();
+        p.setName(name);
+        p.setStatus(com.foremen.dao.model.ProjectStatus.DRAFT);
+        return projectDao.save(p).getId();
+    }
+
     @BeforeEach
     void setUp() {
         runId = String.valueOf(System.nanoTime());
         role = seedRole();
 
         long base = System.nanoTime();
-        inScopeProject = base + 1;
-        outScopeProject = base + 2;
+        inScopeProject = newProject("in-" + base);
+        outScopeProject = newProject("out-" + base);
 
         // Filter on the single-segment "projectId" path (the fixture service's default).
         scopedFixtureService.setProjectIdPath("projectId");

@@ -62,6 +62,18 @@ public class ConstructionMaterialEntity extends BaseEntity {
     @Column(name = "cost_net", nullable = false, precision = 12, scale = 2)
     private BigDecimal costNet = BigDecimal.ZERO;
 
+    /**
+     * {@code costNet} is optional on create (the request field is nullable) but the column is NOT NULL: the
+     * request mapper assigns {@code null} when it is omitted, which used to surface as a 409 data-integrity
+     * error. Default to zero on insert only; an update never changes a supplied value.
+     */
+    @jakarta.persistence.PrePersist
+    void defaultCostNetOnInsert() {
+        if (costNet == null) {
+            costNet = BigDecimal.ZERO;
+        }
+    }
+
     @Column(name = "website", length = 255)
     private String website;
 

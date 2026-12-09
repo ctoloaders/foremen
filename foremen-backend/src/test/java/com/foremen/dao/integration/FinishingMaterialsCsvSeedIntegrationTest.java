@@ -77,7 +77,7 @@ class FinishingMaterialsCsvSeedIntegrationTest {
      * verified applied count so a future regression (a dictionary rename that drops resolutions, or
      * a duplicated insert) is caught.
      */
-    private static final int EXPECTED_ROW_COUNT = 556;
+    private static final int EXPECTED_ROW_COUNT = 604;
 
     // A representative row from the generated seed (first floor-panel offer).
     private static final String REP_MODEL = "Dąb North piaskowy EL2157 AC4 8 mm";

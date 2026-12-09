@@ -12,10 +12,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ProjectStatusEnumTest {
 
     @Test
-    @DisplayName("values() returns exactly the five statuses in declaration order")
+    @DisplayName("values() returns exactly the eight statuses in declaration order")
     void valuesAreExactlyTheFiveStatusesInDeclarationOrder() {
         assertThat(ProjectStatus.values()).containsExactly(
                 ProjectStatus.DRAFT,
+                ProjectStatus.READY_TO_OFFER,
+                ProjectStatus.OFFERED,
+                ProjectStatus.APPROVED,
                 ProjectStatus.ACTIVE,
                 ProjectStatus.ON_HOLD,
                 ProjectStatus.COMPLETED,
@@ -24,8 +27,8 @@ class ProjectStatusEnumTest {
     }
 
     @Test
-    @DisplayName("enum defines no values beyond the five expected ones")
+    @DisplayName("enum defines no values beyond the eight expected ones")
     void definesExactlyFiveValues() {
-        assertThat(ProjectStatus.values()).hasSize(5);
+        assertThat(ProjectStatus.values()).hasSize(8);
     }
 }

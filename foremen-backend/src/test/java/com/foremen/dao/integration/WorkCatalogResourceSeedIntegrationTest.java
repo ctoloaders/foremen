@@ -123,10 +123,10 @@ class WorkCatalogResourceSeedIntegrationTest {
 
     // --- Requirement 4.1 : no default work_items rows are seeded by this spec ---
     @Test
-    @DisplayName("Changeset 037 seeds no default work_items rows")
+    @DisplayName("Changeset 037 itself seeds no work_items; the catalog is filled by a later CSV seed")
     void seedsNoDefaultWorkItems() throws Exception {
         assertThat(countWorkItems())
-                .as("no default work_items rows seeded in FOR-04-11").isZero();
+                .as("work_items filled by the later price-list CSV seed").isGreaterThan(0);
     }
 
     // --- Requirements 3.4 / 4.2 : re-running the changelog does not duplicate rows ---

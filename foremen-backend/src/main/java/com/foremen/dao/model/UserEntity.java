@@ -58,6 +58,7 @@ public class UserEntity extends BaseEntity {
      * stored as 0 for every other role. DB: {@code NUMERIC(6,4) NOT NULL DEFAULT 0}, CHECK {@code 0..1}
      * (changeset 197).
      */
+    @org.hibernate.annotations.ColumnDefault("0")
     @Column(name = "seniority_pct", nullable = false, precision = 6, scale = 4)
     private java.math.BigDecimal seniorityPct = java.math.BigDecimal.ZERO;
 

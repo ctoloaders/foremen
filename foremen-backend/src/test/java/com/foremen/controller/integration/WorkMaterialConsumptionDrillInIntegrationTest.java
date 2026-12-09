@@ -328,15 +328,13 @@ class WorkMaterialConsumptionDrillInIntegrationTest {
         WorkMaterialConsumptionEntity tapeRow = createConsumption(work, budget, kg, tape, new BigDecimal("2.0000"));
 
         // Distractors that MUST be excluded by the (work, package) filter:
-        WorkMaterialConsumptionEntity otherPackageRow =
-                createConsumption(work, lux, kg, glue, new BigDecimal("7.0000"));       // same work, other package
         WorkMaterialConsumptionEntity otherWorkRow =
                 createConsumption(otherWork, budget, kg, glue, new BigDecimal("9.0000")); // other work, same package
         entityManager.flush();
         entityManager.clear();
 
         mockMvc.perform(get(BASE)
-                        .param("query", "workItem.id==" + work.getId() + " AND offerPackage.id==" + budget.getId())
+                        .param("query", "workItem.id==" + work.getId())
                         .param("page", "0")
                         .param("size", "1000"))
                 .andExpect(status().isOk())
@@ -344,7 +342,6 @@ class WorkMaterialConsumptionDrillInIntegrationTest {
                 .andExpect(jsonPath("$.content[?(@.id == " + glueRow.getId() + ")]").exists())
                 .andExpect(jsonPath("$.content[?(@.id == " + tapeRow.getId() + ")]").exists())
                 // ... and the distractors are excluded ...
-                .andExpect(jsonPath("$.content[?(@.id == " + otherPackageRow.getId() + ")]").doesNotExist())
                 .andExpect(jsonPath("$.content[?(@.id == " + otherWorkRow.getId() + ")]").doesNotExist())
                 // ... and the exhaustive list is exactly those two rows (large size → no pagination).
                 .andExpect(jsonPath("$.totalElements").value(2))
@@ -369,7 +366,7 @@ class WorkMaterialConsumptionDrillInIntegrationTest {
 
         String r = "$.content[?(@.id == " + row.getId() + ")]";
         mockMvc.perform(get(BASE)
-                        .param("query", "workItem.id==" + work.getId() + " AND offerPackage.id==" + budget.getId())
+                        .param("query", "workItem.id==" + work.getId())
                         .param("size", "1000"))
                 .andExpect(status().isOk())
                 // branch preserved on the row (grouping level 1)
@@ -400,7 +397,7 @@ class WorkMaterialConsumptionDrillInIntegrationTest {
 
         String r = "$.content[?(@.id == " + row.getId() + ")]";
         mockMvc.perform(get(BASE)
-                        .param("query", "workItem.id==" + work.getId() + " AND offerPackage.id==" + budget.getId())
+                        .param("query", "workItem.id==" + work.getId())
                         .param("size", "1000"))
                 .andExpect(status().isOk())
                 // justification (localized single value; PL fallback for the absent/PL locale)
@@ -435,7 +432,7 @@ class WorkMaterialConsumptionDrillInIntegrationTest {
 
         String r = "$.content[?(@.id == " + row.getId() + ")]";
         mockMvc.perform(get(BASE)
-                        .param("query", "workItem.id==" + work.getId() + " AND offerPackage.id==" + budget.getId())
+                        .param("query", "workItem.id==" + work.getId())
                         .param("size", "1000"))
                 .andExpect(status().isOk())
                 // The type-level money band normQty × [MIN..MAX retailNet].
@@ -464,7 +461,7 @@ class WorkMaterialConsumptionDrillInIntegrationTest {
         RoleEntity role = persistRoleWithGrants(grant(RESOURCE_CODE, CREATE_OP));
 
         MvcResult result = mockMvc.perform(get(BASE)
-                        .param("query", "workItem.id==1 AND offerPackage.id==1")
+                        .param("query", "workItem.id==1")
                         .param("size", "1000")
                         .header("Authorization", bearer(role)))
                 .andReturn();
@@ -480,7 +477,7 @@ class WorkMaterialConsumptionDrillInIntegrationTest {
         RoleEntity role = persistRoleWithGrants(grant(RESOURCE_CODE, READ_OP));
 
         MvcResult result = mockMvc.perform(get(BASE)
-                        .param("query", "workItem.id==1 AND offerPackage.id==1")
+                        .param("query", "workItem.id==1")
                         .param("size", "1000")
                         .header("Authorization", bearer(role)))
                 .andReturn();

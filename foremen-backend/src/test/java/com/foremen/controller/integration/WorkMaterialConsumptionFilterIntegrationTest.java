@@ -304,24 +304,6 @@ class WorkMaterialConsumptionFilterIntegrationTest {
     }
 
     @Test
-    @DisplayName("Filter offerPackage.id== returns only that package's rows and excludes the other package")
-    void filterByOfferPackageId_returnsOnlyMatchingRows() throws Exception {
-        Seed s = seed();
-
-        // budget rows: r1, r3, r4. lux rows: r2, r5 (excluded).
-        mockMvc.perform(get(BASE)
-                        .param("query", "offerPackage.id==" + s.budget.getId())
-                        .param("size", "1000"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalElements").value(3))
-                .andExpect(jsonPath("$.content[?(@.id == " + s.r1.getId() + ")]").exists())
-                .andExpect(jsonPath("$.content[?(@.id == " + s.r3.getId() + ")]").exists())
-                .andExpect(jsonPath("$.content[?(@.id == " + s.r4.getId() + ")]").exists())
-                .andExpect(jsonPath("$.content[?(@.id == " + s.r2.getId() + ")]").doesNotExist())
-                .andExpect(jsonPath("$.content[?(@.id == " + s.r5.getId() + ")]").doesNotExist());
-    }
-
-    @Test
     @DisplayName("Filter materialUnit.id== returns only rows with that numerator unit and excludes the other unit")
     void filterByMaterialUnitId_returnsOnlyMatchingRows() throws Exception {
         Seed s = seed();

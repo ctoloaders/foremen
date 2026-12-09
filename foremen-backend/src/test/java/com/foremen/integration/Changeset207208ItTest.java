@@ -197,12 +197,16 @@ class Changeset207208ItTest {
             try (Liquibase liquibase = new Liquibase(BankLedgerItSupport.CHANGELOG,
                     new ClassLoaderResourceAccessor(), database)) {
                 List<ChangeSet> unrun = liquibase.listUnrunChangeSets(new Contexts(), new LabelExpression());
-                int sliceSize = 0;
-                for (int i = unrun.size() - 1; i >= 0 && SLICE_ID.matcher(unrun.get(i).getId()).matches(); i--) {
-                    sliceSize++;
+                // The slice is no longer the tail of the changelog: later changesets follow it. Apply
+                // everything before the first slice changeset and leave the rest (slice + tail) unrun.
+                int toApply = unrun.size();
+                for (int i = 0; i < unrun.size(); i++) {
+                    if (SLICE_ID.matcher(unrun.get(i).getId()).matches()) {
+                        toApply = i;
+                        break;
+                    }
                 }
-                slice = unrun.subList(unrun.size() - sliceSize, unrun.size()).stream().map(ChangeSet::getId).toList();
-                int toApply = unrun.size() - sliceSize;
+                slice = unrun.stream().map(ChangeSet::getId).filter(id -> SLICE_ID.matcher(id).matches()).toList();
                 if (toApply > 0) {
                     liquibase.update(toApply, new Contexts(), new LabelExpression());
                 }

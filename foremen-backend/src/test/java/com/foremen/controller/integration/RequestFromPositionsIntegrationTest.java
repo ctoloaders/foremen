@@ -47,8 +47,8 @@ class RequestFromPositionsIntegrationTest extends ProcurementIntegrationTestBase
     void createsAndAttaches() throws Exception {
         ProjectEntity project = project(ProjectStatus.ACTIVE);
         UserEntity buyer = user("BUYER");
-        PurchasePositionEntity p1 = position(project, SourcingPath.AGREED, PositionStatus.PLANNED);
-        PurchasePositionEntity p2 = position(project, SourcingPath.AGREED, PositionStatus.PLANNED);
+        PurchasePositionEntity p1 = position(project, SourcingPath.AGREED, PositionStatus.WITH_BUYER);
+        PurchasePositionEntity p2 = position(project, SourcingPath.AGREED, PositionStatus.WITH_BUYER);
         em.flush();
         em.clear();
         String date = today().plusDays(12).toString();
@@ -72,9 +72,9 @@ class RequestFromPositionsIntegrationTest extends ProcurementIntegrationTestBase
     void singleAssignmentEvent() throws Exception {
         ProjectEntity project = project(ProjectStatus.ACTIVE);
         UserEntity buyer = user("BUYER");
-        PurchasePositionEntity p1 = position(project, SourcingPath.AGREED, PositionStatus.PLANNED);
-        PurchasePositionEntity p2 = position(project, SourcingPath.AGREED, PositionStatus.PLANNED);
-        PurchasePositionEntity p3 = position(project, SourcingPath.AGREED, PositionStatus.PLANNED);
+        PurchasePositionEntity p1 = position(project, SourcingPath.AGREED, PositionStatus.WITH_BUYER);
+        PurchasePositionEntity p2 = position(project, SourcingPath.AGREED, PositionStatus.WITH_BUYER);
+        PurchasePositionEntity p3 = position(project, SourcingPath.AGREED, PositionStatus.WITH_BUYER);
         em.flush();
         em.clear();
 
@@ -90,7 +90,7 @@ class RequestFromPositionsIntegrationTest extends ProcurementIntegrationTestBase
     @DisplayName("without a buyer no assignment event is published")
     void noBuyerNoEvent() throws Exception {
         ProjectEntity project = project(ProjectStatus.ACTIVE);
-        PurchasePositionEntity p = position(project, SourcingPath.AGREED, PositionStatus.PLANNED);
+        PurchasePositionEntity p = position(project, SourcingPath.AGREED, PositionStatus.WITH_BUYER);
         em.flush();
         em.clear();
 
@@ -104,8 +104,8 @@ class RequestFromPositionsIntegrationTest extends ProcurementIntegrationTestBase
     void validatesIds() throws Exception {
         ProjectEntity a = project(ProjectStatus.ACTIVE);
         ProjectEntity b = project(ProjectStatus.ACTIVE);
-        PurchasePositionEntity pa = position(a, SourcingPath.AGREED, PositionStatus.PLANNED);
-        PurchasePositionEntity pb = position(b, SourcingPath.AGREED, PositionStatus.PLANNED);
+        PurchasePositionEntity pa = position(a, SourcingPath.AGREED, PositionStatus.WITH_BUYER);
+        PurchasePositionEntity pb = position(b, SourcingPath.AGREED, PositionStatus.WITH_BUYER);
         em.flush();
         em.clear();
 
@@ -119,8 +119,8 @@ class RequestFromPositionsIntegrationTest extends ProcurementIntegrationTestBase
     @DisplayName("an attach failure (position already in a request) rolls back the created request")
     void attachFailureRollsBack() throws Exception {
         ProjectEntity project = project(ProjectStatus.ACTIVE);
-        PurchasePositionEntity free = position(project, SourcingPath.AGREED, PositionStatus.PLANNED);
-        PurchasePositionEntity taken = position(project, SourcingPath.AGREED, PositionStatus.PLANNED);
+        PurchasePositionEntity free = position(project, SourcingPath.AGREED, PositionStatus.WITH_BUYER);
+        PurchasePositionEntity taken = position(project, SourcingPath.AGREED, PositionStatus.WITH_BUYER);
         attach(taken, request(project));
         em.flush();
         em.clear();
@@ -141,7 +141,7 @@ class RequestFromPositionsIntegrationTest extends ProcurementIntegrationTestBase
     void invalidBuyer() throws Exception {
         ProjectEntity project = project(ProjectStatus.ACTIVE);
         UserEntity foreman = user("FOREMAN");
-        PurchasePositionEntity p = position(project, SourcingPath.AGREED, PositionStatus.PLANNED);
+        PurchasePositionEntity p = position(project, SourcingPath.AGREED, PositionStatus.WITH_BUYER);
         em.flush();
         em.clear();
 
@@ -156,7 +156,7 @@ class RequestFromPositionsIntegrationTest extends ProcurementIntegrationTestBase
         ProjectEntity project = project(ProjectStatus.ACTIVE);
         UserEntity buyer = user("BUYER");
         UserEntity manager = memberUser("MANAGER", project);
-        PurchasePositionEntity p = position(project, SourcingPath.AGREED, PositionStatus.PLANNED);
+        PurchasePositionEntity p = position(project, SourcingPath.AGREED, PositionStatus.WITH_BUYER);
         em.flush();
         em.clear();
         String body = "{\"positionIds\": [" + p.getId() + "]}";

@@ -13,12 +13,19 @@
          it only runs when no template exists yet for that (document_type, locale). -->
 
     <changeSet id="160-seed-template-amendment-pl" author="foremen">
-        <preConditions onFail="MARK_RAN">
-            <sqlCheck expectedResult="0">
+        <preConditions onFail="CONTINUE">
+            <!-- uploaded_by_id (NOT NULL) = lowest-id ADMIN. No ADMIN yet on an empty database -> skip now,
+                 retry on the next update once AdminBootstrap has created it. -->
+            <and>
+                <sqlCheck expectedResult="1">
+                    SELECT CASE WHEN EXISTS (SELECT 1 FROM users u JOIN roles r ON u.role_id = r.id WHERE r.code = 'ADMIN') THEN 1 ELSE 0 END
+                </sqlCheck>
+                <sqlCheck expectedResult="0">
                 SELECT COUNT(*) FROM document_templates t
                 JOIN signable_document_types dt ON t.document_type_id = dt.id
                 WHERE dt.code = 'AMENDMENT' AND t.locale = 'PL'
             </sqlCheck>
+            </and>
         </preConditions>
         <sql>
             INSERT INTO document_templates
@@ -113,12 +120,19 @@ Aneks został sporządzony w dwóch jednobrzmiących egzemplarzach, po jednym dl
     </changeSet>
 
     <changeSet id="160-seed-template-defect-form-pl" author="foremen">
-        <preConditions onFail="MARK_RAN">
-            <sqlCheck expectedResult="0">
+        <preConditions onFail="CONTINUE">
+            <!-- uploaded_by_id (NOT NULL) = lowest-id ADMIN. No ADMIN yet on an empty database -> skip now,
+                 retry on the next update once AdminBootstrap has created it. -->
+            <and>
+                <sqlCheck expectedResult="1">
+                    SELECT CASE WHEN EXISTS (SELECT 1 FROM users u JOIN roles r ON u.role_id = r.id WHERE r.code = 'ADMIN') THEN 1 ELSE 0 END
+                </sqlCheck>
+                <sqlCheck expectedResult="0">
                 SELECT COUNT(*) FROM document_templates t
                 JOIN signable_document_types dt ON t.document_type_id = dt.id
                 WHERE dt.code = 'DEFECT_FORM' AND t.locale = 'PL'
             </sqlCheck>
+            </and>
         </preConditions>
         <sql>
             INSERT INTO document_templates
@@ -286,12 +300,19 @@ Inne',
     </changeSet>
 
     <changeSet id="160-seed-template-works-manager-statement-pl" author="foremen">
-        <preConditions onFail="MARK_RAN">
-            <sqlCheck expectedResult="0">
+        <preConditions onFail="CONTINUE">
+            <!-- uploaded_by_id (NOT NULL) = lowest-id ADMIN. No ADMIN yet on an empty database -> skip now,
+                 retry on the next update once AdminBootstrap has created it. -->
+            <and>
+                <sqlCheck expectedResult="1">
+                    SELECT CASE WHEN EXISTS (SELECT 1 FROM users u JOIN roles r ON u.role_id = r.id WHERE r.code = 'ADMIN') THEN 1 ELSE 0 END
+                </sqlCheck>
+                <sqlCheck expectedResult="0">
                 SELECT COUNT(*) FROM document_templates t
                 JOIN signable_document_types dt ON t.document_type_id = dt.id
                 WHERE dt.code = 'WORKS_MANAGER_STATEMENT' AND t.locale = 'PL'
             </sqlCheck>
+            </and>
         </preConditions>
         <sql>
             INSERT INTO document_templates
@@ -373,12 +394,19 @@ Data: ________________________',
     </changeSet>
 
     <changeSet id="160-seed-template-works-acceptance-pl" author="foremen">
-        <preConditions onFail="MARK_RAN">
-            <sqlCheck expectedResult="0">
+        <preConditions onFail="CONTINUE">
+            <!-- uploaded_by_id (NOT NULL) = lowest-id ADMIN. No ADMIN yet on an empty database -> skip now,
+                 retry on the next update once AdminBootstrap has created it. -->
+            <and>
+                <sqlCheck expectedResult="1">
+                    SELECT CASE WHEN EXISTS (SELECT 1 FROM users u JOIN roles r ON u.role_id = r.id WHERE r.code = 'ADMIN') THEN 1 ELSE 0 END
+                </sqlCheck>
+                <sqlCheck expectedResult="0">
                 SELECT COUNT(*) FROM document_templates t
                 JOIN signable_document_types dt ON t.document_type_id = dt.id
                 WHERE dt.code = 'WORKS_ACCEPTANCE' AND t.locale = 'PL'
             </sqlCheck>
+            </and>
         </preConditions>
         <sql>
             INSERT INTO document_templates
@@ -524,12 +552,19 @@ Zespół Foremen',
     </changeSet>
 
     <changeSet id="160-seed-template-handover-to-renovation-pl" author="foremen">
-        <preConditions onFail="MARK_RAN">
-            <sqlCheck expectedResult="0">
+        <preConditions onFail="CONTINUE">
+            <!-- uploaded_by_id (NOT NULL) = lowest-id ADMIN. No ADMIN yet on an empty database -> skip now,
+                 retry on the next update once AdminBootstrap has created it. -->
+            <and>
+                <sqlCheck expectedResult="1">
+                    SELECT CASE WHEN EXISTS (SELECT 1 FROM users u JOIN roles r ON u.role_id = r.id WHERE r.code = 'ADMIN') THEN 1 ELSE 0 END
+                </sqlCheck>
+                <sqlCheck expectedResult="0">
                 SELECT COUNT(*) FROM document_templates t
                 JOIN signable_document_types dt ON t.document_type_id = dt.id
                 WHERE dt.code = 'HANDOVER_TO_RENOVATION' AND t.locale = 'PL'
             </sqlCheck>
+            </and>
         </preConditions>
         <sql>
             INSERT INTO document_templates
@@ -783,12 +818,19 @@ Oświetlenie
     </changeSet>
 
     <changeSet id="160-seed-template-contract-design-pl" author="foremen">
-        <preConditions onFail="MARK_RAN">
-            <sqlCheck expectedResult="0">
+        <preConditions onFail="CONTINUE">
+            <!-- uploaded_by_id (NOT NULL) = lowest-id ADMIN. No ADMIN yet on an empty database -> skip now,
+                 retry on the next update once AdminBootstrap has created it. -->
+            <and>
+                <sqlCheck expectedResult="1">
+                    SELECT CASE WHEN EXISTS (SELECT 1 FROM users u JOIN roles r ON u.role_id = r.id WHERE r.code = 'ADMIN') THEN 1 ELSE 0 END
+                </sqlCheck>
+                <sqlCheck expectedResult="0">
                 SELECT COUNT(*) FROM document_templates t
                 JOIN signable_document_types dt ON t.document_type_id = dt.id
                 WHERE dt.code = 'CONTRACT_DESIGN' AND t.locale = 'PL'
             </sqlCheck>
+            </and>
         </preConditions>
         <sql>
             INSERT INTO document_templates
@@ -909,12 +951,19 @@ Umowa została sporządzona w dwóch jednobrzmiących egzemplarzach, po jednym d
     </changeSet>
 
     <changeSet id="160-seed-template-contract-works-pl-ru-bilingual" author="foremen">
-        <preConditions onFail="MARK_RAN">
-            <sqlCheck expectedResult="0">
+        <preConditions onFail="CONTINUE">
+            <!-- uploaded_by_id (NOT NULL) = lowest-id ADMIN. No ADMIN yet on an empty database -> skip now,
+                 retry on the next update once AdminBootstrap has created it. -->
+            <and>
+                <sqlCheck expectedResult="1">
+                    SELECT CASE WHEN EXISTS (SELECT 1 FROM users u JOIN roles r ON u.role_id = r.id WHERE r.code = 'ADMIN') THEN 1 ELSE 0 END
+                </sqlCheck>
+                <sqlCheck expectedResult="0">
                 SELECT COUNT(*) FROM document_templates t
                 JOIN signable_document_types dt ON t.document_type_id = dt.id
                 WHERE dt.code = 'CONTRACT_WORKS_PL_RU' AND t.locale = 'BILINGUAL'
             </sqlCheck>
+            </and>
         </preConditions>
         <sql>
             INSERT INTO document_templates
@@ -1301,12 +1350,19 @@ Zamawiający oświadcza, że jest świadomy iż niniejsze oświadczenie może zo
     </changeSet>
 
     <changeSet id="160-seed-template-contract-packages-pl" author="foremen">
-        <preConditions onFail="MARK_RAN">
-            <sqlCheck expectedResult="0">
+        <preConditions onFail="CONTINUE">
+            <!-- uploaded_by_id (NOT NULL) = lowest-id ADMIN. No ADMIN yet on an empty database -> skip now,
+                 retry on the next update once AdminBootstrap has created it. -->
+            <and>
+                <sqlCheck expectedResult="1">
+                    SELECT CASE WHEN EXISTS (SELECT 1 FROM users u JOIN roles r ON u.role_id = r.id WHERE r.code = 'ADMIN') THEN 1 ELSE 0 END
+                </sqlCheck>
+                <sqlCheck expectedResult="0">
                 SELECT COUNT(*) FROM document_templates t
                 JOIN signable_document_types dt ON t.document_type_id = dt.id
                 WHERE dt.code = 'CONTRACT_PACKAGES' AND t.locale = 'PL'
             </sqlCheck>
+            </and>
         </preConditions>
         <sql>
             INSERT INTO document_templates
@@ -1762,12 +1818,19 @@ ZESTAWIENIE MATERIAŁÓW WYKOŃCZENIOWYCH',
     </changeSet>
 
     <changeSet id="160-seed-template-contract-complex-pl" author="foremen">
-        <preConditions onFail="MARK_RAN">
-            <sqlCheck expectedResult="0">
+        <preConditions onFail="CONTINUE">
+            <!-- uploaded_by_id (NOT NULL) = lowest-id ADMIN. No ADMIN yet on an empty database -> skip now,
+                 retry on the next update once AdminBootstrap has created it. -->
+            <and>
+                <sqlCheck expectedResult="1">
+                    SELECT CASE WHEN EXISTS (SELECT 1 FROM users u JOIN roles r ON u.role_id = r.id WHERE r.code = 'ADMIN') THEN 1 ELSE 0 END
+                </sqlCheck>
+                <sqlCheck expectedResult="0">
                 SELECT COUNT(*) FROM document_templates t
                 JOIN signable_document_types dt ON t.document_type_id = dt.id
                 WHERE dt.code = 'CONTRACT_COMPLEX' AND t.locale = 'PL'
             </sqlCheck>
+            </and>
         </preConditions>
         <sql>
             INSERT INTO document_templates
@@ -2016,12 +2079,19 @@ Prace dodatkowe
     </changeSet>
 
     <changeSet id="160-seed-template-contract-subcontractor-pl" author="foremen">
-        <preConditions onFail="MARK_RAN">
-            <sqlCheck expectedResult="0">
+        <preConditions onFail="CONTINUE">
+            <!-- uploaded_by_id (NOT NULL) = lowest-id ADMIN. No ADMIN yet on an empty database -> skip now,
+                 retry on the next update once AdminBootstrap has created it. -->
+            <and>
+                <sqlCheck expectedResult="1">
+                    SELECT CASE WHEN EXISTS (SELECT 1 FROM users u JOIN roles r ON u.role_id = r.id WHERE r.code = 'ADMIN') THEN 1 ELSE 0 END
+                </sqlCheck>
+                <sqlCheck expectedResult="0">
                 SELECT COUNT(*) FROM document_templates t
                 JOIN signable_document_types dt ON t.document_type_id = dt.id
                 WHERE dt.code = 'CONTRACT_SUBCONTRACTOR' AND t.locale = 'PL'
             </sqlCheck>
+            </and>
         </preConditions>
         <sql>
             INSERT INTO document_templates
@@ -2169,12 +2239,19 @@ Umowę sporządzono w dwóch jednobrzmiących egzemplarzach, po jednym dla każd
     </changeSet>
 
     <changeSet id="160-seed-template-contract-works-pl" author="foremen">
-        <preConditions onFail="MARK_RAN">
-            <sqlCheck expectedResult="0">
+        <preConditions onFail="CONTINUE">
+            <!-- uploaded_by_id (NOT NULL) = lowest-id ADMIN. No ADMIN yet on an empty database -> skip now,
+                 retry on the next update once AdminBootstrap has created it. -->
+            <and>
+                <sqlCheck expectedResult="1">
+                    SELECT CASE WHEN EXISTS (SELECT 1 FROM users u JOIN roles r ON u.role_id = r.id WHERE r.code = 'ADMIN') THEN 1 ELSE 0 END
+                </sqlCheck>
+                <sqlCheck expectedResult="0">
                 SELECT COUNT(*) FROM document_templates t
                 JOIN signable_document_types dt ON t.document_type_id = dt.id
                 WHERE dt.code = 'CONTRACT_WORKS' AND t.locale = 'PL'
             </sqlCheck>
+            </and>
         </preConditions>
         <sql>
             INSERT INTO document_templates
@@ -2371,12 +2448,19 @@ Zamawiający oświadcza, że jest świadomy, iż niniejsze oświadczenie może z
     </changeSet>
 
     <changeSet id="160-seed-template-contract-reservation-pl" author="foremen">
-        <preConditions onFail="MARK_RAN">
-            <sqlCheck expectedResult="0">
+        <preConditions onFail="CONTINUE">
+            <!-- uploaded_by_id (NOT NULL) = lowest-id ADMIN. No ADMIN yet on an empty database -> skip now,
+                 retry on the next update once AdminBootstrap has created it. -->
+            <and>
+                <sqlCheck expectedResult="1">
+                    SELECT CASE WHEN EXISTS (SELECT 1 FROM users u JOIN roles r ON u.role_id = r.id WHERE r.code = 'ADMIN') THEN 1 ELSE 0 END
+                </sqlCheck>
+                <sqlCheck expectedResult="0">
                 SELECT COUNT(*) FROM document_templates t
                 JOIN signable_document_types dt ON t.document_type_id = dt.id
                 WHERE dt.code = 'CONTRACT_RESERVATION' AND t.locale = 'PL'
             </sqlCheck>
+            </and>
         </preConditions>
         <sql>
             INSERT INTO document_templates

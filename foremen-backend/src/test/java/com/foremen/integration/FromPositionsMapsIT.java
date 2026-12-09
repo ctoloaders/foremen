@@ -235,6 +235,11 @@ class FromPositionsMapsIT {
             pos.setKind(PositionKind.FINISHING);
             pos.setSourcingPath(SourcingPath.AGREED);
             pos.setStatus(PositionStatus.WITH_BUYER);
+            // FOR-11-07b bug-report R8 #30: a position on an order must be in a purchase request
+            com.foremen.dao.model.PurchaseRequestEntity request = new com.foremen.dao.model.PurchaseRequestEntity();
+            request.setProject(project);
+            em.persist(request);
+            pos.setPurchaseRequest(request);
             pos.setPlannedMaterial(material);
             pos.setQuantity(new BigDecimal(QTY));
             pos.setUnit(unit);

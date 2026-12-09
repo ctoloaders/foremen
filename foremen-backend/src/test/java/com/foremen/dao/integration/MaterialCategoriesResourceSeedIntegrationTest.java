@@ -48,7 +48,7 @@ class MaterialCategoriesResourceSeedIntegrationTest {
     private static final String CHANGELOG = "database_files/changelog.xml";
     private static final String RESOURCE_CODE = "MATERIAL_CATEGORIES";
     private static final List<String> DEFAULT_MATERIAL_CATEGORY_CODES =
-            List.of("construction", "finishing");
+            List.of("drzwi", "listwy_przypodlogowe", "podloga", "plytki", "sanitariat");
 
     private PostgreSQLContainer<?> postgres;
 
@@ -271,7 +271,7 @@ class MaterialCategoriesResourceSeedIntegrationTest {
     /** Count of material_categories rows whose code is one of the two seeded defaults. */
     private int countSeededMaterialCategories() throws Exception {
         String sql = "SELECT COUNT(*) FROM material_categories "
-                + "WHERE code IN ('construction', 'finishing')";
+                + "WHERE code IN ('drzwi', 'listwy_przypodlogowe', 'podloga', 'plytki', 'sanitariat')";
         try (Connection c = newConnection(); PreparedStatement ps = c.prepareStatement(sql)) {
             try (ResultSet rs = ps.executeQuery()) {
                 rs.next();

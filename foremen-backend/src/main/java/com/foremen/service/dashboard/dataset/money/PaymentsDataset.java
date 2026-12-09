@@ -18,7 +18,7 @@ import java.util.Optional;
 public class PaymentsDataset extends MoneyDataset {
 
     public PaymentsDataset() {
-        super("PAYMENTS", "PAYMENTS", PaymentTransactionEntity.class, "receivedAt", List.of(
+        super("PAYMENTS", "CLIENT_PAYMENTS", PaymentTransactionEntity.class, "receivedAt", List.of(
                 FieldDescriptor.of("id", FieldType.ID),
                 FieldDescriptor.of("schedule.project.id", FieldType.ID),
                 FieldDescriptor.of("schedule.project.name", FieldType.STRING),

@@ -84,8 +84,8 @@ class RequestFromPositionsRollbackIntegrationTest extends ProcurementIntegration
         return tx().execute(s -> {
             ProjectEntity project = project(ProjectStatus.ACTIVE);
             UserEntity buyer = user("BUYER");
-            PurchasePositionEntity free = position(project, SourcingPath.AGREED, PositionStatus.PLANNED);
-            PurchasePositionEntity taken = position(project, SourcingPath.AGREED, PositionStatus.PLANNED);
+            PurchasePositionEntity free = position(project, SourcingPath.AGREED, PositionStatus.WITH_BUYER);
+            PurchasePositionEntity taken = position(project, SourcingPath.AGREED, PositionStatus.WITH_BUYER);
             var existing = request(project);
             attach(taken, existing);
             return new Fixture(project.getId(), free.getId(), taken.getId(), existing.getId(), buyer.getId());

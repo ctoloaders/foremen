@@ -379,15 +379,7 @@ class LedgerProcurementLinksHttpIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body("EXTERNAL_ORDER_PAYMENT", ten, "externalOrderId", order.getId())), 400);
 
-        // currency: PLN only
-        Long eurCredit = tx().execute(s -> newTransaction("EUR", new BigDecimal("50.00")).getId());
-        call(post("/api/bank/transactions/" + eurCredit + "/links").with(as(financier, "FINANCIER"))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(body("PROFORMA_PAYMENT", ten, "clientProformaId", proformaId)), 409);
-        Long eurDebit = tx().execute(s -> newTransaction("EUR", new BigDecimal("-50.00")).getId());
-        call(post("/api/bank/transactions/" + eurDebit + "/links").with(as(financier, "FINANCIER"))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(body("EXTERNAL_ORDER_PAYMENT", ten, "externalOrderId", order.getId())), 409);
+        // FOR-11-07b bug-report R1 #7: a foreign-currency line is converted at the NBP rate, no longer refused.
 
         // over the proforma remainder (the line itself is large enough): 409 targetOverLinked
         Long big = tx().execute(s -> newTransaction("PLN", gross.add(new BigDecimal("500.00"))).getId());
@@ -414,7 +406,7 @@ class LedgerProcurementLinksHttpIntegrationTest {
                 .content(body("EXTERNAL_ORDER_PAYMENT", ten, "externalOrderId", draftOrder.getId())), 409);
 
         // nothing was written and nothing moved
-        for (Long id : List.of(debit, eurCredit, eurDebit, big, bigDebit, okDebit)) {
+        for (Long id : List.of(debit, big, bigDebit, okDebit)) {
             assertThat(linkDao.findByTransactionIdOrderByIdAsc(id)).as("links of %s", id).isEmpty();
         }
         assertThat(linkDao.findByTransactionIdOrderByIdAsc(credit)).isEmpty();
@@ -606,6 +598,11 @@ class LedgerProcurementLinksHttpIntegrationTest {
             pos.setPurchaseVatRate(vat23);
             pos.setSaleVatRate(vat8);
             pos.setDeliveryCostShare(BigDecimal.ZERO);
+            // FOR-11-07b bug-report R8 #30: a position on an external order must be in a purchase request
+            com.foremen.dao.model.PurchaseRequestEntity request = new com.foremen.dao.model.PurchaseRequestEntity();
+            request.setProject(project);
+            em.persist(request);
+            pos.setPurchaseRequest(request);
             return positionDao.save(pos);
         });
     }

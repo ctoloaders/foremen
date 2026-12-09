@@ -241,7 +241,8 @@ class GoodsReceiptsSchemaIntegrationTest {
         assertThat(operationsFor("FOREMAN")).containsExactly("CREATE", "READ", "UPDATE");
         assertThat(operationsFor("MANAGER")).containsExactly("CREATE", "READ", "UPDATE");
         assertThat(operationsFor("BUYER")).containsExactly("READ");
-        for (String roleCode : List.of("FINANCIER", "CLIENT", "WORKER")) {
+        assertThat(operationsFor("WORKER")).containsExactly("CREATE", "READ");
+        for (String roleCode : List.of("FINANCIER", "CLIENT")) {
             assertThat(operationsFor(roleCode)).as(roleCode).isEmpty();
         }
     }

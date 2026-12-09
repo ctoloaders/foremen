@@ -299,7 +299,6 @@ class WorkMaterialConsumptionControllerIntegrationTest {
                 .andExpect(jsonPath("$.id").isNumber())
                 .andExpect(jsonPath("$.branch").value("construction"))
                 .andExpect(jsonPath("$.workItem.id").value(refs.work().getId().intValue()))
-                .andExpect(jsonPath("$.offerPackage.id").value(refs.pkg().getId().intValue()))
                 .andExpect(jsonPath("$.materialUnit.id").value(refs.materialUnit().getId().intValue()))
                 .andExpect(jsonPath("$.materialType.id").value(refs.type().getId().intValue()))
                 .andExpect(jsonPath("$.normQty").value(5.0))
@@ -631,9 +630,6 @@ class WorkMaterialConsumptionControllerIntegrationTest {
                 .as("workItem must be a plain name string, not a nested object").isTrue();
         assertThat(snap.get("workItem").asText()).isEqualTo("Praca");
 
-        assertThat(snap.get("offerPackage").isTextual())
-                .as("offerPackage must be a plain name string, not a nested object").isTrue();
-        assertThat(snap.get("offerPackage").asText()).isEqualTo("Budżet");
 
         assertThat(snap.get("materialUnit").isTextual())
                 .as("materialUnit must be a plain name string, not a nested object").isTrue();

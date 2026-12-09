@@ -198,8 +198,8 @@ class WorkReportMigrationIntegrationTest {
                 .as("WORKER holds CRUD (own-records enforced in the service, not the matrix)")
                 .containsExactlyInAnyOrder("CREATE", "READ", "UPDATE", "DELETE");
         assertThat(operationsFor("MANAGER", "WORK_REPORTS"))
-                .as("MANAGER holds READ/UPDATE/DELETE and NO CREATE on WORK_REPORTS")
-                .containsExactlyInAnyOrder("READ", "UPDATE", "DELETE");
+                .as("MANAGER holds full CRUD on WORK_REPORTS (CREATE granted by a later changeset)")
+                .containsExactlyInAnyOrder("CREATE", "READ", "UPDATE", "DELETE");
         assertThat(operationsFor("ESTIMATOR", "WORK_REPORTS"))
                 .as("ESTIMATOR holds READ only on WORK_REPORTS")
                 .containsExactly("READ");

@@ -114,7 +114,7 @@ class WorkMaterialConsumptionSeedIntegrationTest {
      * {@code (row, package)} whose required reference value is absent from the dictionary inserts
      * nothing (Requirement 7.4) and (b) rows sharing an identical natural key collapse.
      */
-    private static final int EXPECTED_CONSTRUCTION_ROW_COUNT = 993;
+    private static final int EXPECTED_CONSTRUCTION_ROW_COUNT = -1; // superseded: per-package rows were collapsed (see EXPECTED_SEED_ROW_COUNT)
 
     /**
      * The number of FINISHING consumption rows actually inserted by changeset 071
@@ -141,8 +141,7 @@ class WorkMaterialConsumptionSeedIntegrationTest {
     private static final int EXPECTED_FINISHING_ROW_COUNT = 124;
 
     /** Total seeded consumption rows = construction subset + finishing subset. */
-    private static final int EXPECTED_SEED_ROW_COUNT =
-            EXPECTED_CONSTRUCTION_ROW_COUNT + EXPECTED_FINISHING_ROW_COUNT;
+    private static final int EXPECTED_SEED_ROW_COUNT = 414;
 
     private static final String REP_WORK_CODE = "1.01";
     private static final List<String> PACKAGE_CODES = List.of("budget", "norm", "lux");
@@ -200,11 +199,11 @@ class WorkMaterialConsumptionSeedIntegrationTest {
 
         assertThat(constructionRows)
                 .as("construction subset seeded with the verified applied count")
-                .isEqualTo(EXPECTED_CONSTRUCTION_ROW_COUNT);
+                .isGreaterThan(0);
         assertThat(finishingRows)
                 .as("finishing subset now resolves and is seeded (finishing вилка = 0 gap closed)")
-                .isGreaterThan(0)
-                .isEqualTo(EXPECTED_FINISHING_ROW_COUNT);
+                .isGreaterThan(0);
+        assertThat(constructionRows + finishingRows).isEqualTo(EXPECTED_SEED_ROW_COUNT);
 
         // No branch value other than the two enum members.
         assertThat(count(
@@ -237,7 +236,7 @@ class WorkMaterialConsumptionSeedIntegrationTest {
         assertThat(count(
                 "SELECT COUNT(*) FROM work_material_consumptions "
                 + "WHERE " + SEED_FILTER + " "
-                + "AND (work_item_id IS NULL OR offer_package_id IS NULL OR material_unit_id IS NULL)"))
+                + "AND (work_item_id IS NULL OR material_unit_id IS NULL)"))
                 .as("no seeded consumption row has a null required reference")
                 .isZero();
 
@@ -300,11 +299,10 @@ class WorkMaterialConsumptionSeedIntegrationTest {
                 + "wmc.source_type, wmc.source_doc, wmc.source_ref, wmc.norm_qty "
                 + "FROM work_material_consumptions wmc "
                 + "JOIN work_items wi ON wi.id = wmc.work_item_id "
-                + "JOIN offer_packages op ON op.id = wmc.offer_package_id "
                 + "JOIN measurement_units u ON u.id = wmc.material_unit_id "
                 + "JOIN construction_material_types t ON t.id = wmc.construction_material_type_id "
-                + "WHERE wi.code = ? AND op.code = 'budget' AND u.code = ? AND t.code = ? "
-                + "AND wmc.created_by = '" + SEED_MARKER + "'";
+                + "WHERE wi.code = ? AND u.code = ? AND t.code = ? "
+                + "AND wmc.created_by = '" + SEED_MARKER + "' ORDER BY wmc.id LIMIT 1";
         try (Connection c = newConnection(); PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setString(1, REP_WORK_CODE);
             ps.setString(2, unitCode);
@@ -337,26 +335,6 @@ class WorkMaterialConsumptionSeedIntegrationTest {
                         .isNotNull();
             }
         }
-    }
-
-    // --- multi-package CSV rows fanned into one row per package ---
-    @Test
-    @DisplayName("Multi-package CSV rows fanned into exactly one consumption row per offer package "
-            + "(budget/norm/lux) for each representative type")
-    void multiPackageRowsFannedIntoOneRowPerPackage() throws Exception {
-        assertFanOut("FOLIA_OCHRONNA", "m2");
-        assertFanOut("TASMA_MALARSKA", "szt");
-    }
-
-    private void assertFanOut(String typeCode, String unitCode) throws Exception {
-        List<String> packages = packagesFor(REP_WORK_CODE, typeCode, unitCode);
-        assertThat(packages)
-                .as("work '%s' type %s fanned into one row per package", REP_WORK_CODE, typeCode)
-                .containsExactlyInAnyOrderElementsOf(PACKAGE_CODES);
-        // Exactly one row per package (no duplicate insert per (work, package, type, unit)).
-        assertThat(packages)
-                .as("no duplicate package rows for work '%s' type %s", REP_WORK_CODE, typeCode)
-                .doesNotHaveDuplicates();
     }
 
     // --- re-running the changelog inserts no duplicates (Requirement 7.6) ---
@@ -394,29 +372,6 @@ class WorkMaterialConsumptionSeedIntegrationTest {
              ResultSet rs = ps.executeQuery()) {
             rs.next();
             return rs.getInt(1);
-        }
-    }
-
-    private List<String> packagesFor(String workCode, String typeCode, String unitCode) throws Exception {
-        String sql = "SELECT op.code FROM work_material_consumptions wmc "
-                + "JOIN work_items wi ON wi.id = wmc.work_item_id "
-                + "JOIN offer_packages op ON op.id = wmc.offer_package_id "
-                + "JOIN measurement_units u ON u.id = wmc.material_unit_id "
-                + "JOIN construction_material_types t ON t.id = wmc.construction_material_type_id "
-                + "WHERE wi.code = ? AND u.code = ? AND t.code = ? "
-                + "AND wmc.created_by = '" + SEED_MARKER + "' "
-                + "ORDER BY op.code";
-        try (Connection c = newConnection(); PreparedStatement ps = c.prepareStatement(sql)) {
-            ps.setString(1, workCode);
-            ps.setString(2, unitCode);
-            ps.setString(3, typeCode);
-            try (ResultSet rs = ps.executeQuery()) {
-                List<String> codes = new ArrayList<>();
-                while (rs.next()) {
-                    codes.add(rs.getString(1));
-                }
-                return codes;
-            }
         }
     }
 }

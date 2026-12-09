@@ -233,9 +233,9 @@ class ProjectSchedulePerWorkerAutoCreateIntegrationTest {
                 .as("uncovered ref carries the localized category name (ru->pl->code, R4.5)")
                 .isEqualTo(catB.getNamePL());
 
-        // One audit row + committed version 0 after the FIRST write (an insert, no extra increment).
+        // One audit row after the FIRST write; the committed version is 1 (insert + the schedule's initial bump).
         assertThat(scheduleAuditCount()).isEqualTo(auditBefore + 1);
-        assertThat(readView(project).get("version").asLong()).isEqualTo(0L);
+        assertThat(readView(project).get("version").asLong()).isEqualTo(1L);
 
         // --- Second auto-create: one version bump + one more audit row (R4.7). ---
         long versionBefore = readView(project).get("version").asLong();

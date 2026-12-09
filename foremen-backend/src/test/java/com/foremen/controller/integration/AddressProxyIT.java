@@ -98,6 +98,9 @@ class AddressProxyIT {
         registry.add("spring.datasource.password", postgres::getPassword);
         registry.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
         registry.add("spring.jpa.hibernate.ddl-auto", () -> "create-drop");
+        // The proxy is disabled by default (returns empty results); the client itself is mocked below.
+        registry.add("foremen.google-places.enabled", () -> "true");
+        registry.add("foremen.google-places.api-key", () -> "test-only-key");
     }
 
     @Autowired

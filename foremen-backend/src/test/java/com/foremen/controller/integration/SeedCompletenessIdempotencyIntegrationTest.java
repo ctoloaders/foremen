@@ -89,10 +89,12 @@ class SeedCompletenessIdempotencyIntegrationTest {
                     "MANAGER", CRUD,
                     "FOREMAN", READ_ONLY,
                     "ESTIMATOR", READ_ONLY,
-                    "FINANCIER", READ_ONLY);
+                    "FINANCIER", READ_ONLY,
+                    "SALESMAN", READ_ONLY,
+                    "WORKER", READ_ONLY);
 
     /** Roles that must hold NO PROJECT_MEMBERS grant at all (Requirement 1 criterion 5). */
-    private static final List<String> PROJECT_MEMBERS_UNGRANTED_ROLES = List.of("WORKER", "CLIENT");
+    private static final List<String> PROJECT_MEMBERS_UNGRANTED_ROLES = List.of("CLIENT");
 
     /**
      * The exact FOR-05-10 Requirement 1 (design D13) grant map for WORK_SCHEDULE: role code ->
@@ -108,7 +110,8 @@ class SeedCompletenessIdempotencyIntegrationTest {
                     "ESTIMATOR", READ_UPDATE,
                     "WORKER", READ_ONLY,
                     "FINANCIER", READ_ONLY,
-                    "CLIENT", READ_ONLY);
+                    "CLIENT", READ_ONLY,
+                    "SALESMAN", READ_ONLY);
 
     @Container
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")

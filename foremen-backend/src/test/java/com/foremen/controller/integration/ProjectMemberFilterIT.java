@@ -120,7 +120,7 @@ class ProjectMemberFilterIT {
         // Delete this run's rows in FK order: members -> projects -> users -> roles.
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             entityManager.createQuery(
-                            "delete from ProjectMemberEntity m where m.user.email like :p")
+                            "delete from ProjectMemberEntity m where m.user.id in (select u.id from UserEntity u where u.email like :p)")
                     .setParameter("p", "%" + runId + "%")
                     .executeUpdate();
             entityManager.createQuery("delete from ProjectEntity p where p.name like :p")

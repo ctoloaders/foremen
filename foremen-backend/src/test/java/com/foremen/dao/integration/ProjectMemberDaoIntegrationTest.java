@@ -83,6 +83,17 @@ class ProjectMemberDaoIntegrationTest {
     private String runId;
     private RoleEntity role;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.foremen.dao.ProjectDao projectDao;
+
+    /** project_members.project_id is a real foreign key, so scoped projects must exist. */
+    private long newProject(String name) {
+        com.foremen.dao.model.ProjectEntity p = new com.foremen.dao.model.ProjectEntity();
+        p.setName(name);
+        p.setStatus(com.foremen.dao.model.ProjectStatus.DRAFT);
+        return projectDao.save(p).getId();
+    }
+
     @BeforeEach
     void setUp() {
         runId = String.valueOf(System.nanoTime());
@@ -99,16 +110,19 @@ class ProjectMemberDaoIntegrationTest {
         // impossible due to the unique constraint, so distinctness is exercised via the DISTINCT
         // keyword over the query rather than duplicate pairs). A membership for another user on
         // project 999 must not leak into this user's set.
-        saveMembership(user, 101L);
-        saveMembership(user, 102L);
-        saveMembership(otherUser, 999L);
+        long p101 = newProject("pm-dao-a-" + runId);
+        long p102 = newProject("pm-dao-b-" + runId);
+        long p999 = newProject("pm-dao-c-" + runId);
+        saveMembership(user, p101);
+        saveMembership(user, p102);
+        saveMembership(otherUser, p999);
 
         Set<Long> projectIds = projectMemberDao.findDistinctProjectIdsByUserId(user.getId());
 
         assertThat(projectIds)
                 .as("distinct project ids for the user")
-                .containsExactlyInAnyOrder(101L, 102L)
-                .doesNotContain(999L);
+                .containsExactlyInAnyOrder(p101, p102)
+                .doesNotContain(p999);
     }
 
     @Test
@@ -125,7 +139,7 @@ class ProjectMemberDaoIntegrationTest {
     @DisplayName("The (user_id, project_id) unique constraint rejects a duplicate membership row (1.5)")
     void uniqueConstraint_rejectsDuplicateMembership() {
         UserEntity user = seedUser();
-        long projectId = 202L;
+        long projectId = newProject("pm-dao-" + runId);
 
         saveMembership(user, projectId);
 

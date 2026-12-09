@@ -80,6 +80,8 @@ class ProjectServiceProjectionTest {
     private RoleDao roleDao;
     @Mock
     private com.foremen.service.google.GooglePlacesService googlePlacesService;
+    @Mock
+    private com.foremen.dao.UserDao userDao;
 
     @InjectMocks
     private ProjectService service;
