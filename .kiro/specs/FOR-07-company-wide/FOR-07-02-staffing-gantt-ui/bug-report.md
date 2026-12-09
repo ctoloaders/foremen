@@ -197,3 +197,36 @@ Screen URL: https://dev.foremen.eu/company/staffing-gantt
 
 - **Wave 1 (parallel):** 1
 - **Wave 2:** V2
+
+## Round 3 (2026-12-08)
+
+Screen URL: http://localhost:3000/company/staffing-gantt
+
+- [x] 1. Timeline (month/week header + bars) scrolls separately from the "Projekty" label column: bind them together
+  - Triage: observed: the timeline pane (`company-schedule-timeline-scroll`, `overflow-x-auto`) is its own scroll container next to the label column, so the two panes can move independently. Expected: the label column and the timeline move as one block vertically (and the rows stay aligned). Layer: frontend. Suspect: `features/company-schedule/components/CompanyGanttGrid.tsx` (the two-pane layout, `overflow-hidden` wrapper). Exact scroll axis to be confirmed by reproduction in the browser before the fix.
+  - _Requirements: FOR-07-02 R4.1 (grid layout)_
+  - _Depends on: none_
+- [x] 2. On vertical scroll, pin the table header (the "Projekty" header + month/week header) to the top of the screen
+  - Triage: observed: the header scrolls away with the page. Expected: a sticky header row, in both panes and at the same height, while the horizontal scroll of the timeline keeps working. Layer: frontend. Suspect: `CompanyGanttGrid.tsx`, `CompanyTimelineHeader.tsx`; `overflow-x-auto` / `overflow-hidden` ancestors break `position: sticky` against the page scroll, so the layout likely needs a single scroll container (or a sticky header with a synced horizontal scroll). Same file as #1, so it is serialized after it.
+  - _Requirements: FOR-07-02 R4.1_
+  - _Depends on: 1_
+- [x] V3. Validate Round 3 in browser
+  - Bring up the local stack, open the Gantt with enough rows to scroll, check that the label column and timeline move together and the header stays pinned.
+  - _Depends on: 1, 2_
+
+## Parallel execution plan (waves) — Round 3
+
+- **Wave 1:** 1
+- **Wave 2:** 2 — same file as 1
+- **Wave 3:** V3
+
+### Round 3 — validation results (2026-12-08, frontend rebuilt)
+
+Fix: `CompanyGanttGrid.tsx`. The header row (label header + month/week header) moved out of the horizontal scroller into a `sticky top-0` block. The body (sticky-left label column + timeline) shares one horizontal scroller, and the header follows its `scrollLeft`.
+
+| # | Bug | Verified | Evidence |
+|---|-----|----------|----------|
+| 1 | Timeline scrolls separately from Projekty | ✅ Fixed | Body scrolled 300px right: the label column stayed at x=265; `week-1` header cell and the first track both moved to x=205, so header, rows and labels stay aligned. |
+| 2 | Pin header on vertical scroll | ✅ Fixed | Page scrolled to the bottom: the sticky header block top = 0 (screen top). |
+
+Tests: `company-schedule` vitest 77/77, `tsc -b` clean.

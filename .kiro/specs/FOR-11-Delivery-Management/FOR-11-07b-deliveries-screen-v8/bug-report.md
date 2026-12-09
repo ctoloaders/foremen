@@ -638,3 +638,23 @@ proforma 2 together with positions 39–41 (same state). The click answered 400 
   foreign line at the NBP rate); frontend delivery-chain / purchase-planner / position-approval vitest 614 green,
   `tsc` clean.
 
+
+## Round 9 (2026-12-08)
+
+Screen URL: http://localhost:3000/
+
+- [x] 1. Rename the sidebar item "Tablica dostawcy" / "Доска доставщика" to "Доска Закупщика" (PL translated accordingly)
+  - Triage: observed RU `nav.deliveryBoard` = "Доска доставщика", PL = "Tablica dostawcy"; expected RU "Доска Закупщика", PL the matching "buyer/purchaser" wording ("Tablica zaopatrzeniowca"; PL wording to be confirmed by the user). Layer: frontend (i18n only). Suspect: `foremen-frontend/src/locales/{ru,pl}.json` key `nav.deliveryBoard`; check `locale-parity.for1107.test.ts` and any test or spec text that asserts the old label. The board page's own title (`deliveryBoard.*`) is checked for the same old wording and aligned if it repeats it.
+  - _Requirements: FOR-11-07 menu item "buyer board"_
+  - _Depends on: none_
+- [x] V9. Validate Round 9 in browser
+  - Bring up the local stack, open the sidebar, confirm the new label in RU and PL.
+  - _Depends on: 1_
+
+## Parallel execution plan (waves) — Round 9
+
+- **Wave 1:** 1
+- **Wave 2:** V9
+
+### Round 9 — validation results (2026-12-08)
+- `nav.deliveryBoard`: RU "Доска Закупщика", PL "Tablica zaopatrzeniowca". The PL sidebar in the browser shows "Tablica zaopatrzeniowca".
