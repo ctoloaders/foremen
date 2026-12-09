@@ -658,3 +658,92 @@ Screen URL: http://localhost:3000/
 
 ### Round 9 — validation results (2026-12-08)
 - `nav.deliveryBoard`: RU "Доска Закупщика", PL "Tablica zaopatrzeniowca". The PL sidebar in the browser shows "Tablica zaopatrzeniowca".
+
+## Round 10 (2026-12-08)
+
+Screen URL: http://localhost:3000/deliveries (viewport Mobile 390x844)
+
+- [x] 1. Mobile: too little vertical room for cards after scrolling; hide the top part and keep only the filters, so at least 2-3 cards fit
+  - Triage: observed: the project selector, section tabs, action buttons and the planner header stay on screen, so under one card fits in 844px. Expected: on mobile, scrolling down collapses everything above the filters (the layout top bar and the page header) and leaves only the filters, giving room for 2-3 cards. Layer: frontend. Suspect: `features/delivery-chain/components/DeliveriesLayout.tsx` (`deliveries-top-bar`), `features/purchase-planner/PurchasePlannerPage.tsx` and its filter bar, the app shell top bar. Decided with the user: on scroll down everything except the Filters button is hidden. Originally open: which elements count as "the top part" (shell top bar, project selector, tabs, action slot) and whether it reappears on scroll up will be decided from the live screen and stated at validation.
+  - _Requirements: FOR-11-07b R2 (deliveries screen v8 layout)_
+  - _Depends on: none_
+- [x] 2. Mobile card: replace the row labels with icons, show the label on hover (on tap on mobile)
+  - Triage: observed: `DataTableCards` renders a `dt` label column (min 6rem) beside each value, taking a third of a 390px card. Expected: an icon per field instead of the text label; the label shows as a tooltip on hover and on tap. Layer: frontend. Suspect: `components/data-table/DataTableCards.tsx` and `ColumnConfig` (needs an icon per column, with a fallback for columns that have none). Note: `DataTableCards` is shared by every `DataTable` (and `BankDataTable`). To limit the blast radius I propose enabling the icon mode only for the deliveries/planner cards through an opt-in prop; confirm if you want it for all tables instead. The card on `/deliveries` may be a different component from `DataTableCards`; confirm at implementation.
+  - _Requirements: FOR-11-07b R2 (deliveries screen v8 layout)_
+  - _Depends on: none_
+- [x] 3. Section nav `deliveries-section-nav`: remove the vertical scroll
+  - Triage: observed: the nav is `h-9 overflow-x-auto`; with `overflow-x` set, `overflow-y` computes to `auto`, so the 36px bar scrolls vertically on mobile. Expected: only horizontal scroll if the tabs overflow, no vertical scroll. Layer: frontend. Suspect: `app/pages/DeliveriesSectionNav.tsx` (set `overflow-y-hidden`, or let the bar size to its content).
+  - _Requirements: FOR-11-07b R2.3_
+  - _Depends on: none_
+- [x] V10. Validate Round 10 in browser at 390x844
+  - Bring up the local stack, open `/deliveries` at 390x844, scroll down, confirm 2-3 cards fit with only filters visible, card labels are icons with a tap/hover label, and the nav has no vertical scroll.
+  - _Depends on: 1, 2, 3_
+
+The API calls attached to the report (`POST /api/definitely-missing` → 401) are a deliberate probe of a missing endpoint and are unrelated to these three UI items. No backend change.
+
+## Parallel execution plan (waves) — Round 10
+
+- **Wave 1 (parallel):** 2, 3 — different files.
+- **Wave 2:** 1 — edits the layout and the page header; serialized so the layout work does not collide with the nav fix in the same top bar.
+- **Wave 3:** V10
+
+### Round 10 — validation results (2026-12-08, frontend rebuilt, viewport 390x844)
+
+Fixes: `DataTable` got two opt-in props, `collapseTopOnScroll` and `mobileCardIcons`, enabled only in `PurchasesTab`. The new `useScrollCollapse` hook sets `data-scroll-collapsed` on `<html>`; `index.css` hides `[data-collapsible-top]` (app `TopBar`, `deliveries-top-bar`, toolbar/search/quick sets, applied summary, KPI strip) on mobile. Scrolling up reveals them again. `ColumnConfig.icon` was added and each purchases column got a lucide icon. `DeliveriesSectionNav` got `overflow-y-hidden`.
+
+| # | Bug | Verified | Evidence |
+|---|-----|----------|----------|
+| 1 | Hide everything except Filters on scroll | ✅ Fixed | After scrolling the list: `data-scroll-collapsed` set, `deliveries-top-bar` is `display:none`, only the "Filtry" button is above the cards. With the second card at the top, 2 cards are fully visible. |
+| 2 | Icons instead of labels | ✅ Fixed | Cards show icons; tapping the icon shows its label (`Materiał`); hover uses `title` and a tooltip. |
+| 3 | Nav vertical scroll | ✅ Fixed | `deliveries-section-nav` scrollHeight 36 = clientHeight 36. |
+
+Tests: data-table, purchase-planner, app, delivery-chain vitest 744/744, `tsc -b` clean. Cards are still tall (about 370px), so 3 cards do not fit at once; 2 do.
+
+## Round 11 (2026-12-08)
+
+Screen URL: http://localhost:3000/deliveries (viewport Mobile 390x844). Follow-up to Round 10 #1.
+
+- [x] 1. Mobile: the inner scroller, the empty space below it and the jump when it grows are gone; pin the Filters button to the top and add an "up" button to its right that scrolls to the very top
+  - Triage: observed: Round 10 #1 kept a `max-h` inner scroller, so a short scroll box showed with empty space below and snapped to full height once the top part collapsed; the Filters row was not pinned. Expected: one page scroll, the Filters row stuck to the top of the screen, and a button right of it that returns to the top. Layer: frontend. Fix: `DataTable` with `collapseTopOnScroll` no longer uses the inner scroller, and the header region is `display: contents`, so the Filters row (`sticky top-0`) sticks against the page. The `useScrollCollapse` hook and the `data-collapsible-top` hiding from Round 10 were removed (page scroll now hides the top part naturally). `PurchasePlannerPage` had `overflow-x-hidden`, which made it a scroll container and blocked `sticky`; it is now `overflow-x-clip`. New "up" button `datatable-scroll-top` (`ArrowUp`), i18n key `dataTable.scrollToTop` (RU "Наверх", PL "Do góry").
+  - _Requirements: FOR-11-07b R2 (deliveries screen v8 layout)_
+  - _Depends on: none_
+- [x] V11. Validate Round 11 in browser at 390x844
+  - _Depends on: 1_
+
+## Parallel execution plan (waves) — Round 11
+
+- **Wave 1:** 1
+- **Wave 2:** V11
+
+### Round 11 — validation results (2026-12-08, frontend rebuilt)
+- Page scrolled to y=800 / 1500 / 3000: the Filters bar top = 0 each time (at y=300 it is still in flow at 28). No inner scroller on the page.
+- Tapping `datatable-scroll-top` scrolls the page to y=0.
+- Tests: data-table, purchase-planner, locales vitest 516/516, `tsc -b` clean.
+- Round 10 #1 result stands as outcome, but its mechanism (hook-based collapse) is replaced by the one above.
+
+## Round 12 (2026-12-08)
+
+Screen URLs: http://localhost:3000/deliveries/proformas, /deliveries/requests, /deliveries/external-orders, /deliveries/shipments (viewport Mobile 390x844). Request: apply the `/deliveries` mobile behaviour of Rounds 10-11 to these four tabs.
+
+- [x] 1. Mobile: icon labels in cards, sticky Filters row with an "up" button, no inner scroller on the four sibling tabs
+  - Triage: layer frontend. `ProformasTab`, `RequestsPage`, `SuppliesTab`, `DeliveriesTab` now pass `mobileCardIcons` and `collapseTopOnScroll` to `DataTable`. Their columns carry no `icon`, so the new `components/data-table/cardIcons.ts` maps the last segment of the `deliveryTable.col.*` header key to an icon (`DataTableCards` uses `col.icon` first, then this map; unmapped keys keep the text label). The section-nav vertical scroll fix from Round 10 is shared by all tabs.
+  - _Requirements: FOR-11-07b R2 (deliveries screen v8 layout)_
+  - _Depends on: none_
+- [x] V12. Validate Round 12 in browser at 390x844
+  - _Depends on: 1_
+
+## Parallel execution plan (waves) — Round 12
+
+- **Wave 1:** 1
+- **Wave 2:** V12
+
+### Round 12 — validation results (2026-12-08, frontend rebuilt)
+
+| Tab | Result |
+|---|---|
+| proformas | Filters bar top = 0 at scroll 600 and 1200; icons on all fields, 0 text labels; "up" returns to 0; nav 36/36 |
+| external-orders | Same: bar top = 0, 91 icons, 0 text labels, "up" returns to 0 |
+| shipments | Same: bar top = 0, 64 icons, 0 text labels, "up" returns to 0 |
+| requests | The local DB has no requests, so the list is empty (page height = viewport). The Filters bar renders (`datatable-mobile-filters-bar`) with no scrolling ancestors; sticky and icons not observable here, same component as the other tabs. |
+
+Tests: data-table, client-payments, shipments, external-orders, purchase-planner vitest green earlier in the session; `tsc -b` clean.
