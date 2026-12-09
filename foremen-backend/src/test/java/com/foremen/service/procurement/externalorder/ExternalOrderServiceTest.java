@@ -111,6 +111,11 @@ class ExternalOrderServiceTest {
         p.setQuantity(new BigDecimal(qty));
         p.setSalePrice(new BigDecimal(salePrice));
         p.setStatus(status);
+        // FOR-11-07b bug-report R8 #30: a position on an order must be in a purchase request
+        com.foremen.dao.model.PurchaseRequestEntity request = new com.foremen.dao.model.PurchaseRequestEntity();
+        request.setId(500L);
+        request.setProject(project);
+        p.setPurchaseRequest(request);
         p.setSourcingPath(SourcingPath.AGREED);
         p.setPlannedMaterial(new com.foremen.dao.model.FinishingMaterialEntity());
         when(positionDao.findAllByIdIn(anyCollection())).thenAnswer(i -> {
@@ -184,6 +189,15 @@ class ExternalOrderServiceTest {
                 ExternalOrderService.ABOVE_CEILING);
         // price equal to the ceiling needs no acknowledgement
         service.replaceLines(ORDER_ID, List.of(input(1L, "1", "50.00", false)));
+    }
+
+    @Test
+    void replaceLinesRejectsPositionWithoutPurchaseRequest() {
+        // FOR-11-07b bug-report R8 #30
+        PurchasePositionEntity p = position(1L, "10", "50.00", PositionStatus.WITH_BUYER);
+        p.setPurchaseRequest(null);
+        assertConflict(() -> service.replaceLines(ORDER_ID, List.of(input(1L, "1", "50.00", false))),
+                "error.externalOrder.position.notInRequest");
     }
 
     @Test

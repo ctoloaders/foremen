@@ -154,6 +154,10 @@ public class QuickPurchaseService {
                     || (lineDao.existsLiveByPositionId(p.getId()) && quantityOverride == null)) {
                 throw conflict(ExternalOrderService.POSITION_NOT_PURCHASABLE, p.getId());
             }
+            // FOR-11-07b bug-report R8 #30b: a supply is made on a request (a buyer-added extra is the exception).
+            if (p.getPurchaseRequest() == null && !p.isClientUnpaid()) {
+                throw conflict(ExternalOrderService.POSITION_NOT_IN_REQUEST, p.getId());
+            }
             if (quantityOverride != null) {
                 if (quantityOverride.signum() <= 0) {
                     throw new ForemenApiException(HttpStatus.BAD_REQUEST, POSITIONS_INVALID);
@@ -191,6 +195,16 @@ public class QuickPurchaseService {
             model.setProjectId(projectId);
             model.setSellerId(group.getKey());
             applyHeader(model, request.header(), first);
+            // FOR-11-07b bug-report R8 #30b: the supply is made on the positions' request.
+            Set<Long> requestIds = new TreeSet<>();
+            for (PurchasePositionEntity p : group.getValue()) {
+                if (p.getPurchaseRequest() != null) {
+                    requestIds.add(p.getPurchaseRequest().getId());
+                }
+            }
+            if (requestIds.size() == 1) {
+                model.setPurchaseRequestId(requestIds.iterator().next());
+            }
             model.setLines(group.getValue().stream()
                     .map(p -> line(p, acknowledged, quantityByPosition.get(p.getId()),
                             purchaseNetByPosition.get(p.getId()),

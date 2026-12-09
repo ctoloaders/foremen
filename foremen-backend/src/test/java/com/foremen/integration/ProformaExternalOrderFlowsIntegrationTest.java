@@ -347,10 +347,7 @@ class ProformaExternalOrderFlowsIntegrationTest {
                 .isInstanceOf(ForemenApiException.class)
                 .hasFieldOrPropertyWithValue("messageCode", BankLinkService.KIND_DIRECTION);
 
-        // currency: PLN only
-        Long eur = tx().execute(s -> newTransaction("EUR", new BigDecimal("50.00"), LedgerOrigin.MANUAL).getId());
-        assertConflict(() -> linkService.createLink(eur, LinkRequest.of(LinkKind.PROFORMA_PAYMENT,
-                new BigDecimal("10.00")).withClientProforma(draft.getId()), false), BankLinkService.CURRENCY_MISMATCH);
+        // FOR-11-07b bug-report R1 #7: a foreign-currency line is converted at the NBP rate, no longer refused.
 
         // cap: not more than the proforma remainder
         Long big = tx().execute(s -> newTransaction("PLN", gross.add(new BigDecimal("500.00")),
@@ -366,9 +363,6 @@ class ProformaExternalOrderFlowsIntegrationTest {
                 new BigDecimal("10.00")).withExternalOrder(order.getId()), false))
                 .isInstanceOf(ForemenApiException.class)
                 .hasFieldOrPropertyWithValue("messageCode", BankLinkService.KIND_DIRECTION);
-        Long eurDebit = tx().execute(s -> newTransaction("EUR", new BigDecimal("-50.00"), LedgerOrigin.MANUAL).getId());
-        assertConflict(() -> linkService.createLink(eurDebit, LinkRequest.of(LinkKind.EXTERNAL_ORDER_PAYMENT,
-                new BigDecimal("10.00")).withExternalOrder(order.getId()), false), BankLinkService.CURRENCY_MISMATCH);
 
         // a cancelled order is not linkable
         ExternalOrderServiceExtendedModel draftOrder = draftOrder(f, position(f.project, PositionStatus.WITH_BUYER), "0");
@@ -888,6 +882,11 @@ class ProformaExternalOrderFlowsIntegrationTest {
             pos.setPurchaseVatRate(vat23);
             pos.setSaleVatRate(vat8);
             pos.setDeliveryCostShare(BigDecimal.ZERO);
+            // FOR-11-07b bug-report R8 #30: a position on an external order must be in a purchase request
+            com.foremen.dao.model.PurchaseRequestEntity request = new com.foremen.dao.model.PurchaseRequestEntity();
+            request.setProject(project);
+            em.persist(request);
+            pos.setPurchaseRequest(request);
             return positionDao.save(pos);
         });
     }

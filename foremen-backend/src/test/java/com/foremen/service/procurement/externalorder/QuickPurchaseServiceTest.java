@@ -85,6 +85,10 @@ class QuickPurchaseServiceTest {
         p.setId(id);
         p.setProject(project);
         p.setStatus(PositionStatus.WITH_BUYER);
+        // FOR-11-07b bug-report R8 #30: a position is bought on a request.
+        com.foremen.dao.model.PurchaseRequestEntity request = new com.foremen.dao.model.PurchaseRequestEntity();
+        request.setId(900L + projectId);
+        p.setPurchaseRequest(request);
         p.setQuantity(new BigDecimal("4"));
         p.setPlannedMaterial(material);
         p.setPlannedPurchasePrice(new BigDecimal(purchase));

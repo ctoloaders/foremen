@@ -229,6 +229,13 @@ public class PlannerSummaryService {
                 l -> cb.equal(l.get("shipment").get("status"), ShipmentStatus.EXCEPTION),
                 l -> l.get("shipment").<Long>get("id"));
         Predicate delayed = cb.or(exception, PlannerSliceRules.latePredicate(root, cb, today));
+        // FOR-11-07b bug-report R8 #30c: a formed delivery without its carrier still waits for the carrier.
+        Predicate noCarrier = latest(root, query, cb, ShipmentLineEntity.class, "position",
+                l -> cb.notEqual(l.get("shipment").get("status"), ShipmentStatus.CANCELLED),
+                l -> cb.and(cb.equal(l.get("shipment").get("status"), ShipmentStatus.CREATED),
+                        cb.isNull(l.get("shipment").get("carrierCode"))),
+                l -> l.get("shipment").<Long>get("id"));
+        Predicate inDelivery = cb.equal(status, PositionStatus.IN_DELIVERY);
         Predicate unpaid = cb.isTrue(root.<Boolean>get("clientUnpaid"));
 
         Map<Chain, Predicate> m = new EnumMap<>(Chain.class);
@@ -244,9 +251,10 @@ public class PlannerSummaryService {
         m.put(Chain.AT_BUYER, cb.and(nonSlot, withBuyer, cb.not(draft)));
         m.put(Chain.SUPPLY_FORMING, cb.and(nonSlot, withBuyer, draft));
         m.put(Chain.WAITING_SUPPLIER_PAYMENT, cb.and(nonSlot, cb.equal(status, PositionStatus.ORDERED)));
-        m.put(Chain.WAITING_CARRIER, cb.and(nonSlot, cb.equal(status, PositionStatus.SUPPLIER_PAID)));
-        m.put(Chain.IN_TRANSIT, cb.and(nonSlot, cb.equal(status, PositionStatus.IN_DELIVERY), cb.not(delayed)));
-        m.put(Chain.DELAYED, cb.and(nonSlot, cb.equal(status, PositionStatus.IN_DELIVERY), delayed));
+        m.put(Chain.WAITING_CARRIER, cb.and(nonSlot, cb.or(cb.equal(status, PositionStatus.SUPPLIER_PAID),
+                cb.and(inDelivery, noCarrier))));
+        m.put(Chain.IN_TRANSIT, cb.and(nonSlot, inDelivery, cb.not(noCarrier), cb.not(delayed)));
+        m.put(Chain.DELAYED, cb.and(nonSlot, inDelivery, cb.not(noCarrier), delayed));
         m.put(Chain.PARTLY_RECEIVED, cb.and(nonSlot, cb.equal(status, PositionStatus.PARTIALLY_RECEIVED)));
         m.put(Chain.RECEIVED, cb.and(nonSlot, cb.equal(status, PositionStatus.RECEIVED), cb.not(unpaid)));
         m.put(Chain.DELIVERED_UNPAID, cb.and(nonSlot, cb.equal(status, PositionStatus.RECEIVED), unpaid));

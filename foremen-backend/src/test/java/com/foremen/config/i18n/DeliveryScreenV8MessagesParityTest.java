@@ -26,7 +26,10 @@ class DeliveryScreenV8MessagesParityTest {
             "error.materialAi.import.refused",
             "error.materialAi.import.empty",
             "error.materialAi.import.unreadable",
-            "error.materialAi.import.noSeller");
+            "error.materialAi.import.noSeller",
+            "error.externalOrder.position.notInRequest",
+            "error.externalOrder.position.otherRequest",
+            "error.purchaseRequest.position.notReady");
 
     @Test
     @DisplayName("every FOR-11-07b error key has a real PL and RU message")

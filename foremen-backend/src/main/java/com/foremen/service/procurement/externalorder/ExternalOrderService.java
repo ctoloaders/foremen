@@ -85,6 +85,10 @@ public class ExternalOrderService implements ProjectScopedService<ExternalOrderS
     static final String LINES_INVALID = "error.externalOrder.lines.invalid";
     static final String LINE_PROJECT_MISMATCH = "error.externalOrder.line.projectMismatch";
     static final String POSITION_NOT_PURCHASABLE = "error.externalOrder.position.notPurchasable";
+    /** R8 #30b: the position is in no request (a supply is made on a request). */
+    static final String POSITION_NOT_IN_REQUEST = "error.externalOrder.position.notInRequest";
+    /** R8 #30b: the position is in another request than the supply's. */
+    static final String POSITION_OTHER_REQUEST = "error.externalOrder.position.otherRequest";
     static final String ABOVE_CEILING = "error.externalOrder.line.aboveCeiling";
     static final String DOCUMENTS_INVALID = "error.externalOrder.documents.invalid";
     static final String DOCUMENTS_LOCKED = "error.externalOrder.documents.locked";
@@ -388,6 +392,15 @@ public class ExternalOrderService implements ProjectScopedService<ExternalOrderS
             if (p.getStatus() != PositionStatus.WITH_BUYER
                     || (p.getSourcingPath() != SourcingPath.AGREED && p.getSourcingPath() != SourcingPath.PACKAGE)) {
                 throw conflict(POSITION_NOT_PURCHASABLE, p.getId());
+            }
+            // FOR-11-07b bug-report R8 #30b: a supplier invoice is made on a request — its positions are in a request
+            // (the order's own one when it has it). A buyer-added extra (not paid by the client) is the exception.
+            if (p.getPurchaseRequest() == null && !p.isClientUnpaid()) {
+                throw conflict(POSITION_NOT_IN_REQUEST, p.getId());
+            }
+            if (order.getPurchaseRequest() != null && p.getPurchaseRequest() != null
+                    && !Objects.equals(order.getPurchaseRequest().getId(), p.getPurchaseRequest().getId())) {
+                throw conflict(POSITION_OTHER_REQUEST, p.getId());
             }
             BigDecimal quantity = in.getQuantity().setScale(3, RoundingMode.HALF_UP);
             ExternalOrderCoverageValidator.check(p.getQuantity(), otherCoverage.get(p.getId()), quantity);

@@ -74,8 +74,14 @@ public class PurchaseRequestService implements ProjectScopedService<PurchaseRequ
     static final String HAS_LIVE_SUPPLY_MESSAGE = "error.purchaseRequest.hasLiveSupply";
     static final String CANCELLED_POSITION_MESSAGE = "error.purchasePosition.transition.notAllowed";
 
-    private static final Set<PositionStatus> DETACHABLE =
-            EnumSet.of(PositionStatus.PLANNED, PositionStatus.PROPOSED, PositionStatus.ACCEPTED);
+    /** R8 #30a: a position not yet ready for a request (it was attached before the rule). */
+    static final String NOT_READY_MESSAGE = "error.purchaseRequest.position.notReady";
+    /**
+     * Stages a position may leave its request in: before it is bought (WITH_BUYER, R8 #30a) and the earlier stages of
+     * positions attached before the rule.
+     */
+    private static final Set<PositionStatus> DETACHABLE = EnumSet.of(PositionStatus.PLANNED, PositionStatus.PROPOSED,
+            PositionStatus.ACCEPTED, PositionStatus.WITH_BUYER);
 
     private final PurchaseRequestDao dao;
     private final PurchaseRequestServiceMapper mapper;
@@ -378,6 +384,11 @@ public class PurchaseRequestService implements ProjectScopedService<PurchaseRequ
             if (position.getStatus() == PositionStatus.CANCELLED) {
                 throw new ForemenApiException(HttpStatus.CONFLICT, CANCELLED_POSITION_MESSAGE);
             }
+            // FOR-11-07b bug-report R8 #30a: a request is formed from the materials of a paid proforma — only a
+            // position ready for the buyer (WITH_BUYER) joins it.
+            if (position.getStatus() != PositionStatus.WITH_BUYER) {
+                throw new ForemenApiException(HttpStatus.CONFLICT, NOT_READY_MESSAGE, position.getId());
+            }
             position.setPurchaseRequest(request);
             plannedDeliveryDateSynchronizer.onAttach(position, request);
             positionDao.save(position);
@@ -397,6 +408,9 @@ public class PurchaseRequestService implements ProjectScopedService<PurchaseRequ
                         HttpStatus.NOT_FOUND, ENTITY_NOT_FOUND_MESSAGE, positionId));
         if (!DETACHABLE.contains(position.getStatus())) {
             throw new ForemenApiException(HttpStatus.CONFLICT, DETACH_NOT_ALLOWED_MESSAGE);
+        }
+        if (externalOrderLineDao.existsLiveByPositionId(position.getId())) {
+            throw new ForemenApiException(HttpStatus.CONFLICT, HAS_LIVE_SUPPLY_MESSAGE); // R8 #30b: on a supply already
         }
         position.setPurchaseRequest(null);
         plannedDeliveryDateSynchronizer.onDetach(position);

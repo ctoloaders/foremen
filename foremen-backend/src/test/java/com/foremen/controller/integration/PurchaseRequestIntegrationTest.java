@@ -210,8 +210,8 @@ class PurchaseRequestIntegrationTest extends ProcurementIntegrationTestBase {
     void attach_succeeds() throws Exception {
         ProjectEntity project = project(ProjectStatus.ACTIVE);
         PurchaseRequestEntity r = request(project);
-        PurchasePositionEntity p1 = position(project, SourcingPath.AGREED, PositionStatus.PLANNED);
-        PurchasePositionEntity p2 = position(project, SourcingPath.PACKAGE, PositionStatus.PLANNED);
+        PurchasePositionEntity p1 = position(project, SourcingPath.AGREED, PositionStatus.WITH_BUYER);
+        PurchasePositionEntity p2 = position(project, SourcingPath.PACKAGE, PositionStatus.WITH_BUYER);
         clear();
 
         attach(r.getId(), p1.getId(), p2.getId())
@@ -278,11 +278,13 @@ class PurchaseRequestIntegrationTest extends ProcurementIntegrationTestBase {
         attach(inProforma, r);
         clear();
 
-        detach(r.getId(), withBuyer.getId()).andExpect(status().isConflict())
+        // FOR-11-07b bug-report R8 #30: WITH_BUYER (not yet bought) may leave its request too
+        detach(r.getId(), inProforma.getId()).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value(PL_DETACH));
-        detach(r.getId(), inProforma.getId()).andExpect(status().isConflict());
-        detach(r.getId(), accepted.getId()).andExpect(status().isOk())
+        detach(r.getId(), withBuyer.getId()).andExpect(status().isOk())
                 .andExpect(jsonPath("$.positionCount").value(2));
+        detach(r.getId(), accepted.getId()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.positionCount").value(1));
         clear();
         assertThat(em.find(PurchasePositionEntity.class, accepted.getId()).getPurchaseRequest()).isNull();
     }
@@ -358,7 +360,8 @@ class PurchaseRequestIntegrationTest extends ProcurementIntegrationTestBase {
     void attach_grants() throws Exception {
         ProjectEntity project = project(ProjectStatus.ACTIVE);
         PurchaseRequestEntity r = request(project);
-        PurchasePositionEntity p = position(project, SourcingPath.AGREED, PositionStatus.PLANNED);
+        // FOR-11-07b bug-report R8 #30: only a position ready for the buyer joins a request
+        PurchasePositionEntity p = position(project, SourcingPath.AGREED, PositionStatus.WITH_BUYER);
         UserEntity buyer = user("BUYER");
         UserEntity foreman = memberUser("FOREMAN", project);
         clear();

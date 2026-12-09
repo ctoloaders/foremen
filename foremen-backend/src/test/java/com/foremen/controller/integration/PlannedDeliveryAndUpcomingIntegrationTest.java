@@ -69,14 +69,17 @@ class PlannedDeliveryAndUpcomingIntegrationTest extends ProcurementIntegrationTe
         ProjectEntity project = project(ProjectStatus.ACTIVE);
         PurchaseRequestEntity request = request(project);
         request.setExpectedDeliveryDate(today().plusDays(10));
-        PurchasePositionEntity open = position(project, SourcingPath.AGREED, PositionStatus.ACCEPTED);
-        PurchasePositionEntity received = position(project, SourcingPath.AGREED, PositionStatus.RECEIVED);
+        // Only WITH_BUYER positions can join a request (FOR-11-07b R8 #30a).
+        PurchasePositionEntity open = position(project, SourcingPath.AGREED, PositionStatus.WITH_BUYER);
+        PurchasePositionEntity received = position(project, SourcingPath.AGREED, PositionStatus.WITH_BUYER);
         clear();
-
         attachHttp(request.getId(), open.getId(), received.getId()).andExpect(status().isOk());
         assertThat(plannedDate(open.getId())).isEqualTo(today().plusDays(10));
         assertThat(plannedDate(received.getId())).isEqualTo(today().plusDays(10));
-
+        // The second position reaches a terminal status afterwards; a date change must not touch it.
+        em.createQuery("update PurchasePositionEntity p set p.status = :s where p.id = :id")
+                .setParameter("s", PositionStatus.RECEIVED).setParameter("id", received.getId()).executeUpdate();
+        clear();
         LocalDate moved = today().plusDays(20);
         mockMvc.perform(put(REQUESTS + "/" + request.getId())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"expectedDeliveryDate\": \"" + moved + "\"}"))

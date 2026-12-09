@@ -541,3 +541,100 @@ Screen URL: analog / choose-material dialog → price block.
 - ✅ analog dialog of 7370: 288.98 → "Cena sprzedaży netto (VAT 8%) 267.57", "Klient zobaczy 288.98 z VAT 8%".
   `shop-price.test.ts` updated; position-approval + purchase-planner vitest 391 green; `tsc` clean.
 
+## Round 8 (2026-12-07)
+
+Screen URL: `https://dev.foremen.eu/projects/32/positionApprovals?position=37` (material card + row action), and every
+table, quick set and card that draws position actions.
+
+Dev data of position 37: `ACCEPTED`, AGREED, in purchase request 1 (created by hand on 2026-12-03), on the DRAFT
+proforma 2 together with positions 39–41 (same state). The click answered 400 `error.proforma.dueDate.invalid`
+(dev backend log, `POST /api/client-payments/2/issue`).
+
+- [x] 28. A position already in a purchase request shows "Wystaw proformę"; it errors, and it should not be there
+  - Triage: `derivePurchasesAction` (row, card) returns `issueProforma` for every `ACCEPTED` row with any
+    `chain.proformaId`; it checks neither the proforma status (only DRAFT can be issued) nor the purchase request.
+    The runner issues at once, so a draft without a valid due date answers 400 instead of opening the issue dialog.
+    Layer: frontend (+ the issue runner). Suspect: `delivery-chain/lib/rowAction.ts`, `PurchasesActionRunners.tsx`.
+  - _Requirements: R5.6, R15.6_
+  - _Depends on: none_
+- [x] 29. Audit: action buttons of all tables, quick sets and open cards must match the status
+  - Triage (rule review of `derivePurchasesAction`, `deriveRowAction` (board), `cardActionsOf` + `createFromActionsOf`,
+    `approvalMenuItems` (server `allowedActions`)). Mismatches found:
+    - a. `issueProforma`: also for a non-DRAFT proforma and for a position in a request (#28).
+    - b. Board `deriveRowAction`: `ACCEPTED` → `addToProforma` even when the position is already on a draft
+      proforma (the table and the card offer `issueProforma` there) — the two tables disagree.
+    - c. Analog (row ghost button and card): offered for `ACCEPTED` positions already in a purchase request.
+    - d. Approval menu "Wybierz materiał": offered whenever the material is empty, also on a `PROPOSED` model
+      choice, where the backend accepts it only on `PLANNED`.
+    - e. Card create-from "Zbuduj dostawę" (request): offered to ADMIN / BUYER for unpaid `ACCEPTED` positions in a
+      request (dev positions 37, 39–41).
+    The approval menu itself follows the server stage matrix and is consistent.
+  - _Requirements: R5.6, R15.6, R17.1_
+  - _Depends on: 28_
+- [x] 30. The status flow must follow the user's stage chain, left to right only
+  - User's chain (2026-12-07): estimate position → material chosen → material agreed → in proforma → proforma paid →
+    ready for the buyer's request → in the buyer's request → supplier invoice on the request → invoice paid →
+    delivery formed → carrier added → delivered and received. Cancel / replace are not implemented yet.
+  - Mapping to the code: PLANNED (slot) → PLANNED (material) → PROPOSED → ACCEPTED → IN_PROFORMA (on issue; a DRAFT
+    proforma keeps ACCEPTED) → CLIENT_PAID → WITH_BUYER (release) → WITH_BUYER + request (no status) → ORDERED
+    (supply sent for payment) → SUPPLIER_PAID → IN_DELIVERY (shipment created) → IN_DELIVERY + carrier (no status)
+    → RECEIVED.
+  - Contradictions found in the code:
+    - a. Request before payment: `PurchaseRequestService` attaches a position in any non-cancelled status
+      (PLANNED / PROPOSED / ACCEPTED included) and detaches only in those. Dev positions 37, 39–41 are ACCEPTED in
+      request 1. Expected: attach only from WITH_BUYER (ready for the request).
+    - b. Supply without a request: `ExternalOrderService` / `QuickPurchaseService` take any WITH_BUYER position; the
+      request is optional on the supply and its lines are not checked against it. The request stage can be skipped
+      (row action "Do dostawy" on AT_BUYER, card "Zbuduj dostawę").
+    - c. "Delivery formed" and "carrier added" are one status: a shipment moves positions to IN_DELIVERY on
+      creation, and the chain shows "W drodze" also while the shipment is CREATED without a carrier.
+    - d. Backward moves exist although cancel / replace are not implemented: analog on ACCEPTED (ACCEPTED →
+      PROPOSED), proforma cancel (IN_PROFORMA → ACCEPTED), supply cancel (ORDERED → WITH_BUYER, SUPPLIER_PAID →
+      ORDERED), shipment cancel (IN_DELIVERY → SUPPLIER_PAID), manual cancel from any stage and reopen.
+    - e. Shortcuts that skip stages by design: buyer-added extras (PLANNED → WITH_BUYER, proforma after delivery,
+      FOR-11-06), PACKAGE (PLANNED → WITH_BUYER manual), CLIENT_OWN (PLANNED → IN_DELIVERY).
+    - f. Row / card actions not tied to the stage (see #29 a–e).
+  - _Requirements: FOR-11-00 R5 (lifecycle), R5.6, R15.6, R17.1_
+  - _Depends on: none_
+- [x] V8. Validate Round 8 in the browser (dev project 32 data reproduced locally)
+  - _Depends on: 28, 29, 30_
+
+## Parallel execution plan (waves) — Round 8
+
+- **Wave 1:** 28 — the shared rule file.
+- **Wave 2 (parallel):** 29 — the other rule files (after 28); 30 — backend guards (request / supply services).
+- **Wave 3:** V8.
+
+### Round 8 — user decisions (2026-12-07)
+- a: correct. b: the materials of a paid proforma form requests; a paid request goes to "ready for delivery";
+  the delivery is tracked once the carrier data is added. c: the board has the "Czeka na przewoźnika" column.
+  d: backward moves stay as they are. e: correct (extras, PACKAGE, CLIENT_OWN shortcuts stay).
+- Proposals 1–3 and 5 accepted; 4 — keep the reversals; 6 — unlink the dev positions without a new Liquibase script.
+
+### Round 8 — fixes
+- Backend: `PurchaseRequestService.attachPositions` accepts only WITH_BUYER positions (409
+  `error.purchaseRequest.position.notReady`); detach also allows WITH_BUYER but not with a live supply line.
+  `ExternalOrderService` lines and `QuickPurchaseService` require the position to be in a request unless it is a
+  buyer-added extra (409 `error.externalOrder.position.notInRequest`; another request than the supply's →
+  `otherRequest`); a quick purchase sets the supply's request when its positions share one. `PlannerSummaryService`
+  counts IN_DELIVERY with a CREATED shipment without a carrier as WAITING_CARRIER. Messages PL + RU.
+- Frontend rules: `issueProforma` only on a DRAFT proforma and not for a position in a request, and it opens the
+  draft drawer (due date) instead of issuing at once; ACCEPTED in a request → no action; MANAGER on a paid position
+  without a request → "Utwórz zlecenie" (creates the request from the position and opens it); BUYER "Do dostawy"
+  only in a request or for an extra; board `deriveRowAction` mirrors that and no "add to proforma" when already on a
+  proforma; chain status / board column: IN_DELIVERY with a CREATED shipment without a carrier → "Czeka na
+  przewoźnika" (BUYER: "Otwórz dostawę" to enter the carrier); analog not in a request; card "Zbuduj dostawę" and
+  "Utwórz zlecenie" (create-from) only for WITH_BUYER positions; approval menu "Wybierz materiał" only on PLANNED.
+- Dev data: positions 37, 39–41 (ACCEPTED, project 32) detached from request 1 by a one-off SQL update (request id and
+  the synced planned delivery date cleared, as detach does); request 1 is now empty.
+
+### Round 8 — validation results (2026-12-07, local stack rebuilt)
+- ADMIN card of WITH_BUYER 7371 (paid, no request): "Utwórz zlecenie"; IN_DELIVERY 5229: "Kontakt" only (no request
+  action any more); BUYER card of 7371: no action; BUYER card of the extra 7416: "Otwórz dostawę".
+- API: `POST /api/purchase-requests/from-positions` with an ACCEPTED position → 409 "… nie jest gotowa do zlecenia …";
+  `POST /api/external-orders/from-positions` with a paid position without a request → 409 "… nie jest w zleceniu …".
+- Tests: 14 backend classes green (request, request-from-positions, quick purchase, external orders, ledger links,
+  proforma / external-order flows, planner summary, parity…; the "PLN only" assertions removed — R1 #7 converts a
+  foreign line at the NBP rate); frontend delivery-chain / purchase-planner / position-approval vitest 614 green,
+  `tsc` clean.
+
