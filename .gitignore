@@ -76,3 +76,6 @@ client_secret_*.json
 .jqwik-database
 /*.png
 docs/Agreement_*.pdf
+
+# EBRD deliverables (generated, large)
+docs/ebrd/
