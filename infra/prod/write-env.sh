@@ -50,6 +50,8 @@ tag_of() {
 TAG_BACKEND="$(tag_of backend)"
 TAG_FRONTEND="$(tag_of frontend)"
 
+# loaders-bot is OFF in prod for now: FOREMEN_BOT_SITE_KEY stays empty (the frontend is also built
+# without a site key). The identity secret is kept only because the backend refuses to start without it.
 umask 077
 TMP="$(mktemp "${APP_DIR}/.env.XXXXXX")"
 cat > "${TMP}" <<EOF
@@ -64,8 +66,6 @@ FOREMEN_ADMIN_EMAIL=${ADMIN_EMAIL}
 FOREMEN_ADMIN_PASSWORD=${ADMIN_PASSWORD}
 FOREMEN_BANK_SECRETS_KEY=${BANK_SECRETS_KEY}
 FOREMEN_BOT_IDENTITY_SECRET=${BOT_IDENTITY_SECRET}
-# loaders-bot is OFF in prod for now: no site key (the frontend is also built without one). The
-# identity secret above stays only because the backend refuses to start without it.
 FOREMEN_BOT_SITE_KEY=
 FOREMEN_GOOGLE_CLIENT_ID=$(smo foremen-dev-google-oauth-client)
 GOOGLE_PLACES_API_KEY=${GOOGLE_PLACES_API_KEY}
