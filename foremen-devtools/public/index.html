@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Foremen DevTools</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/__dt/app.css" />
+  </head>
+  <body>
+    <header id="top">
+      <strong class="brand">Foremen DevTools</strong>
+      <button id="target-pill" class="pill" title="Switch environment"></button>
+      <button id="nav-back" title="Back">◀</button>
+      <button id="nav-fwd" title="Forward">▶</button>
+      <button id="nav-reload" title="Reload">⟳</button>
+      <input id="url" spellcheck="false" />
+      <div id="viewports" title="Screen size the app is rendered at (recorded in annotations)">
+        <button data-vp="desktop">🖥 Desktop</button>
+        <button data-vp="tablet">▭ Tablet</button>
+        <button data-vp="mobile">▯ Mobile</button>
+      </div>
+      <button id="open-real" title="Open the real URL in a new tab">↗</button>
+      <label class="switch" title="Show the Kiro panel and annotation tools">
+        <input type="checkbox" id="dt-toggle" />
+        <span>DevTools</span>
+      </label>
+    </header>
+
+    <main id="main">
+      <div id="stage"><iframe id="app" title="Foremen"></iframe></div>
+      <div id="resizer"></div>
+      <aside id="panel">
+        <div id="panel-head">
+          <select id="session-select" title="Kiro sessions of this project"></select>
+          <button id="session-new" title="Start a new session">＋ New</button>
+          <label id="auto-wrap" title="Auto-approve Kiro tool requests (dangerous commands such as rm -rf, force-push, DROP still ask)"><input type="checkbox" id="auto-approve" /> Approve for me</label>
+          <span id="run-state" class="muted"></span>
+        </div>
+        <div id="perm-banner" hidden></div>
+        <nav id="tabs">
+          <button data-tab="chat" class="active">Chat</button>
+          <button data-tab="annotations">Annotations <span class="count" id="ann-count">0</span></button>
+          <button data-tab="network">API <span class="count" id="net-count">0</span></button>
+          <button data-tab="changes">Changes</button>
+          <button data-tab="review">Review</button>
+        </nav>
+
+        <section id="tab-chat" class="tab active">
+          <div id="messages"></div>
+          <div id="tray">
+            <div id="tray-list"></div>
+            <div id="tray-actions">
+              <button id="ann-toggle" class="primary-outline">＋ Add annotation (Alt+A)</button>
+              <button id="ann-send" class="primary" disabled>In work (0)</button>
+            </div>
+          </div>
+          <form id="composer">
+            <textarea id="input" rows="2" placeholder="Message Kiro… (Enter to send, Shift+Enter for a new line)"></textarea>
+            <button id="send" class="primary" type="submit">Send</button>
+            <button id="stop" type="button" hidden>Stop</button>
+          </form>
+        </section>
+
+        <section id="tab-annotations" class="tab"></section>
+        <section id="tab-network" class="tab"></section>
+        <section id="tab-changes" class="tab"></section>
+        <section id="tab-review" class="tab"></section>
+      </aside>
+    </main>
+
+    <div id="ann-modal" hidden></div>
+
+    <div id="launcher" hidden>
+      <div class="launch-card">
+        <h1>Foremen DevTools</h1>
+        <p class="muted">Which environment do you want to work on?</p>
+        <div class="launch-options">
+          <button data-mode="localhost"><b>Localhost</b><span id="l-local"></span></button>
+          <button data-mode="dev"><b>Dev</b><span id="l-dev"></span></button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/__dt/app.js"></script>
+  </body>
+</html>
