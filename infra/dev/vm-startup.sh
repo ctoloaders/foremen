@@ -141,6 +141,19 @@ FINTABLE_TOKEN_EXPIRES_ON=""
 [ -n "${SECRET_FINTABLE_EXPIRES_ON}" ] && FINTABLE_TOKEN_EXPIRES_ON="$(sm "${SECRET_FINTABLE_EXPIRES_ON}" 2>/dev/null || true)"
 [ -n "${FINTABLE_API_TOKEN}" ] && FINTABLE_ENABLED="true"
 
+# FOR-05-07c notification channels (Telegram, Twilio SMS/WhatsApp, SendGrid). Secrets are loaded by
+# 23-load-twilio-secrets.sh as foremen-dev-<key-lowercase-hyphenated>. Each is optional: a missing or
+# blank secret leaves the variable empty, and the backend then reports that channel as unavailable.
+NOTIFICATION_ENV_KEYS="TELEGRAM_BOT_TOKEN TELEGRAM_BOT_USERNAME TELEGRAM_WEBHOOK_SECRET TELEGRAM_WEBHOOK_URL \
+  TWILIO_ACCOUNT_SID TWILIO_AUTH_TOKEN TWILIO_SMS_FROM TWILIO_MESSAGING_SERVICE_SID TWILIO_WHATSAPP_FROM \
+  TWILIO_WHATSAPP_CONTENT_SID TWILIO_WHATSAPP_WEBHOOK_URL TWILIO_STATUS_CALLBACK_URL \
+  SENDGRID_API_KEY SENDGRID_FROM_EMAIL SENDGRID_FROM_NAME SENDGRID_EVENT_WEBHOOK_PUBLIC_KEY"
+NOTIFICATION_ENV=""
+for _k in ${NOTIFICATION_ENV_KEYS}; do
+  _name="foremen-dev-$(printf '%s' "${_k}" | tr '[:upper:]_' '[:lower:]-')"
+  _val="$(sm "${_name}" 2>/dev/null || true)"
+  [ -n "${_val}" ] && NOTIFICATION_ENV="${NOTIFICATION_ENV}${_k}=${_val}"$'\n'
+done
 # --- write .env for compose ---
 cat > "${APP_DIR}/.env" <<EOF
 POSTGRES_DB=${DB_NAME}
@@ -169,6 +182,7 @@ FINTABLE_ENABLED=${FINTABLE_ENABLED}
 FINTABLE_API_TOKEN=${FINTABLE_API_TOKEN}
 FINTABLE_TOKEN_EXPIRES_ON=${FINTABLE_TOKEN_EXPIRES_ON}
 EOF
+printf '%s' "${NOTIFICATION_ENV}" >> "${APP_DIR}/.env"
 chmod 600 "${APP_DIR}/.env"
 
 # --- bring the stack up (compose + changelog are staged into APP_DIR by 50-vm.sh) ---
