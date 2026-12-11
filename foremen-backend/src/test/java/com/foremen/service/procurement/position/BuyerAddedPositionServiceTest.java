@@ -145,7 +145,6 @@ class BuyerAddedPositionServiceTest {
         line.setPositionId(3L);
         order.setLines(new java.util.ArrayList<>(java.util.List.of(line)));
         when(orderService.findById(9L)).thenReturn(order);
-        when(positionService.materialVatRateId()).thenReturn(2L);
 
         service.create(new BuyerAddedPositionRequest(5L, 11L, new BigDecimal("1"), null, new BigDecimal("10.00"),
                 null, null, null, 9L, null, null));
@@ -155,7 +154,7 @@ class BuyerAddedPositionServiceTest {
         org.mockito.Mockito.verify(positionService).create(model.capture());
         org.assertj.core.api.Assertions.assertThat(model.getValue().getWorkCategoryId()).isEqualTo(40L);
         org.assertj.core.api.Assertions.assertThat(model.getValue().getEstimateReferenceId()).isEqualTo(55L);
-        org.assertj.core.api.Assertions.assertThat(model.getValue().getPurchaseVatRateId()).isEqualTo(2L);
+        org.assertj.core.api.Assertions.assertThat(model.getValue().getPurchaseVatRateId()).isNull();
     }
 
     @Test

@@ -154,10 +154,7 @@ public class QuickPurchaseService {
                     || (lineDao.existsLiveByPositionId(p.getId()) && quantityOverride == null)) {
                 throw conflict(ExternalOrderService.POSITION_NOT_PURCHASABLE, p.getId());
             }
-            // FOR-11-07b bug-report R8 #30b: a supply is made on a request (a buyer-added extra is the exception).
-            if (p.getPurchaseRequest() == null && !p.isClientUnpaid()) {
-                throw conflict(ExternalOrderService.POSITION_NOT_IN_REQUEST, p.getId());
-            }
+            // FOR-11-07 bug-report R3 #1: any WITH_BUYER position of "To purchase" may be bought (no request needed).
             if (quantityOverride != null) {
                 if (quantityOverride.signum() <= 0) {
                     throw new ForemenApiException(HttpStatus.BAD_REQUEST, POSITIONS_INVALID);

@@ -1,5 +1,6 @@
 package com.foremen.service.procurement.planner;
 
+import com.foremen.service.image.ImageStorage;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -68,12 +69,15 @@ public class BoardService {
     private final PositionAudienceResolver audienceResolver;
     private final PlannerSliceRules sliceRules;
     private final PositionChainAssembler chainAssembler;
+    private final ImageStorage imageStorage;
 
     public BoardService(EntityManager entityManager,
                         PlannerQueryService plannerQueryService,
                         PositionAudienceResolver audienceResolver,
                         PlannerSliceRules sliceRules,
-                        PositionChainAssembler chainAssembler) {
+                        PositionChainAssembler chainAssembler,
+                        ImageStorage imageStorage) {
+        this.imageStorage = imageStorage;
         this.entityManager = entityManager;
         this.plannerQueryService = plannerQueryService;
         this.audienceResolver = audienceResolver;
@@ -186,7 +190,7 @@ public class BoardService {
         return List.copyOf(cards);
     }
 
-    private static Card card(PurchasePositionEntity p, Audience audience, LocalDate today, boolean ru,
+    private Card card(PurchasePositionEntity p, Audience audience, LocalDate today, boolean ru,
                              boolean deliveryRisk, PositionChainDto chain) {
         PositionSnapshot snapshot = new PositionSnapshot(p.getSourcingPath(), p.getStatus(), p.getNeedByDate(),
                 p.getOrderByDate(), p.getPlannedDeliveryDate(), 0, p.isClientUnpaid());
@@ -203,7 +207,7 @@ public class BoardService {
                 new Material(effective == null
                         ? com.foremen.service.procurement.PositionLabel.of(p, !ru) : effective.getModel(),
                         producer == null ? null : ru ? producer.getNameRU() : producer.getNamePL(),
-                        effective == null ? null : effective.getPhoto()),
+                        effective == null ? null : imageStorage.readableUrl(effective.getPhoto())),
                 seller == null ? null : ru ? seller.getNameRU() : seller.getNamePL(),
                 p.getQuantity(),
                 ru ? p.getUnit().getNameRU() : p.getUnit().getNamePL(),

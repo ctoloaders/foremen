@@ -71,9 +71,8 @@ public class BuyerAddedPositionService {
         model.setUnitId(request.unitId());
         model.setPlannedPurchasePrice(request.plannedPurchasePrice());
         model.setSalePrice(request.salePrice());
-        // FOR-11-07b bug-report R1 #11: an extra material of a supply defaults to 8 % purchase VAT.
-        model.setPurchaseVatRateId(request.purchaseVatRateId() != null || request.externalOrderId() == null
-                ? request.purchaseVatRateId() : positionService.materialVatRateId());
+        // FOR-11-07 bug-report R2 #1: the purchase VAT defaults to 23 % (PurchasePositionService fills it).
+        model.setPurchaseVatRateId(request.purchaseVatRateId());
         model.setSaleVatRateId(request.saleVatRateId());
         model.setNotes(request.note());
         if (request.externalOrderId() != null) {

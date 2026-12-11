@@ -99,7 +99,6 @@ public class ExternalOrderService implements ProjectScopedService<ExternalOrderS
     /** The VAT rate a purchase falls back to when neither the line nor the position names one (R12.5). */
     static final BigDecimal DEFAULT_PURCHASE_VAT_PERCENT = new BigDecimal("23");
     /** FOR-11-07b bug-report R1 #11: material lines of a supply default to 8 % (the delivery keeps 23 %). */
-    static final BigDecimal DEFAULT_MATERIAL_VAT_PERCENT = new BigDecimal("8");
 
     private static final Set<String> CLEARABLE_PROPERTIES =
             Set.of("referenceNumber", "orderLink", "expectedShipDate", "expectedDeliveryDate", "note");
@@ -393,11 +392,9 @@ public class ExternalOrderService implements ProjectScopedService<ExternalOrderS
                     || (p.getSourcingPath() != SourcingPath.AGREED && p.getSourcingPath() != SourcingPath.PACKAGE)) {
                 throw conflict(POSITION_NOT_PURCHASABLE, p.getId());
             }
-            // FOR-11-07b bug-report R8 #30b: a supplier invoice is made on a request — its positions are in a request
-            // (the order's own one when it has it). A buyer-added extra (not paid by the client) is the exception.
-            if (p.getPurchaseRequest() == null && !p.isClientUnpaid()) {
-                throw conflict(POSITION_NOT_IN_REQUEST, p.getId());
-            }
+            // FOR-11-07 bug-report R3 #1: the "To purchase" column already is the manager's request to the buyer, so
+            // a WITH_BUYER position without a purchase request is purchasable. An order bound to a request still
+            // takes no position of another request.
             if (order.getPurchaseRequest() != null && p.getPurchaseRequest() != null
                     && !Objects.equals(order.getPurchaseRequest().getId(), p.getPurchaseRequest().getId())) {
                 throw conflict(POSITION_OTHER_REQUEST, p.getId());
@@ -455,17 +452,13 @@ public class ExternalOrderService implements ProjectScopedService<ExternalOrderS
     }
 
     /**
-     * R12.5 / bug-report R1 #11: the line's own rate, else the dictionary 8 % material rate, else the position's
-     * purchase rate, else the dictionary 23 % rate.
+     * R12.5 / FOR-11-07 bug-report R2 #1: the line's own rate, else the position's purchase rate, else the
+     * dictionary 23 % rate (goods are bought at 23 %; the 8 % is the client's sale VAT).
      */
     private VatRateEntity resolvePurchaseVatRate(Long requestedId, PurchasePositionEntity position) {
         if (requestedId != null) {
             return vatRateDao.findById(requestedId)
                     .orElseThrow(() -> new ForemenApiException(HttpStatus.NOT_FOUND, ENTITY_NOT_FOUND, requestedId));
-        }
-        Optional<VatRateEntity> material = vatRate(DEFAULT_MATERIAL_VAT_PERCENT);
-        if (material.isPresent()) {
-            return material.get();
         }
         if (position.getPurchaseVatRate() != null) {
             return position.getPurchaseVatRate();

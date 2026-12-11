@@ -14,6 +14,7 @@ import com.foremen.dao.model.ClientProformaEntity;
 import com.foremen.dao.model.ClientProformaLineEntity;
 import com.foremen.dao.model.AssignmentStatus;
 import com.foremen.dao.model.ProjectEntity;
+import com.foremen.dao.model.WorkExecutorEntity;
 import com.foremen.dao.model.ProjectMemberEntity;
 import com.foremen.dao.model.UserEntity;
 import com.foremen.exception.ForemenApiException;
@@ -146,8 +147,13 @@ public class ProformaPdfService {
         String snapshot = proforma.getPayment() == null ? null : proforma.getPayment().getBankAccountSnapshot();
         String bankAccount = !isBlank(snapshot) ? snapshot : bankAccountResolver.forProject(project);
         // R4.7: company name, address and NIP are required; the account may come from the project.
-        if (isBlank(company.fullName()) || isBlank(company.registeredAddress()) || isBlank(company.nip())
-                || isBlank(bankAccount)) {
+        // The seller is the project's work executor (FOR-11-06b); the company profile fills what the executor lacks.
+        WorkExecutorEntity executor = project.getWorkExecutor();
+        String sellerName = firstNonBlank(executor == null ? null : executor.getLegalName(), company.fullName());
+        String sellerAddress = firstNonBlank(executor == null ? null : executor.getAddress(),
+                company.registeredAddress());
+        String sellerNip = firstNonBlank(executor == null ? null : executor.getNip(), company.nip());
+        if (isBlank(sellerName) || isBlank(sellerAddress) || isBlank(sellerNip) || isBlank(bankAccount)) {
             throw new ForemenApiException(HttpStatus.CONFLICT, COMPANY_INCOMPLETE);
         }
 
@@ -169,7 +175,7 @@ public class ProformaPdfService {
         }
         addDeliveryLine(proforma, docLines, language);
         return new ProformaDocModel(proforma.getNumber(), proforma.getIssueDate(), proforma.getDueDate(),
-                proforma.getCurrency(), company.fullName(), company.registeredAddress(), company.nip(),
+                proforma.getCurrency(), sellerName, sellerAddress, sellerNip,
                 bankAccount, buyerName, buyerAddress, buyerNip, docLines,
                 proforma.getTotalNet(), proforma.getTotalVat(), proforma.getTotalGross(), proforma.getNote());
     }
@@ -182,6 +188,10 @@ public class ProformaPdfService {
             }
         }
         return null;
+    }
+
+    private static String firstNonBlank(String first, String second) {
+        return !isBlank(first) ? first.trim() : second;
     }
 
     private static boolean isBlank(String s) {

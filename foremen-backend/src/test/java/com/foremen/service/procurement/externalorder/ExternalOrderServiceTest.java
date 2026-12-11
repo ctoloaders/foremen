@@ -192,12 +192,11 @@ class ExternalOrderServiceTest {
     }
 
     @Test
-    void replaceLinesRejectsPositionWithoutPurchaseRequest() {
-        // FOR-11-07b bug-report R8 #30
+    void replaceLinesAcceptsPositionWithoutPurchaseRequest() {
+        // FOR-11-07 bug-report R3 #1: "To purchase" already is the request; no purchase request is needed.
         PurchasePositionEntity p = position(1L, "10", "50.00", PositionStatus.WITH_BUYER);
         p.setPurchaseRequest(null);
-        assertConflict(() -> service.replaceLines(ORDER_ID, List.of(input(1L, "1", "50.00", false))),
-                "error.externalOrder.position.notInRequest");
+        service.replaceLines(ORDER_ID, List.of(input(1L, "1", "50.00", false)));
     }
 
     @Test

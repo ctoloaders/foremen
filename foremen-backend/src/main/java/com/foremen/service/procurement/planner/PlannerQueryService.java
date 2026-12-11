@@ -1,5 +1,6 @@
 package com.foremen.service.procurement.planner;
 
+import com.foremen.service.image.ImageStorage;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -111,6 +112,7 @@ public class PlannerQueryService {
     private final WorkStartResolver workStartResolver;
     private final ForemenPermissionEvaluator permissionEvaluator;
     private final PositionChainAssembler chainAssembler;
+    private final ImageStorage imageStorage;
     private final WorkCategoryResolver categoryResolver = new WorkCategoryResolver();
 
     public PlannerQueryService(EntityManager entityManager,
@@ -124,7 +126,9 @@ public class PlannerQueryService {
                                WorkConsumptionLookup consumptionLookup,
                                WorkStartResolver workStartResolver,
                                ForemenPermissionEvaluator permissionEvaluator,
-                               PositionChainAssembler chainAssembler) {
+                               PositionChainAssembler chainAssembler,
+                               ImageStorage imageStorage) {
+        this.imageStorage = imageStorage;
         this.entityManager = entityManager;
         this.projectAccess = projectAccess;
         this.audienceResolver = audienceResolver;
@@ -760,7 +764,7 @@ public class PlannerQueryService {
         return material == null || material.getType() == null ? null : material.getType().getId();
     }
 
-    private static Material material(PurchasePositionEntity p, FinishingMaterialEntity m, boolean ru) {
+    private Material material(PurchasePositionEntity p, FinishingMaterialEntity m, boolean ru) {
         if (m == null) {
             // FOR-11-06: pending (estimate-derived) position, material not chosen yet
             return new Material(null, null, com.foremen.service.procurement.PositionLabel.of(p, !ru),
@@ -777,7 +781,7 @@ public class PlannerQueryService {
                 seller == null ? null : seller.getId(),
                 seller == null ? null : ru ? seller.getNameRU() : seller.getNamePL(),
                 m.getLink(),
-                m.getPhoto());
+                imageStorage.readableUrl(m.getPhoto()));
     }
 
     // ------------------------------------------------------------------ money

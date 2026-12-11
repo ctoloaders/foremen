@@ -1,5 +1,6 @@
 package com.foremen.service.procurement.position;
 
+import com.foremen.service.image.ImageStorage;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -61,13 +62,16 @@ public class PositionVariantService {
     private final FinishingMaterialDao materialDao;
     private final PurchasePositionServiceMapper mapper;
     private final PositionAudienceResolver audienceResolver;
+    private final ImageStorage imageStorage;
 
     public PositionVariantService(PurchasePositionService positionService,
                                   PurchasePositionDao positionDao,
                                   PurchasePositionVariantDao variantDao,
                                   FinishingMaterialDao materialDao,
                                   PurchasePositionServiceMapper mapper,
-                                  PositionAudienceResolver audienceResolver) {
+                                  PositionAudienceResolver audienceResolver,
+                                  ImageStorage imageStorage) {
+        this.imageStorage = imageStorage;
         this.positionService = positionService;
         this.positionDao = positionDao;
         this.variantDao = variantDao;
@@ -166,7 +170,7 @@ public class PositionVariantService {
             PositionMoney money = visible(audience, position, v.getUnitSalePrice(), v.getUnitPlannedPurchasePrice());
             FinishingMaterialEntity m = v.getMaterial();
             views.add(new VariantView(v.getId(), positionId, m.getId(), m.getModel(), producerName(m),
-                    sellerName(m), m.getLink(), m.getPhoto(), money.salePrice(), money.plannedPurchasePrice(),
+                    sellerName(m), m.getLink(), imageStorage.readableUrl(m.getPhoto()), money.salePrice(), money.plannedPurchasePrice(),
                     v.getReason(), v.getNote(), v.getCreatedDate(), v.getCreatedBy()));
         }
         return views;
@@ -219,7 +223,7 @@ public class PositionVariantService {
             }
             PositionMoney money = visible(audience, position, (BigDecimal) row[1], null);
             views.add(new SuggestionView(m.getId(), m.getModel(), producerName(m), sellerName(m), m.getLink(),
-                    m.getPhoto(), money.salePrice(), (LocalDateTime) row[2]));
+                    imageStorage.readableUrl(m.getPhoto()), money.salePrice(), (LocalDateTime) row[2]));
         }
         return views;
     }

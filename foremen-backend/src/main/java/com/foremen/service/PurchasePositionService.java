@@ -687,13 +687,6 @@ public class PurchasePositionService implements ProjectScopedService<PurchasePos
         }
     }
 
-    /** FOR-11-07b bug-report R1 #11: id of the 8 % rate, the default purchase VAT of an extra material. */
-    public Long materialVatRateId() {
-        List<VatRateEntity> rates = new ArrayList<>();
-        vatRateDao.findAll().forEach(rates::add);
-        return findRateId(rates, new BigDecimal("8"));
-    }
-
     private static Long findRateId(List<VatRateEntity> rates, BigDecimal rate) {
         VatRateEntity inactiveMatch = null;
         for (VatRateEntity r : rates) {
