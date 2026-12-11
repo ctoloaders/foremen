@@ -172,3 +172,71 @@ Screen URL: `http://localhost:3000/company/bank-transactions` ("cash entry" dial
   "Kto przyjął". The test entry (1016) was deleted afterwards.
 - Tests: `CashLedgerServiceIntegrationTest` (7), `BankLedgerQueryServiceIntegrationTest` (4), `CashEntryDialog`
   tests green.
+
+## Round 6 (2026-12-10)
+
+Screen URL: `http://localhost:3000/company/bank-transactions` (transaction drawer `[data-testid="transaction-drawer"]`, Desktop 2021x1146).
+
+- [x] 1. An expense bank transaction can be linked to an expense document whose amount is higher than the transaction
+  (example: transaction 349, document 500). Link partially; the document keeps the unlinked difference. (Linking one
+  transaction to several documents when the amount is smaller stays as it is.)
+  - Triage: observed the link is refused (or capped) when the document amount exceeds the transaction amount; expected a
+    partial link of at most the transaction's free amount, with the document's open balance = amount - Σ links and the
+    document staying partly paid. Layer: both. Suspect: `BankLinkService` (amount ceiling / validation on link),
+    link effects on the linked domain (documents' paid amount, status PARTIALLY_PAID), the link dialog in
+    `TransactionDrawer` / `drawer/*` (amount prefill = min(free transaction amount, document open balance)).
+    Not feature-sized: no new entity, the link already carries an amount.
+  - _Requirements: FOR-07-04 R13, R16, R17_
+  - _Depends on: none_
+- [x] V6. Validate Round 6 in the browser
+  - Link a 349 expense transaction to a 500 expense document; check the link amount 349, document open balance 151,
+    status partly paid; link a second transaction for the remainder; unlink restores the balance.
+  - _Depends on: 1_
+
+## Parallel execution plan (waves) — Round 6
+
+- **Wave 1:** 1.
+- **Wave 2:** V6.
+
+## Round 6 — fixes (2026-12-10)
+
+- #1: `LinkEditor` (documents mode): one document whose amount is above the free part of the line is linked with the
+  free amount; a note shows "linked X, the document keeps Y unpaid". The backend already allowed a link below the
+  document total (`BankLinkService.resolve` caps only above it). Several documents must still fit the line together.
+  Tests: bank-transactions vitest green. Not browser-checked yet (local Docker file sharing hung, see V6).
+
+## Round 7 (2026-12-10)
+
+Screen URL: `http://localhost:3000/company/bank-transactions` (ledger table, column "Powiązanie"; Desktop 2021x1146).
+Follow-up of Round 6 #1 (same reported item 1: partial link of an expense line to a larger document).
+
+- [x] 1. In the ledger table, a line with many links must not grow until every link fits: cap the "Powiązanie" cell
+  at about 2 links and let the user expand the rest
+  - Triage: observed `LinkedEntityCell` renders every link as a list row, so a line split over many documents makes
+    the table row very tall. Expected: the first 2 links are shown, then a "+N więcej" / "Pokaż wszystkie" toggle
+    expands the cell in place (and "Zwiń" collapses it); the click must not open the drawer (stopPropagation, like
+    the link anchors). Same cell in the desktop table and the mobile card list. Layer: frontend. Suspect:
+    `bank-transactions/components/LinkedEntityCell.tsx`, `LedgerTable.tsx`; PL + RU keys.
+  - Round 6 #1 (partial link) stays as fixed in code; it is re-checked in V7 together with this item.
+  - _Requirements: FOR-07-04 R20 (ledger table)_
+  - _Depends on: none_
+- [x] V7. Validate Round 7 in the browser
+  - A line with 3+ links shows 2 and a "+N" toggle; expand / collapse works without opening the drawer; Round 6 #1:
+    a 349 expense linked to a 500 document links 349 and leaves 151 open.
+  - _Depends on: 1_
+
+## Parallel execution plan (waves) — Round 7
+
+- **Wave 1:** 1.
+- **Wave 2:** V7.
+
+## Round 7 — fixes and validation (2026-12-10)
+
+- #1: `LinkedEntityCell` shows the first 2 links (`VISIBLE_LINKS`) and a "Jeszcze N" / "Zwiń" toggle; the toggle
+  stops the click and key events, so the row drawer does not open. PL + RU keys `bankTransactions.linkedMore` /
+  `linkedCollapse`. Test: `LinkedEntityCell.collapse.test.tsx` (2).
+- ✅ `/company/bank-transactions`: line 1015 (3 links) shows 2 links + "Jeszcze 1"; expand → 3, "Zwiń" → 2; the drawer
+  stayed closed and the URL did not change.
+- ✅ Round 6 #1 re-checked: line 960 (−3,00 USD) → "Powiąż ręcznie" → Dokumenty → document VAL-123 (123,00): note
+  "Powiązanie częściowe: 3,00 USD do dokumentu, do zapłaty w dokumencie zostanie 120,00 USD", save enabled; saved
+  link 738 = 3,00 on document 39. The test link was removed afterwards (`DELETE /api/bank/links/738` → 200).

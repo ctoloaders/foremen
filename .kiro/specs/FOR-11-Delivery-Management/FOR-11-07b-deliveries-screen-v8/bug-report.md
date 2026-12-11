@@ -747,3 +747,64 @@ Screen URLs: http://localhost:3000/deliveries/proformas, /deliveries/requests, /
 | requests | The local DB has no requests, so the list is empty (page height = viewport). The Filters bar renders (`datatable-mobile-filters-bar`) with no scrolling ancestors; sticky and icons not observable here, same component as the other tabs. |
 
 Tests: data-table, client-payments, shipments, external-orders, purchase-planner vitest green earlier in the session; `tsc -b` clean.
+
+## Round 13 (2026-12-09)
+
+Screen URL: http://localhost:3000/deliveries (all five tabs: purchases, proformas, requests, supplies, deliveries; all screen sizes). Request: two list switches next to the section tabs.
+
+- [ ] 1. Add two switches next to the section tabs: "show only active projects" (default ON) and "hide finished documents" (default ON, removes documents whose status is final for that tab's document type). Compact on mobile, in the button row where there is room. Short label or an icon with a hover hint.
+  - Triage: feature-sized small change, layer frontend (no backend change planned). Observed: no such switches; `DeliveriesLayout` has the project selector, `DeliveriesSectionNav` and the actions slot only. Expected: both switches in `[data-testid="deliveries-top-tabs"]` area, state shared by all five tabs and remembered per user (localStorage, same pattern as `useDeliveryProject` / `usePersistedHideDelivered`).
+  - Plan: new hook `useDeliveryListFilters` (two booleans, default true, per-user storage key `foremen:ui:delivery-filters:{userId}`) plus a `DeliveriesListSwitches` component (compact icon toggle with `Tooltip`; text label from `sm`, icon-only on mobile, placed in the existing top bar row). Each tab's fetch pipeline applies the filters:
+    - Active projects: ACTIVE project status only (`ProjectStatus.ACTIVE`; `ProcurementProjectLookupService` already treats ACTIVE as the working set). Purchases: planner filter / rows by project status; Proformas, Supplies, Requests, Deliveries: filter by project id set (active projects list) or `project.status==ACTIVE` in the query where the server DSL supports it, otherwise client-side on the loaded rows. When an explicit project is chosen in the selector, that project is still shown even if it is not active.
+    - Hide finished (final status per type): Purchases = position DELIVERED / CANCELLED; Proformas = PAID / CANCELLED; Requests = COMPLETED / CANCELLED; Supplies = CANCELLED, plus PAID with its shipment delivered; Deliveries = DELIVERED / CANCELLED (`ShipmentStatus.isTerminal`). If the user picks a quick set or status filter that targets a final status (e.g. "Paid", "Delivered"), that explicit choice wins over the switch.
+    - i18n keys in `pl.json` and `ru.json`; tests for the hook, the switches and the per-tab predicates.
+  - Open questions for approval: (a) "active" = project status ACTIVE only, or also ON_HOLD? (b) final status for Supplies as listed above? (c) summary strips / KPI counts: keep them unfiltered (planned) or follow the switches?
+  - Suspect: `features/delivery-chain/components/DeliveriesLayout.tsx`, new `features/delivery-chain/hooks/useDeliveryListFilters.ts`, `ProformasTab.tsx`, `RequestsPage.tsx`, `SuppliesTab.tsx`, `DeliveriesTab.tsx`, `PurchasesTab.tsx` and their `lib/*Fetch.ts`.
+  - _Requirements: FOR-11-07b R2 (deliveries screen v8 layout)_
+  - _Depends on: none_
+- [ ] V13. Validate Round 13 in browser (desktop, tablet 820x1180, mobile 390x844)
+  - Both switches default ON on each tab; toggling changes the rows; setting persists after reload; compact in the mobile button row; hover hint visible on desktop.
+  - _Depends on: 1_
+
+## Parallel execution plan (waves) — Round 13
+
+- **Wave 1:** 1
+- **Wave 2:** V13
+
+## Round 14 (2026-12-10)
+
+Screen URL: `http://localhost:3000/deliveries` (material card, Desktop 2021x1146).
+
+- [ ] 1. Material card photo answers 404 ("again a problem with pictures")
+  - Triage: observed `<img data-testid="material-card-photo" src={m.photo}>` requests a URL that returns 404; expected the
+    photo renders (or the placeholder shows when the file is missing). Layer: both. Suspect: how `m.photo` is built
+    (storage key vs signed URL / `/api/...` file proxy, same family as earlier picture fixes), `CardHeader.tsx`, the
+    material DTO mapper; add an `onError` fallback to `material-card-photo-placeholder`. Check the dev storage
+    (GCS credentials were expired in earlier rounds) before blaming the code.
+  - _Requirements: FOR-11-07 R16 (material card)_
+  - _Depends on: none_
+- [ ] 2. The material card must show the analogs found earlier ("Nie szukano zamienników" is shown although analogs exist;
+  they are visible after pressing "propose analog")
+  - Triage: observed `AnalogHistory` gets an empty `variants` list in the card; expected it lists the previously found
+    analogs. Layer: frontend (maybe backend DTO). Suspect: where the card feeds `variants` (position variants vs the
+    analog-search results stored by the AI search), `AnalogHistory.tsx`, `MaterialCard/*`, the card query.
+  - _Requirements: FOR-11-07b material card, FOR-11-02 analog flow_
+  - _Depends on: none_
+- [ ] V14. Validate Round 14 in the browser
+  - _Depends on: 1, 2_
+
+## Parallel execution plan (waves) — Round 14
+
+- **Wave 1 (parallel):** 1, 2 — different components (`CardHeader` vs `AnalogHistory`); if both need the same DTO, serialize.
+- **Wave 2:** V14.
+
+## Round 14 — fixes (2026-12-10)
+
+- #1: the planner row, the board card and the variant history returned the raw bucket key
+  (`finishing-materials/<uuid>.jpg`), which the browser resolved against `/deliveries` → 404. They now return
+  `ImageStorage.readableUrl` (signed URL, else CDN), like the slot catalog (`PlannerQueryService`, `BoardService`,
+  `PositionVariantService`). Tests: `PlannerQueryServiceIntegrationTest` green.
+- #2: the card also reads `GET /api/project-materials/ai/last-search?positionId=` (the hits the "Propose analog"
+  window shows) and lists them above the variant history ("Znalezione ostatnim wyszukiwaniem"); the empty state shows
+  only when both are empty. `MaterialCard.test.tsx` green (new case).
+- Not browser-checked yet (local Docker file sharing hung, see V14).

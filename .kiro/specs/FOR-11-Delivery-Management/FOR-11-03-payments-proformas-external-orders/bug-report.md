@@ -44,3 +44,30 @@ Tests: vitest `route-granted.for11.test.ts`, `deliveries-routes.for1103.test`.
 Validation: former BUG tests of `tests/for11/03-payments-proformas` unskipped and pass; TC-B6-01 now checks the
 proforma screens as MANAGER and the order screens as FINANCIER (R22.2). Full `tests/for10 tests/for11` run green.
 Open (not a bug of this round): dashboard links to `/deliveries/proformas` are not role-filtered by `link-resolver.ts`.
+
+## Round 2 (2026-12-10)
+
+Screen URL: `http://localhost:3000/deliveries/proformas?project=32` ("Wystaw proformę" dialog).
+
+- [ ] 1. "Wystaw proformę" shows "Uzupełnij dane firmy (w tym rachunek bankowy)" although an executor and a bank account are selected
+  - Triage: observed `POST /api/client-payments/2/issue` -> 409 `error.proforma.companyProfile.incomplete`; expected issue
+    succeeds when the dialog's chosen executor and bank account are complete. Layer: backend (+ dialog payload). Suspect:
+    `ProformaPdfService` (COMPANY_INCOMPLETE check reads the company profile / project bank account, not the executor and
+    account chosen in `IssueProformaDialog`), see FOR-11-06b (project bank account from executor); the request body only
+    carries `{language}` so the selection may never reach the server.
+  - _Requirements: FOR-11-03 R4_
+  - _Depends on: none_
+- [ ] V1. Validate Round 2 in the browser
+  - _Depends on: 1_
+
+## Parallel execution plan (waves) — Round 2
+
+- **Wave 1:** 1.
+- **Wave 2:** V1.
+
+## Round 2 — fixes (2026-12-10)
+
+- #1: `ProformaPdfService.buildModel` required the company profile's name / address / NIP even when the project has a
+  work executor with its bank account (FOR-11-06b). The seller block now comes from the project's work executor
+  (legal name, address, NIP), the company profile fills only what the executor lacks; the payee account is the
+  project's account as before. `ProformaPdfTest`, `ProformaBankAccountTest` green. Not browser-checked yet.

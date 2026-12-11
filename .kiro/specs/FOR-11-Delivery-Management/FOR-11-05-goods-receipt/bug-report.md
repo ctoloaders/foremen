@@ -36,3 +36,68 @@ Tests: vitest `goods-receipt` (145 tests; new deep-link, unknown-id and server-r
 Validation: former BUG tests of `tests/for11/05-goods-receipt` unskipped and pass; TC-B4-01 now waits for the
 history rows before reading their order. Full `tests/for10 tests/for11` run green. Environment skips remain
 (GCS credentials expired: photo upload / PDF).
+
+## Round 2 (2026-12-10)
+
+Screen URL: `http://localhost:3000/deliveries/upcoming` ("Przyjmij dostawę" -> `/deliveries/receipt?position=<id>`).
+
+- [x] 1. Clicking "Przyjmij dostawę" opens an empty page with "wybierz projekt"
+  - Triage: observed `DeliveryCard` links to `/deliveries/receipt?position=7373` without a project; the receipt page needs
+    a project and shows the project picker with nothing loaded. Expected the receipt screen for that position opens
+    directly. Layer: frontend (maybe backend lookup of project by position). Suspect:
+    `upcoming-deliveries/DeliveryCard.tsx` (add `project=`), the receipt page's project resolution from `position`.
+  - _Requirements: FOR-11-05 receipt screen_
+  - _Depends on: none_
+- [x] V1. Validate Round 2 in the browser
+  - _Depends on: 1_
+
+## Parallel execution plan (waves) — Round 2
+
+- **Wave 1:** 1.
+- **Wave 2:** V1.
+
+## Round 2 — fixes (2026-12-10)
+
+- #1: `DeliveryCard` links to `/deliveries/receipt?position=<id>&project=<projectId>`; `GoodsReceiptPage` takes
+  `?project=` over the working project. `DeliveryCard.receive.test.tsx` updated and green. Not browser-checked yet.
+
+## Round 3 (2026-12-10)
+
+Screen URL: `http://localhost:3000/deliveries/upcoming` → "Przyjmij dostawę" → `/deliveries/receipt?position=<id>&project=<id>`
+(Desktop 2021x1146). Follow-up of Round 2 #1 (reported item 8): the link works now.
+
+- [x] 1. Positions to receive must be grouped by transport delivery (shipment), so that "Przyjmij wszystko" opens the
+  acceptance window for all positions of that delivery
+  - Triage: observed `ToReceiveList` is a flat list of position cards; each card repeats the chips of its shipments
+    with an "accept all" button per chip, so the positions of one delivery are scattered and the user cannot see what
+    the delivery contains. `AcceptAllDialog` itself already collects every unresolved line of the shipment. Expected:
+    the list is grouped by shipment (header: shipment number, carrier / status, ETA, delegated chip, one
+    "Przyjmij wszystko" button that opens the dialog with all its lines); positions without a shipment go to a last
+    group; a position split over several shipments appears in each of them with that shipment's quantity. The
+    deep link from "Upcoming deliveries" opens on the group of that card's shipment (`?shipment=` when the card has
+    one, highlight the position). Layer: frontend. Suspect: `goods-receipt/components/ToReceiveList.tsx`,
+    `PositionReceiptCard.tsx`, `GoodsReceiptPage.tsx`, `upcoming-deliveries/DeliveryCard.tsx`; PL + RU keys.
+  - _Requirements: FOR-11-05 R10 (receipt screen), FOR-11-04 R19 (upcoming deliveries)_
+  - _Depends on: none_
+- [x] V3. Validate Round 3 in the browser
+  - From `/deliveries/upcoming` click "Przyjmij dostawę" on a shipment with 2+ positions → the receipt screen shows
+    that shipment as one group; "Przyjmij wszystko" lists every position of it.
+  - _Depends on: 1_
+
+## Parallel execution plan (waves) — Round 3
+
+- **Wave 1:** 1.
+- **Wave 2:** V3.
+
+## Round 3 — fixes and validation (2026-12-10)
+
+- Round 2 #1 confirmed by the reporter ("Teraz działa") and seen again below.
+- #1: `groupByShipment` groups the "To receive" list by shipment (open shipments by ETA, then "Bez dostawy
+  transportowej"); a split position is repeated in each of its shipments with "W tej dostawie: N". The group header
+  carries the shipment number, status, ETA, carrier, delegation chip, "N poz." and the single "Przyjmij wszystko".
+  The "Przyjmij dostawę" link of upcoming deliveries adds `&shipment=<id>`, so the page opens filtered to that
+  shipment. Tests: `groupByShipment.test.ts` (2), goods-receipt / upcoming-deliveries vitest green.
+- ✅ `/deliveries/upcoming` → link `/deliveries/receipt?position=7373&project=2&shipment=1139` → one group "Dostawa
+  #1139 · Utworzona · ETA 13.12.2026 · Przewoźnik: DPD · 3 poz." with 3 positions; "Przyjmij wszystko" opened the
+  dialog listing all 3 lines (Geberit Duofix, Hagser Beno, wfrew); cancelled without accepting.
+- ✅ `/deliveries/receipt?project=2`: groups s977 (1), s978 (1), s1137 (2), s1138 (2), s1139 (3), s1140 (1).
