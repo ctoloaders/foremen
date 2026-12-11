@@ -2191,6 +2191,11 @@ public class ProjectMemberService
             throw new ForemenApiException(
                     HttpStatus.BAD_REQUEST, "error.project.member.project.id.invalid", projectId);
         }
+        // FOR-05-09 Requirement 3.3: a non-ADMIN caller reads the team of an Accessible_Project only;
+        // any other project answers 404 error.entity.not.found (same gate as readiness / candidates).
+        TeamRejectionChecklist.run(TeamRejectionContext.builder()
+                .projectAccess(projectAccessCheck(projectId))
+                .build());
         boolean russian = isRussianLocale();
         boolean adminStaff = isCallerAdminStaff(); // D12: Internal_Attributes visible to admin-staff only.
         return projectMemberDao.findByProjectId(projectId).stream()

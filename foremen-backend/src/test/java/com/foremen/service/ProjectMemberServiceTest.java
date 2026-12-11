@@ -1736,6 +1736,7 @@ class ProjectMemberServiceTest {
     @DisplayName("listMemberViews omits all Internal_Attributes for a WORKER reader but keeps assignmentStatus (Req 4.10, 4.11)")
     void listMemberViewsMasksInternalFieldsForWorkerReader() {
         authenticate(String.valueOf(USER_ID), "ROLE_WORKER"); // not admin-staff
+        when(projectAccessCache.get(USER_ID)).thenReturn(java.util.Set.of(PROJECT_ID)); // Req 3.3 scope
         when(projectMemberDao.findByProjectId(PROJECT_ID)).thenReturn(List.of(typedWorkerMember()));
 
         com.foremen.controller.model.TeamMemberView v = service.listMemberViews(PROJECT_ID).get(0);
@@ -1760,6 +1761,7 @@ class ProjectMemberServiceTest {
     @DisplayName("listMemberViews omits all Internal_Attributes for a CLIENT reader but keeps assignmentStatus (Req 4.10, 4.11)")
     void listMemberViewsMasksInternalFieldsForClientReader() {
         authenticate(String.valueOf(USER_ID), "ROLE_CLIENT"); // not admin-staff
+        when(projectAccessCache.get(USER_ID)).thenReturn(java.util.Set.of(PROJECT_ID)); // Req 3.3 scope
         when(projectMemberDao.findByProjectId(PROJECT_ID)).thenReturn(List.of(typedWorkerMember()));
 
         com.foremen.controller.model.TeamMemberView v = service.listMemberViews(PROJECT_ID).get(0);
@@ -1778,6 +1780,7 @@ class ProjectMemberServiceTest {
     @DisplayName("listMemberViews keeps all Internal_Attributes for a non-ADMIN admin-staff reader (FOREMAN) (Req 4.10)")
     void listMemberViewsKeepsInternalFieldsForAdminStaffForemanReader() {
         authenticate(String.valueOf(USER_ID), "ROLE_FOREMAN"); // admin-staff, not ADMIN
+        when(projectAccessCache.get(USER_ID)).thenReturn(java.util.Set.of(PROJECT_ID)); // Req 3.3 scope
         when(projectMemberDao.findByProjectId(PROJECT_ID)).thenReturn(List.of(typedWorkerMember()));
 
         com.foremen.controller.model.TeamMemberView v = service.listMemberViews(PROJECT_ID).get(0);
@@ -1793,18 +1796,12 @@ class ProjectMemberServiceTest {
     }
 
     @Test
-    @DisplayName("listMemberViews omits internal fields for an unauthenticated reader (not admin-staff) (Req 4.11)")
+    @DisplayName("listMemberViews refuses an unauthenticated reader with 404: the project is not accessible (Req 3.3)")
     void listMemberViewsMasksInternalFieldsForUnauthenticatedReader() {
         SecurityContextHolder.clearContext(); // overrides the @BeforeEach ADMIN authentication
-        when(projectMemberDao.findByProjectId(PROJECT_ID)).thenReturn(List.of(typedWorkerMember()));
-
-        com.foremen.controller.model.TeamMemberView v = service.listMemberViews(PROJECT_ID).get(0);
-
-        assertThat(v.workerTypeId()).isNull();
-        assertThat(v.nip()).isNull();
-        assertThat(v.tags()).isNull();
-        assertThat(v.workerTypeMissing()).isNull();
-        assertThat(v.assignmentStatus()).isEqualTo(AssignmentStatus.ACTIVE);
+        assertThatThrownBy(() -> service.listMemberViews(PROJECT_ID))
+                .isInstanceOf(com.foremen.exception.ForemenApiException.class)
+                .hasMessageContaining("error.entity.not.found");
     }
 
     // --- listProjects (FOR-05-09 Req 3.6) ---

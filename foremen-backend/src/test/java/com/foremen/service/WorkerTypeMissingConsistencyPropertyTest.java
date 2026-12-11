@@ -117,6 +117,7 @@ class WorkerTypeMissingConsistencyPropertyTest {
             @ForAll("nonAdminStaffRole") String readerRole) {
         Fixture f = new Fixture();
         f.authenticate(readerRole); // WORKER / CLIENT -> Internal_Attributes masked
+        when(f.projectAccessCache.get(1L)).thenReturn(java.util.Set.of(PROJECT_ID)); // Req 3.3 scope
         List<ProjectMemberEntity> members = specs.stream().map(WorkerTypeMissingConsistencyPropertyTest::entity).toList();
         when(f.projectMemberDao.findByProjectId(eq(PROJECT_ID))).thenReturn(members);
 
