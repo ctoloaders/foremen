@@ -1,14 +1,30 @@
-# Caddy reverse proxy for the Foremen dev VM.
-# Terminates TLS for dev.foremen.eu with an automatic Let's Encrypt certificate
-# (HTTP-01 challenge on :80, served HTTPS on :443) and proxies everything to the
-# frontend container, which serves the SPA and already proxies /api -> backend.
+# Caddy reverse proxy for the shared Foremen VM.
+# Terminates TLS with automatic Let's Encrypt certificates (HTTP-01 challenge on :80, HTTPS on :443).
+#   dev.foremen.eu -> dev frontend container (same compose network); it proxies /api -> dev backend.
+#   app.foremen.eu -> PROD frontend of the foremen-prod compose project, published on the docker
+#                     bridge gateway 172.17.0.1:3001 (infra/prod/docker-compose.prod.yml).
+#   kp/go.foremen.eu -> links-kp stack (/opt/links-kp), owned by another team.
 #
 # The email is used by Let's Encrypt for expiry/renewal notices.
 {
 	email cto@loaders.dev
 }
-
 dev.foremen.eu {
 	encode gzip
 	reverse_proxy frontend:3000
 }
+app.foremen.eu {
+	encode gzip
+	reverse_proxy 172.17.0.1:3001
+}
+# >>> links-kp · Sales&Management: панель КП і короткі посилання. Стек: /opt/links-kp
+# Не видаляйте: без цього блоку перестануть відкриватися КП клієнтів. Питання — відділ інтеграцій.
+kp.foremen.eu {
+	reverse_proxy 172.17.0.1:8082
+}
+go.foremen.eu {
+	@api path /rest/*
+	respond @api 404
+	reverse_proxy 172.17.0.1:8081
+}
+# <<< links-kp

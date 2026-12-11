@@ -1,0 +1,67 @@
+# Cloud Build — backend (PROD, https://app.foremen.eu). Triggered by pushing a release tag
+# (vX.Y.Z) to ctoloaders/foremen. Builds the backend image from the tagged commit, pushes
+# :<tag> (immutable, used for rollback) and :prod, stages that commit's Liquibase changesets on the
+# VM, then runs /opt/foremen-prod/deploy-prod-service.sh, which backs up the prod database, migrates
+# it (--contexts=prod), recreates only the prod backend and waits for it to be healthy.
+#
+# Release:   git tag v1.0.0 && git push origin v1.0.0
+# Rollback:  re-run the trigger on the previous tag, or on the VM:
+#            /opt/foremen-prod/deploy-prod-service.sh backend <previous-tag>
+#
+# Substitutions are provided by the Terraform-managed trigger (infra/dev/terraform/cloudbuild.tf).
+substitutions:
+  _AR_IMAGE: ""
+  _VM_NAME: "foremen-dev"
+  _ZONE: "europe-central2-a"
+options:
+  logging: CLOUD_LOGGING_ONLY
+  machineType: E2_HIGHCPU_8
+steps:
+  - id: build
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -t
+      - "${_AR_IMAGE}:${TAG_NAME}"
+      - -t
+      - "${_AR_IMAGE}:prod"
+      - -f
+      - foremen-backend/Dockerfile
+      - foremen-backend
+  - id: push-tag
+    name: gcr.io/cloud-builders/docker
+    args: ["push", "${_AR_IMAGE}:${TAG_NAME}"]
+  - id: push-prod
+    name: gcr.io/cloud-builders/docker
+    args: ["push", "${_AR_IMAGE}:prod"]
+  # Stage this tag's changesets so the prod migration matches the image (schema-first lockstep).
+  - id: copy-db-files
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        STAGE="/tmp/foremen-prod-db-${TAG_NAME}"
+        gcloud compute ssh "${_VM_NAME}" \
+          --zone="${_ZONE}" --tunnel-through-iap --quiet --ssh-key-expire-after=1h \
+          --command="rm -rf '$${STAGE}' && mkdir -p '$${STAGE}'"
+        gcloud compute scp --recurse \
+          --zone="${_ZONE}" --tunnel-through-iap --quiet --ssh-key-expire-after=1h \
+          foremen-backend/database_files \
+          "${_VM_NAME}:$${STAGE}/"
+  - id: deploy
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        STAGE="/tmp/foremen-prod-db-${TAG_NAME}/database_files"
+        gcloud compute ssh "${_VM_NAME}" \
+          --zone="${_ZONE}" --tunnel-through-iap --quiet --ssh-key-expire-after=1h \
+          --command="/opt/foremen-prod/deploy-prod-service.sh backend '${TAG_NAME}' '$${STAGE}'"
+images:
+  - "${_AR_IMAGE}:${TAG_NAME}"
+  - "${_AR_IMAGE}:prod"
+timeout: 2400s

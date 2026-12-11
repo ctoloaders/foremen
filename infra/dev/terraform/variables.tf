@@ -26,7 +26,7 @@ variable "vm_name" {
 
 variable "machine_type" {
   type    = string
-  default = "e2-small"
+  default = "e2-medium"
 }
 
 variable "boot_disk_size" {
@@ -98,4 +98,9 @@ locals {
   vm_sa_email    = "foremen-dev-vm@${var.project_id}.iam.gserviceaccount.com"
   ci_sa_email    = "foremen-ci@${var.project_id}.iam.gserviceaccount.com"
   cloudbuild_sa  = "${var.project_number}@cloudbuild.gserviceaccount.com"
+}
+# Release tags that deploy to PROD (app.foremen.eu) via the *-prod-deploy triggers.
+variable "prod_release_tag" {
+  type    = string
+  default = "^v[0-9]+\\.[0-9]+\\.[0-9]+$"
 }

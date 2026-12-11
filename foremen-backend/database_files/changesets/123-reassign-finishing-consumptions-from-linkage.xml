@@ -62,7 +62,7 @@
         idempotent; Phase 2 NOT-EXISTS + relink created_by tag). Registered LAST in sequence, after 122.
     -->
 
-    <changeSet id="123-reassign-finishing-consumptions-from-linkage" author="foremen">
+    <changeSet id="123-reassign-finishing-consumptions-from-linkage" author="foremen" context="!prod">
 
         <!-- ============================ Phase 1: remove the mis-linked 117 seed ============================ -->
         <sql>

@@ -16,7 +16,7 @@
         Idempotent (MARK_RAN + NOT EXISTS). Finishing class-A (16 types, 0 catalog products) NOT covered.
     -->
 
-    <changeSet id="072a-autofill-consumption-norms" author="foremen">
+    <changeSet id="072a-autofill-consumption-norms" author="foremen" context="!prod">
         <preConditions onFail="MARK_RAN">
             <sqlCheck expectedResult="0">SELECT COUNT(*) FROM work_material_consumptions WHERE created_by = 'seed:auto-fill-for-04-20'</sqlCheck>
         </preConditions>

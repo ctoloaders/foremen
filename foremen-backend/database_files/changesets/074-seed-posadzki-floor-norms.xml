@@ -44,7 +44,7 @@
         Rows: 24 finishing norm rows across works 178-183.
     -->
 
-    <changeSet id="074-seed-posadzki-floor-norms" author="foremen">
+    <changeSet id="074-seed-posadzki-floor-norms" author="foremen" context="!prod">
         <preConditions onFail="MARK_RAN">
             <sqlCheck expectedResult="0">SELECT COUNT(*) FROM work_material_consumptions WHERE created_by = 'seed:for-04-19-posadzki'</sqlCheck>
         </preConditions>

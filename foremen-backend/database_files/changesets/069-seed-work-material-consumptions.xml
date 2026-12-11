@@ -79,7 +79,7 @@
             finishing:TASMA_MALARSKA x2
     -->
 
-    <changeSet id="069-seed-work-material-consumptions" author="foremen">
+    <changeSet id="069-seed-work-material-consumptions" author="foremen" context="!prod">
         <preConditions onFail="MARK_RAN">
             <sqlCheck expectedResult="0">SELECT COUNT(*) FROM work_material_consumptions WHERE created_by = 'seed:for-04-19'</sqlCheck>
         </preConditions>

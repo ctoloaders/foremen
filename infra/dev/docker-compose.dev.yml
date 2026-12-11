@@ -17,6 +17,11 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - pgdata:/var/lib/postgresql/data
+    # Shared with the PROD stack (infra/prod): it holds the separate `foremen_prod` database and
+    # connects through the docker bridge gateway. Bound to 172.17.0.1 only, so it is reachable from
+    # containers on this VM and never from outside (the firewall opens 80/443 only anyway).
+    ports:
+      - "172.17.0.1:5432:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s
@@ -61,8 +66,11 @@ services:
 
   backend:
     image: ${IMAGE_BACKEND}
+    # Dev is secondary to the prod stack on this e2-medium: capped at 1 GB, heap sized from the cap.
+    mem_limit: 1g
     environment:
       SPRING_PROFILES_ACTIVE: docker
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError"
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
@@ -155,31 +163,34 @@ services:
       SALTEDGE_LEAD_EMAIL: ${SALTEDGE_LEAD_EMAIL:-}
       # Optional RSA request signing: path INSIDE the container (needs a volume mount).
       SALTEDGE_PRIVATE_KEY_PATH: ${SALTEDGE_PRIVATE_KEY_PATH:-}
-      # Fintable bank feed (FOR-07-04a). On only when vm-startup.sh resolves the token from
-      # Secret Manager (foremen-dev-fintable-api-token). The return host dev.foremen.eu must be on
-      # the token's Return hosts list in the Fintable dashboard.
-      FINTABLE_ENABLED: ${FINTABLE_ENABLED:-false}
-      FINTABLE_API_TOKEN: ${FINTABLE_API_TOKEN:-}
-      FINTABLE_TOKEN_EXPIRES_ON: ${FINTABLE_TOKEN_EXPIRES_ON:-}
+      # Fintable bank feed (FOR-07-04a). The live token now belongs to PROD (app.foremen.eu); dev is
+      # switched off until it is reconnected to a Fintable sandbox token.
+      FINTABLE_ENABLED: "false"
+      FINTABLE_API_TOKEN: ""
+      FINTABLE_TOKEN_EXPIRES_ON: ""
       # --- FOR-05-07c notification channels ----------------------------------
       # Values come from Secret Manager (foremen-dev-<key>) via vm-startup.sh -> .env. Empty => the
       # provider is "not configured" and its channel shows as unavailable.
+      # Inbound webhooks (Telegram updates, Twilio WhatsApp + status callbacks, SendGrid events) are
+      # registered on PROD (app.foremen.eu). The bot and senders are shared, and each accepts one
+      # webhook URL, so dev runs WITHOUT webhooks: these URLs stay blank and dev never calls
+      # Telegram setWebhook (which would steal the bot from prod). Outbound sending still works.
       APP_PUBLIC_BASE_URL: ${APP_PUBLIC_BASE_URL:-https://dev.foremen.eu}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
       TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
-      TELEGRAM_WEBHOOK_URL: ${TELEGRAM_WEBHOOK_URL:-}
+      TELEGRAM_WEBHOOK_URL: ""
       SENDGRID_API_KEY: ${SENDGRID_API_KEY:-}
       SENDGRID_FROM_EMAIL: ${SENDGRID_FROM_EMAIL:-}
       SENDGRID_EVENT_WEBHOOK_PUBLIC_KEY: ${SENDGRID_EVENT_WEBHOOK_PUBLIC_KEY:-}
-      TWILIO_STATUS_CALLBACK_URL: ${TWILIO_STATUS_CALLBACK_URL:-}
+      TWILIO_STATUS_CALLBACK_URL: ""
       TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
       TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
       TWILIO_SMS_FROM: ${TWILIO_SMS_FROM:-}
       TWILIO_MESSAGING_SERVICE_SID: ${TWILIO_MESSAGING_SERVICE_SID:-}
       TWILIO_WHATSAPP_FROM: ${TWILIO_WHATSAPP_FROM:-}
       TWILIO_WHATSAPP_CONTENT_SID: ${TWILIO_WHATSAPP_CONTENT_SID:-}
-      TWILIO_WHATSAPP_WEBHOOK_URL: ${TWILIO_WHATSAPP_WEBHOOK_URL:-}
+      TWILIO_WHATSAPP_WEBHOOK_URL: ""
       SENDGRID_FROM_NAME: ${SENDGRID_FROM_NAME:-Foremen}
       TWILIO_TEMPLATE_SYNC_ENABLED: ${TWILIO_TEMPLATE_SYNC_ENABLED:-false}
     depends_on:

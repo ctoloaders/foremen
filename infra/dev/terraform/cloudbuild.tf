@@ -99,3 +99,51 @@ resource "google_cloudbuild_trigger" "frontend" {
 
   depends_on = [google_project_iam_member.ci_roles, google_project_iam_member.ci_logwriter]
 }
+
+# --- PROD triggers (https://app.foremen.eu): a release tag vX.Y.Z builds + deploys to the prod stack ---
+# The prod stack runs on the same VM as dev (compose project foremen-prod, /opt/foremen-prod).
+resource "google_cloudbuild_trigger" "backend_prod" {
+  name     = "foremen-backend-prod-deploy"
+  location = var.region
+
+  repository_event_config {
+    repository = google_cloudbuildv2_repository.backend.id
+    push {
+      tag = var.prod_release_tag
+    }
+  }
+
+  filename        = "cloudbuild.backend.prod.yaml"
+  service_account = google_service_account.ci.id
+
+  substitutions = {
+    _AR_IMAGE = local.image_backend
+    _VM_NAME  = var.vm_name
+    _ZONE     = var.zone
+  }
+
+  depends_on = [google_project_iam_member.ci_roles, google_project_iam_member.ci_logwriter]
+}
+
+resource "google_cloudbuild_trigger" "frontend_prod" {
+  name     = "foremen-frontend-prod-deploy"
+  location = var.region
+
+  repository_event_config {
+    repository = google_cloudbuildv2_repository.frontend.id
+    push {
+      tag = var.prod_release_tag
+    }
+  }
+
+  filename        = "cloudbuild.frontend.prod.yaml"
+  service_account = google_service_account.ci.id
+
+  substitutions = {
+    _AR_IMAGE = local.image_frontend
+    _VM_NAME  = var.vm_name
+    _ZONE     = var.zone
+  }
+
+  depends_on = [google_project_iam_member.ci_roles, google_project_iam_member.ci_logwriter]
+}

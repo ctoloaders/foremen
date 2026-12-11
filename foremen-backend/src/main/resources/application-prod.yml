@@ -1,14 +1,131 @@
-# Production environment configuration
-# Fill in with actual production database credentials before deployment
-# Consider using environment variables or a secrets manager for sensitive values
-
+# Production profile (https://app.foremen.eu). Activated with SPRING_PROFILES_ACTIVE=prod.
+#
+# Runs on the shared GCE VM next to the dev stack (see infra/prod/README.md). Prod-specific,
+# non-secret values are fixed here. Secrets and per-host values come from the environment that
+# infra/prod/write-env.sh builds from Secret Manager; the ones without a default below make the
+# application fail fast at startup when they are missing.
+#
+# The `docker` profile is NOT active in prod, so LoggingOtpMailSender is absent and OTP codes are
+# really emailed, and none of the docker-profile stub defaults apply.
 spring:
   datasource:
-    url: jdbc:postgresql://<prod-db-host>:5432/foremen
-    username: <prod-username>
-    password: <prod-password>
+    url: ${SPRING_DATASOURCE_URL}
+    username: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}
     driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+  # Migrations run in the one-shot liquibase-prod container before the backend starts
+  # (--contexts=prod), never from inside the application.
+  liquibase:
+    enabled: false
   jpa:
     hibernate:
       ddl-auto: validate
     show-sql: false
+  # Google Workspace SMTP relay, authorised by the VM's static IP (same relay as dev).
+  mail:
+    host: ${MAIL_HOST:smtp-relay.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: ${MAIL_SMTP_AUTH:false}
+          from: info@foremen.eu
+          starttls:
+            enable: true
+  data:
+    redis:
+      host: ${REDIS_HOST:redis}
+      port: ${REDIS_PORT:6379}
+
+# The OpenAPI document and Swagger UI are not served in production.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+logging:
+  level:
+    root: INFO
+    com.foremen: INFO
+
+foremen:
+  cors:
+    allowed-origins: https://app.foremen.eu
+  public-base-url: https://app.foremen.eu
+  mail:
+    from: info@foremen.eu
+    reset-base-url: https://app.foremen.eu/auth/reset-password
+    invite-base-url: https://app.foremen.eu/auth/set-password
+  # First ADMIN is created on the first start against the empty database only.
+  admin:
+    create: true
+    email: ${FOREMEN_ADMIN_EMAIL}
+    password: ${FOREMEN_ADMIN_PASSWORD}
+  jwt:
+    secret: ${FOREMEN_JWT_SECRET}
+  google:
+    client-id: ${FOREMEN_GOOGLE_CLIENT_ID:}
+  google-places:
+    enabled: ${GOOGLE_PLACES_ENABLED:false}
+    api-key: ${GOOGLE_PLACES_API_KEY:}
+  bot:
+    identity-secret: ${FOREMEN_BOT_IDENTITY_SECRET}
+    site-key: ${FOREMEN_BOT_SITE_KEY:}
+  # Private prod bucket. The VM's attached service account signs V4 download URLs (keyless).
+  image-storage:
+    bucket: foremen-prod-media-42938
+    cdn-base: https://storage.googleapis.com/foremen-prod-media-42938
+    signer-service-account: foremen-dev-vm@starry-tracker-505110-s3.iam.gserviceaccount.com
+    signed-url-ttl-seconds: 600
+  # Gemini Developer-API key shared with dev; Vision uses the VM's ADC.
+  ocr:
+    enabled: ${FOREMEN_OCR_ENABLED:false}
+    llm:
+      model: ${FOREMEN_OCR_LLM_MODEL:gemini-3.8-flash}
+      api-key: ${FOREMEN_OCR_LLM_API_KEY:}
+  rooms-import:
+    enabled: true
+    llm:
+      stub: false
+  estimate-ai:
+    enabled: true
+    llm:
+      stub: false
+  dashboard:
+    ai:
+      llm:
+        stub: false
+  collab:
+    enabled: true
+  bank-feed:
+    stub:
+      enabled: false
+    saltedge:
+      enabled: false
+    fintable:
+      enabled: ${FINTABLE_ENABLED:false}
+      api-token: ${FINTABLE_API_TOKEN:}
+      token-expires-on: ${FINTABLE_TOKEN_EXPIRES_ON:}
+  bank-secrets:
+    key: ${FOREMEN_BANK_SECRETS_KEY}
+  procurement:
+    tracking:
+      stub:
+        enabled: false
+  # Telegram, Twilio and SendGrid webhooks point at prod; dev runs without them.
+  notifications:
+    public-base-url: https://app.foremen.eu
+    telegram:
+      webhook-url: https://app.foremen.eu/api/public/telegram/webhook
+    twilio:
+      webhook-url: https://app.foremen.eu/api/public/twilio/whatsapp
+      status-callback-url: https://app.foremen.eu/api/public/twilio/status
+    sendgrid:
+      from: info@foremen.eu
+      from-name: Foremen

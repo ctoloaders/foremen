@@ -86,6 +86,10 @@ resource "google_compute_instance" "vm" {
     # FOR-07-04a Fintable bank feed (names only; secrets are created by hand in Secret Manager)
     secret-fintable-api-token  = "foremen-dev-fintable-api-token"
     secret-fintable-expires-on = "foremen-dev-fintable-token-expires-on"
+    # Set on the live VM outside Terraform earlier; recorded here so plan shows no drift.
+    secret-bot-identity        = "foremen-dev-bot-identity-secret"
+    secret-bot-site-key        = "foremen-dev-bot-site-key"
+    secret-google-oauth-client = "foremen-dev-google-oauth-client"
     # Startup script as a metadata entry (key "startup-script") — matches how the
     # VM was created, so Terraform doesn't try to null it out.
     startup-script = file("${path.module}/../vm-startup.sh")

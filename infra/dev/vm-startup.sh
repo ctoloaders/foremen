@@ -31,6 +31,15 @@ if ! command -v docker >/dev/null 2>&1; then
   apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
   systemctl enable --now docker
 fi
+# --- 2 GB swap file (once): safety margin for two JVMs (dev + prod) on the 4 GB e2-medium ---
+if [ ! -f /swapfile ]; then
+  echo ">> creating 2G swap file"
+  fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile >/dev/null
+  grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  sysctl -q vm.swappiness=10
+  echo 'vm.swappiness=10' > /etc/sysctl.d/99-foremen-swap.conf
+fi
+swapon --show | grep -q /swapfile || swapon /swapfile || true
 
 # --- read config from metadata ---
 PROJECT_ID="$(md project-id)"
@@ -132,21 +141,21 @@ fi
 # Re-enable explicitly with the instance metadata key `saltedge-enabled=true` (secrets still required).
 SALTEDGE_OPT_IN="$(md saltedge-enabled || true)"
 [ "${SALTEDGE_OPT_IN}" = "true" ] && [ -n "${SALTEDGE_APP_ID}" ] && [ -n "${SALTEDGE_SECRET}" ] && SALTEDGE_ENABLED="true"
-# FOR-07-04a Fintable bank feed. Turned on only when the token secret resolves to a non-empty value.
-# FINTABLE_TOKEN_EXPIRES_ON (YYYY-MM-DD) drives the in-app expiry warnings; blank => no warnings.
+# FOR-07-04a Fintable bank feed: the live token (foremen-dev-fintable-api-token) is used by PROD
+# (infra/prod/write-env.sh). Dev is switched off until it is reconnected to a sandbox token; the
+# dev compose file also pins FINTABLE_ENABLED=false.
 FINTABLE_ENABLED="false"
 FINTABLE_API_TOKEN=""
 FINTABLE_TOKEN_EXPIRES_ON=""
-[ -n "${SECRET_FINTABLE_API_TOKEN}" ] && FINTABLE_API_TOKEN="$(sm "${SECRET_FINTABLE_API_TOKEN}" 2>/dev/null || true)"
-[ -n "${SECRET_FINTABLE_EXPIRES_ON}" ] && FINTABLE_TOKEN_EXPIRES_ON="$(sm "${SECRET_FINTABLE_EXPIRES_ON}" 2>/dev/null || true)"
-[ -n "${FINTABLE_API_TOKEN}" ] && FINTABLE_ENABLED="true"
 
 # FOR-05-07c notification channels (Telegram, Twilio SMS/WhatsApp, SendGrid). Secrets are loaded by
 # 23-load-twilio-secrets.sh as foremen-dev-<key-lowercase-hyphenated>. Each is optional: a missing or
 # blank secret leaves the variable empty, and the backend then reports that channel as unavailable.
-NOTIFICATION_ENV_KEYS="TELEGRAM_BOT_TOKEN TELEGRAM_BOT_USERNAME TELEGRAM_WEBHOOK_SECRET TELEGRAM_WEBHOOK_URL \
+# The webhook URLs (TELEGRAM_WEBHOOK_URL, TWILIO_WHATSAPP_WEBHOOK_URL, TWILIO_STATUS_CALLBACK_URL)
+# are deliberately not loaded: inbound webhooks belong to PROD, dev runs without them.
+NOTIFICATION_ENV_KEYS="TELEGRAM_BOT_TOKEN TELEGRAM_BOT_USERNAME TELEGRAM_WEBHOOK_SECRET \
   TWILIO_ACCOUNT_SID TWILIO_AUTH_TOKEN TWILIO_SMS_FROM TWILIO_MESSAGING_SERVICE_SID TWILIO_WHATSAPP_FROM \
-  TWILIO_WHATSAPP_CONTENT_SID TWILIO_WHATSAPP_WEBHOOK_URL TWILIO_STATUS_CALLBACK_URL \
+  TWILIO_WHATSAPP_CONTENT_SID \
   SENDGRID_API_KEY SENDGRID_FROM_EMAIL SENDGRID_FROM_NAME SENDGRID_EVENT_WEBHOOK_PUBLIC_KEY"
 NOTIFICATION_ENV=""
 for _k in ${NOTIFICATION_ENV_KEYS}; do
@@ -198,5 +207,44 @@ echo ">> docker compose up -d (only services whose image is available)"
 # --remove-orphans keeps repeat runs clean; pull failures above mean some
 # services may not start yet — that's expected until CI has published them.
 docker compose -f docker-compose.dev.yml --env-file .env up -d --remove-orphans || true
+
+# --- PROD stack (https://app.foremen.eu), staged into /opt/foremen-prod by infra/prod/10-bootstrap.sh ---
+PROD_DIR=/opt/foremen-prod
+if [ -x "${PROD_DIR}/write-env.sh" ] && [ -f "${PROD_DIR}/docker-compose.prod.yml" ]; then
+  echo ">> prod: waiting for the shared postgres"
+  for _i in $(seq 1 60); do
+    docker compose -f docker-compose.dev.yml --env-file .env exec -T postgres pg_isready -q >/dev/null 2>&1 && break
+    sleep 5
+  done
+  if "${PROD_DIR}/write-env.sh"; then
+    echo ">> prod: docker compose up -d"
+    docker compose -f "${PROD_DIR}/docker-compose.prod.yml" --env-file "${PROD_DIR}/.env" pull --ignore-pull-failures || true
+    docker compose -f "${PROD_DIR}/docker-compose.prod.yml" --env-file "${PROD_DIR}/.env" up -d --remove-orphans || true
+  else
+    echo "!! prod: write-env.sh failed; prod stack not started"
+  fi
+  # Daily prod database backup at 02:30 UTC (systemd timer; Debian cloud images ship no cron).
+  if [ -x "${PROD_DIR}/backup-prod.sh" ]; then
+    cat > /etc/systemd/system/foremen-prod-backup.service <<'UNIT'
+[Unit]
+Description=Foremen prod database backup
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/opt/foremen-prod/backup-prod.sh
+UNIT
+    cat > /etc/systemd/system/foremen-prod-backup.timer <<'UNIT'
+[Unit]
+Description=Daily Foremen prod database backup
+[Timer]
+OnCalendar=*-*-* 02:30:00 UTC
+Persistent=true
+[Install]
+WantedBy=timers.target
+UNIT
+    systemctl daemon-reload
+    systemctl enable --now foremen-prod-backup.timer
+  fi
+fi
 
 echo "=== foremen startup done $(date -u) ==="
