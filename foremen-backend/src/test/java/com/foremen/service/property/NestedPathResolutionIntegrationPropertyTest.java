@@ -117,11 +117,24 @@ class NestedPathResolutionIntegrationPropertyTest {
                         "spring.datasource.password=" + postgres.getPassword(),
                         "spring.datasource.driver-class-name=org.postgresql.Driver",
                         "spring.jpa.hibernate.ddl-auto=create-drop",
-                        // No web server needed for a service-level read test.
-                        "spring.main.web-application-type=none")
+                        // The startup PermissionAnnotationValidator inspects the MVC handler mappings,
+                        // so the servlet stack must exist; a random port keeps parallel runs apart.
+                        "spring.main.web-application-type=servlet",
+                        "server.port=0")
                 .run();
 
-        scopedFixtureService = context.getBean(ScopedFixtureService.class);
+        // A second (overriding) ScopedFixtureService test bean exists; pick the plain one by name.
+        // project_members.project_id later got a FK to projects; this property test scopes rows of its own
+        // scoped_fixture tables by synthetic project ids, so drop that FK in this throw-away schema.
+        org.springframework.jdbc.core.JdbcTemplate jdbc =
+                new org.springframework.jdbc.core.JdbcTemplate(context.getBean(javax.sql.DataSource.class));
+        for (String fk : jdbc.queryForList("SELECT tc.constraint_name FROM information_schema.table_constraints tc "
+                + "JOIN information_schema.constraint_column_usage ccu ON ccu.constraint_name = tc.constraint_name "
+                + "WHERE tc.table_name = 'project_members' AND tc.constraint_type = 'FOREIGN KEY' "
+                + "AND ccu.table_name = 'projects'", String.class)) {
+            jdbc.execute("ALTER TABLE project_members DROP CONSTRAINT " + fk);
+        }
+        scopedFixtureService = context.getBean("scopedFixtureService", ScopedFixtureService.class);
         scopedFixtureDao = context.getBean(ScopedFixtureDao.class);
         scopedFixtureProjectDao = context.getBean(ScopedFixtureProjectDao.class);
         projectMemberDao = context.getBean(ProjectMemberDao.class);

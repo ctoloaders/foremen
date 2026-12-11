@@ -137,8 +137,13 @@ class NestedFieldPathPropertyTest {
 
                         // Create a join mock for collections
                         Join joinMock = mock(Join.class, "join_" + segment);
-                        Attribute joinAttr = mock(Attribute.class, "joinAttr_" + segment);
+                        // SpecificationBuilder.managedTypeOf reads the join target type from the join's
+                        // attribute (SingularAttribute.getType / PluralAttribute.getElementType); delegate it
+                        // to the model this join is given for the next segment.
+                        jakarta.persistence.metamodel.SingularAttribute joinAttr =
+                                mock(jakarta.persistence.metamodel.SingularAttribute.class, "joinAttr_" + segment);
                         doReturn(segment).when(joinAttr).getName();
+                        doAnswer(inv -> joinMock.getModel()).when(joinAttr).getType();
                         doReturn(joinAttr).when(joinMock).getAttribute();
 
                         // Setup getJoins() to return existing joins
@@ -168,8 +173,13 @@ class NestedFieldPathPropertyTest {
                         // The code calls get() first, then sees isAssociation and calls join()
                         Path getPath = mock(Path.class, "getpath_" + segment);
                         Join joinMock = mock(Join.class, "join_" + segment);
-                        Attribute joinAttr = mock(Attribute.class, "joinAttr_" + segment);
+                        // SpecificationBuilder.managedTypeOf reads the join target type from the join's
+                        // attribute (SingularAttribute.getType / PluralAttribute.getElementType); delegate it
+                        // to the model this join is given for the next segment.
+                        jakarta.persistence.metamodel.SingularAttribute joinAttr =
+                                mock(jakarta.persistence.metamodel.SingularAttribute.class, "joinAttr_" + segment);
                         doReturn(segment).when(joinAttr).getName();
+                        doAnswer(inv -> joinMock.getModel()).when(joinAttr).getType();
                         doReturn(joinAttr).when(joinMock).getAttribute();
 
                         Set<Join> existingJoins = new HashSet<>(joinMap.values());

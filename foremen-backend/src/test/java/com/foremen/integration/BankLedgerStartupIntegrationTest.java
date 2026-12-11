@@ -120,7 +120,7 @@ class BankLedgerStartupIntegrationTest {
     }
 
     @Test
-    @DisplayName("a Salt Edge callback is rejected with 401 while the public base URL is blank")
+    @DisplayName("a Salt Edge callback is acknowledged and ignored (200) while the provider is unavailable")
     void callbackRejectedWithoutBaseUrl() throws Exception {
         byte[] body = "{\"data\":{\"connection_id\":\"1\",\"customer_id\":\"2\"}}".getBytes(StandardCharsets.UTF_8);
         int status = mockMvc.perform(post("/api/bank-feed/saltedge/callbacks/success")
@@ -129,6 +129,6 @@ class BankLedgerStartupIntegrationTest {
                         .header("Signature-key-version", "6.0")
                         .content(body))
                 .andReturn().getResponse().getStatus();
-        assertThat(status).isEqualTo(401);
+        assertThat(status).isEqualTo(200);
     }
 }

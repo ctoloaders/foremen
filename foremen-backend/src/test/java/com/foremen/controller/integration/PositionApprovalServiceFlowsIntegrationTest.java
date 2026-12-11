@@ -402,7 +402,7 @@ class PositionApprovalServiceFlowsIntegrationTest extends ProcurementIntegration
         assertThatThrownBy(() -> service.declareClientOwn(p.getId(), null, clientDecider))
                 .isInstanceOfSatisfying(ForemenApiException.class,
                         e -> assertThat(e.getMessage()).contains("clientOwn.notAllowed"));
-        service.declareClientOwn(p.getId(), null, Decider.staffOnBehalf(manager.getId()));
+        service.declareClientOwn(p.getId(), "phone call", Decider.staffOnBehalf(user("MANAGER").getId()));
 
         PurchasePositionEntity after = reload(p);
         assertThat(after.getStatus()).isEqualTo(PositionStatus.PLANNED);

@@ -297,7 +297,8 @@ class PositionApprovalServiceSendTest {
         ArgumentCaptor<PositionApprovalOptionEntity> option = ArgumentCaptor.forClass(PositionApprovalOptionEntity.class);
         verify(optionDao).save(option.capture());
         assertThat(option.getValue().getMaterial()).isSameAs(m);
-        assertThat(option.getValue().getUnitSalePrice()).isEqualByComparingTo("100.00");
+        // Shop gross 123.00 less our 8 % VAT (FOR-11-07b R7 #27): 123 / 1.08 = 113.89.
+        assertThat(option.getValue().getUnitSalePrice()).isEqualByComparingTo("113.89");
     }
 
     @Test

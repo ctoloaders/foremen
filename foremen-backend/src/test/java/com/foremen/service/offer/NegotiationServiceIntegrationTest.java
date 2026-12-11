@@ -187,7 +187,17 @@ class NegotiationServiceIntegrationTest {
                     .setParameter("p", "%" + runId + "%")
                     .executeUpdate();
             // Notifications created for the run-scoped users (REQUIRES_NEW, after commit) reference
-            // them by FK, so they must go before the users.
+            // them by FK, so they must go before the users; their delivery-log rows go first. The
+            // external fan-out writes those rows asynchronously, so give it a moment to finish.
+            try {
+                Thread.sleep(500);
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+            }
+            entityManager.createNativeQuery("DELETE FROM notification_delivery_log WHERE notification_id IN "
+                            + "(SELECT n.id FROM notifications n JOIN users u ON u.id = n.recipient_id WHERE u.email LIKE :p)")
+                    .setParameter("p", "%" + runId + "%")
+                    .executeUpdate();
             entityManager.createQuery(
                             "delete from NotificationEntity n where n.recipient.id in "
                                     + "(select u.id from UserEntity u where u.email like :p)")

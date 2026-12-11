@@ -71,6 +71,10 @@ class BankLedgerCallbackIntegrationTest {
         registry.add("spring.datasource.password", POSTGRES::getPassword);
         registry.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
         registry.add("foremen.public-base-url", () -> BASE);
+        // The provider must be available, otherwise callbacks are acknowledged and ignored (FOR-07-04a R1.7).
+        registry.add("foremen.bank-feed.saltedge.enabled", () -> "true");
+        registry.add("foremen.bank-feed.saltedge.app-id", () -> "test-app");
+        registry.add("foremen.bank-feed.saltedge.secret", () -> "test-secret");
         registry.add("foremen.bank-feed.saltedge.callback-public-key", () -> pem(TEST_KEY.getPublic().getEncoded()));
     }
 

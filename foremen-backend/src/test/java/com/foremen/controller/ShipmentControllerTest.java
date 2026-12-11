@@ -160,8 +160,19 @@ class ShipmentControllerTest {
                 List.of(), List.of());
     }
 
-    static {
-        Locale.setDefault(new Locale("pl"));
+    // The JVM default locale is shared by every test class in the worker; set it for this class only
+    // and restore it afterwards (it used to leak "pl" into later tests, e.g. number formatting checks).
+    private static Locale previousDefault;
+
+    @org.junit.jupiter.api.BeforeAll
+    static void usePolishDefaultLocale() {
+        previousDefault = Locale.getDefault();
+        Locale.setDefault(Locale.of("pl"));
+    }
+
+    @org.junit.jupiter.api.AfterAll
+    static void restoreDefaultLocale() {
+        Locale.setDefault(previousDefault);
     }
 
     @Test

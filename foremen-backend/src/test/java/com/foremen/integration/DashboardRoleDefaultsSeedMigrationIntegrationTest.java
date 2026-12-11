@@ -112,7 +112,8 @@ class DashboardRoleDefaultsSeedMigrationIntegrationTest {
                 return;
             }
             for (Placement p : list) {
-                String resource = p.dataset();
+                // PAYMENTS data is guarded by CLIENT_PAYMENTS since FOR-11-06 (the PAYMENTS grants were retired).
+                String resource = "PAYMENTS".equals(p.dataset()) ? "CLIENT_PAYMENTS" : p.dataset();
                 if (!granted.getOrDefault(role, Set.of()).contains(resource)) {
                     inaccessible.add(role + ":" + p.widget() + " (needs " + resource + ")");
                 }

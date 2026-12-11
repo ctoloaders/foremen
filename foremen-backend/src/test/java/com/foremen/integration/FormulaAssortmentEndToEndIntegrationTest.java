@@ -231,10 +231,12 @@ class FormulaAssortmentEndToEndIntegrationTest {
                     .setParameter("p", "%" + runId + "%")
                     .executeUpdate();
             entityManager.createQuery(
-                            "delete from WorkPriceEntity wp where wp.workItem.workCategory.code like :p")
+                            "delete from WorkPriceEntity wp where wp.workItem.id in (select wi.id from WorkItemEntity wi "
+                                    + "where wi.workCategory.code like :p)")
                     .setParameter("p", "%" + runId + "%")
                     .executeUpdate();
-            entityManager.createQuery("delete from WorkItemEntity wi where wi.workCategory.code like :p")
+            entityManager.createQuery("delete from WorkItemEntity wi where wi.workCategory.id in "
+                            + "(select wc.id from WorkCategoryEntity wc where wc.code like :p)")
                     .setParameter("p", "%" + runId + "%")
                     .executeUpdate();
             entityManager.createQuery("delete from WorkCategoryEntity wc where wc.code like :p")
@@ -441,7 +443,10 @@ class FormulaAssortmentEndToEndIntegrationTest {
                         new PositionPriceBody(positionId1, new BigDecimal("80.00"), avgPrice1,
                                 new BigDecimal("120.00"))});
 
-        BigDecimal expectedZlM2First = avgPrice1.multiply(groupReferenceQty)
+        // The package zł/m² is computed from the MAX band (PriceField.MAX), not the average.
+        BigDecimal maxPrice1 = new BigDecimal("120.00");
+        BigDecimal maxPrice2 = new BigDecimal("60.00");
+        BigDecimal expectedZlM2First = maxPrice1.multiply(groupReferenceQty)
                 .divide(new BigDecimal("50"), 2, RoundingMode.HALF_UP);
         MvcResult zlM2FirstResult = mockMvc.perform(get(ASSORTMENT_POSITIONS_PATH + "/package-zl-m2")
                         .header("Authorization", "Bearer " + token)
@@ -450,7 +455,7 @@ class FormulaAssortmentEndToEndIntegrationTest {
         assertThat(zlM2FirstResult.getResponse().getStatus()).isEqualTo(200);
         JsonNode zlM2FirstJson = objectMapper.readTree(zlM2FirstResult.getResponse().getContentAsString());
         assertThat(zlM2FirstJson.path("value").decimalValue())
-                .as("package zł/m² must equal (Σ avgPrice × group.referenceQty) / 50, round2 (R6.3, R6.4)")
+                .as("package zł/m² must equal (Σ maxPrice × group.referenceQty) / 50, round2 (R6.3, R6.4)")
                 .isEqualByComparingTo(expectedZlM2First);
 
         // Add a second position with its own price for the SAME package/group and confirm the
@@ -465,7 +470,7 @@ class FormulaAssortmentEndToEndIntegrationTest {
                         new PositionPriceBody(positionId2, new BigDecimal("40.00"), avgPrice2,
                                 new BigDecimal("60.00"))});
 
-        BigDecimal expectedZlM2Second = avgPrice1.add(avgPrice2).multiply(groupReferenceQty)
+        BigDecimal expectedZlM2Second = maxPrice1.add(maxPrice2).multiply(groupReferenceQty)
                 .divide(new BigDecimal("50"), 2, RoundingMode.HALF_UP);
         MvcResult zlM2SecondResult = mockMvc.perform(get(ASSORTMENT_POSITIONS_PATH + "/package-zl-m2")
                         .header("Authorization", "Bearer " + token)

@@ -32,6 +32,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @SpringBootTest
 @Testcontainers
+// Same booted-context configuration as ReadOnlyAdminServiceIntegrationTest: the "integration" profile
+// supplies the validated application properties and lets Hibernate create every entity table.
+@org.springframework.test.context.ActiveProfiles("integration")
 @DisplayName("Text Search and Numeric Operators Integration Tests")
 class TextSearchAndNumericIntegrationTest {
 
@@ -47,9 +50,6 @@ class TextSearchAndNumericIntegrationTest {
         registry.add("spring.datasource.url", postgres::getJdbcUrl);
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
-        registry.add("spring.jpa.hibernate.ddl-auto", () -> "none");
-        registry.add("spring.liquibase.enabled", () -> "false");
-        registry.add("spring.autoconfigure.exclude", () -> "");
     }
 
     @Autowired

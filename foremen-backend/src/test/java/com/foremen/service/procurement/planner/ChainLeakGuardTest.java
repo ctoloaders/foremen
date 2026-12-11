@@ -93,7 +93,7 @@ class ChainLeakGuardTest {
     }
 
     @Test
-    @DisplayName("board contract: chain is the last component of the card; the planner row ends with chain then roomName")
+    @DisplayName("board contract: chain is the last component of the card; in the planner row chain is followed by roomName")
     void boardContractIsCompatible() throws Exception {
         List<String> card = names(Card.class);
         assertThat(card).startsWith("positionId", "projectId", "projectName", "material", "sellerName", "quantity",
@@ -102,8 +102,10 @@ class ChainLeakGuardTest {
         assertThat(card.get(card.size() - 1)).isEqualTo("chain");
         assertThat(card).hasSize(17);
         List<String> row = names(PlannerRowDto.class);
-        assertThat(row.get(row.size() - 2)).isEqualTo("chain");
-        assertThat(row.get(row.size() - 1)).isEqualTo("roomName");
+        // FOR-11-07b R5 #23 appended the work / responsible fields after roomName; chain is still followed
+        // directly by roomName.
+        assertThat(row).contains("chain", "roomName");
+        assertThat(row.indexOf("roomName")).isEqualTo(row.indexOf("chain") + 1);
         assertThat(BoardService.COLUMNS).hasSize(6);
 
         ObjectMapper json = new ObjectMapper().findAndRegisterModules();

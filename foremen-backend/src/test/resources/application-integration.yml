@@ -5,7 +5,7 @@ spring:
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
-      ddl-auto: none
+      ddl-auto: create-drop # the booted context needs every entity table (e.g. ai_feature_configs); Liquibase is off
     show-sql: true
     properties:
       hibernate:
@@ -30,3 +30,8 @@ foremen:
     ttl-hours: 72
   mail:
     invite-base-url: http://localhost:3000/auth/set-password
+
+  schedule:
+    # ScheduleProperties is @Validated (@NotNull): the test-classpath application.yml shadows the main
+    # one, so mirror its default here (as application-integration-test.yml does) or context load fails.
+    daily-output-per-worker: 2000

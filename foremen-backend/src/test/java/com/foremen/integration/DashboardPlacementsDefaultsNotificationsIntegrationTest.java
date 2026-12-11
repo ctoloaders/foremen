@@ -150,8 +150,14 @@ class DashboardPlacementsDefaultsNotificationsIntegrationTest {
 
     @AfterEach
     void cleanUp() {
+        try {
+            Thread.sleep(300); // let async notification delivery-log writes of this test land first
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
         tx().executeWithoutResult(s -> {
             if (!userIds.isEmpty()) {
+                em.createNativeQuery("DELETE FROM notification_delivery_log").executeUpdate();
                 em.createQuery("delete from NotificationEntity n where n.recipient.id in :u")
                         .setParameter("u", userIds).executeUpdate();
                 em.createQuery("delete from UserDashboardWidgetEntity p where p.user.id in :u")
@@ -289,7 +295,7 @@ class DashboardPlacementsDefaultsNotificationsIntegrationTest {
             List<NotificationEntity> list = notificationsOf(u);
             assertThat(list).as("user %d", u).hasSize(1);
             assertThat(list.get(0).getType()).isEqualTo("notification.dashboard.widget.deactivated");
-            assertThat(list.get(0).getBody()).isEqualTo("Widget P " + runId);
+            assertThat(list.get(0).getParams()).containsEntry("name", "Widget P " + runId);
             assertThat(list.get(0).getDeepLink()).isEqualTo("/");
         }
         assertThat(notificationsOf(userC)).isEmpty();

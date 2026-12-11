@@ -136,6 +136,9 @@ class ProjectClientRolePropertyTest {
         // Every membership assignment returns a stub row so the orchestrator runs to completion.
         when(projectMemberService.assign(anyLong(), anyLong(), anyLong()))
                 .thenAnswer(inv -> stubMember(inv.getArgument(0), inv.getArgument(2)));
+        // FOR-05-09 task 15.1: createProject assigns its members through the creation-restricted path.
+        org.mockito.Mockito.lenient().when(projectMemberService.assignAtCreation(anyLong(), anyLong(), anyLong(), any()))
+                .thenAnswer(inv -> stubMember(inv.getArgument(0), inv.getArgument(2)));
 
         ProjectService service = new ProjectService(
                 projectDao, mapper, projectAccessCache, auditLogDao, entityManager,
@@ -191,14 +194,15 @@ class ProjectClientRolePropertyTest {
         // The role always comes from findByCode("CLIENT").
         verify(f.roleDao()).findByCode(CLIENT);
 
-        // Capture every assign(...) invocation and locate the client assignment.
+        // Team members go through the creation-restricted assignAtCreation (FOR-05-09 task 15.1);
+        // the client is the only plain assign(...) call.
+        verify(f.projectMemberService(), times(members.size()))
+                .assignAtCreation(anyLong(), anyLong(), anyLong(), any());
         ArgumentCaptor<Long> userIds = ArgumentCaptor.forClass(Long.class);
         ArgumentCaptor<Long> projectIds = ArgumentCaptor.forClass(Long.class);
         ArgumentCaptor<Long> roleIds = ArgumentCaptor.forClass(Long.class);
-        verify(f.projectMemberService(), times(members.size() + 1))
+        verify(f.projectMemberService(), times(1))
                 .assign(userIds.capture(), projectIds.capture(), roleIds.capture());
-
-        // The last assign is the client assignment (members are assigned first, then the client).
         List<Long> capturedUsers = userIds.getAllValues();
         List<Long> capturedProjects = projectIds.getAllValues();
         List<Long> capturedRoles = roleIds.getAllValues();
@@ -243,7 +247,8 @@ class ProjectClientRolePropertyTest {
         // assign with a request-borne role in this branch.
         ArgumentCaptor<Long> assignedUsers = ArgumentCaptor.forClass(Long.class);
         verify(f.projectMemberService(), times(members.size()))
-                .assign(assignedUsers.capture(), anyLong(), anyLong());
+                .assignAtCreation(assignedUsers.capture(), anyLong(), anyLong(), any());
+        verify(f.projectMemberService(), org.mockito.Mockito.never()).assign(anyLong(), anyLong(), anyLong());
 
         List<Long> memberUserIds = new ArrayList<>();
         for (ProjectMemberInput m : members) {

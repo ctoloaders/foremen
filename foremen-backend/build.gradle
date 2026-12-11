@@ -167,7 +167,7 @@ test {
     // The default test JVM heap (512 MB) is exhausted by the full application context (Twilio, Google,
     // Hibernate metamodel, ...) once many integration classes run in one JVM: the context load then fails
     // with OutOfMemoryError and the cascade "ApplicationContext failure threshold exceeded" fails the rest.
-    maxHeapSize = '3g'
+    maxHeapSize = '4g'
 }
 
 liquibase {

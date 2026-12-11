@@ -371,10 +371,12 @@ class BankLedgerStubEndToEndIntegrationTest {
             assertThat(p.getAmountGross()).isEqualByComparingTo(trancheAmount);
             assertThat(p.getExternalRef()).startsWith("bank-txn:" + tCli + ":");
         });
-        assertThat(trancheDao.findByScheduleIdOrderBySeqNoAsc(f.scheduleId)).singleElement().satisfies(t -> {
-            assertThat(t.getPaidGross()).isEqualByComparingTo(trancheAmount);
-            assertThat(t.getStatus()).isEqualTo(TrancheStatus.PAID);
-        });
+        // paidGross is delegated to a lazy ClientPaymentEntity: read it inside a transaction.
+        tx().executeWithoutResult(s -> assertThat(trancheDao.findByScheduleIdOrderBySeqNoAsc(f.scheduleId))
+                .singleElement().satisfies(t -> {
+                    assertThat(t.getPaidGross()).isEqualByComparingTo(trancheAmount);
+                    assertThat(t.getStatus()).isEqualTo(TrancheStatus.PAID);
+                }));
 
         // --- payout suggestion → confirm → PAID + ledgerEntries (R14.5, R16.1, R16.3)
         long tPay = txnId(mainId, "T-PAY");
