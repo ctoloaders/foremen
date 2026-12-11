@@ -66,7 +66,7 @@ class ClientPaymentControllerTest {
             assertThat(resolver.classifyCompleteness(new HandlerMethod(controller, m))).as(m.getName())
                     .isEqualTo(Completeness.COMPLETE);
         }
-        assertThat(handlers).isEqualTo(27);
+        assertThat(handlers).isEqualTo(28); // + addExpectedBankPayment (FOR-11-07 bug-report R2 #5)
     }
 
     @Test

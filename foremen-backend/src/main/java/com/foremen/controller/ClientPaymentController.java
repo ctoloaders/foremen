@@ -247,6 +247,17 @@ public class ClientPaymentController {
                 request.cashAccountId())));
     }
 
+    /** FOR-11-07 bug-report R2 #5: paid by bank transfer, the bank line is not in the ledger yet. */
+    @PostMapping("/{id}/expected-bank-payments")
+    @PermissionOperation(UPDATE)
+    @Operation(summary = "Mark an issued materials proforma paid before its bank line arrives")
+    public ResponseEntity<ProformaCashPaymentService.CashPaymentView> addExpectedBankPayment(
+            @PathVariable Long id, @Valid @RequestBody ExpectedBankPaymentRequest request) {
+        return ResponseEntity.ok(cashPaymentService.addExpectedBank(id,
+                new ProformaCashPaymentService.ExpectedBankInput(request.amount(), request.paidOn(),
+                        request.bankAccountId(), request.note())));
+    }
+
     /** FOR-11-07 (R4.4): voids a cash payment; the reason is mandatory. */
     @PostMapping("/{id}/cash-payments/{cashId}/void")
     @PermissionOperation(UPDATE)
@@ -430,6 +441,11 @@ public class ClientPaymentController {
                                              Long receivedByUserId, @Size(max = 500) String note,
                                              /* FOR-11-07 bug-report R1 #1: the cash account (null → default). */
                                              Long cashAccountId) {
+    }
+
+    /** FOR-11-07 bug-report R2 #5: body of {@code POST /{id}/expected-bank-payments}; no account → the payee IBAN's. */
+    public record ExpectedBankPaymentRequest(@NotNull BigDecimal amount, @NotNull LocalDate paidOn,
+                                             Long bankAccountId, @Size(max = 500) String note) {
     }
 
     /** FOR-11-07 (R4.4): body of {@code POST /{id}/cash-payments/{cashId}/void}; a blank reason answers 400. */

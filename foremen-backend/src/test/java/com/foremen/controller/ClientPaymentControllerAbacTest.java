@@ -55,6 +55,7 @@ class ClientPaymentControllerAbacTest {
         EXPECTED.put("issue", UPDATE);
         EXPECTED.put("cancel", UPDATE);
         EXPECTED.put("addCashPayment", UPDATE);
+        EXPECTED.put("addExpectedBankPayment", UPDATE); // FOR-11-07 bug-report R2 #5
         EXPECTED.put("voidCashPayment", UPDATE);
         EXPECTED.put("acceptOffer", UPDATE);
         EXPECTED.put("createSchedule", CREATE);

@@ -88,6 +88,11 @@ public class BankTransactionIngestService {
 
     private final BankTransactionDao transactionDao;
 
+    /** FOR-11-07 bug-report R2 #5: adopts a confirmed-but-not-yet-booked income (absent in slice tests). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @org.springframework.context.annotation.Lazy
+    private com.foremen.service.bank.expected.ExpectedBankEntryService expectedEntries;
+
     @PersistenceContext
     private EntityManager entityManager;
 
@@ -126,6 +131,17 @@ public class BankTransactionIngestService {
         for (NormalizedTransaction row : rows.values()) {
             BankTransactionEntity line = existing.get(row.externalId());
             if (line == null) {
+                // FOR-11-07 bug-report R2 #5: an income the user already confirmed becomes this bank line.
+                BankTransactionEntity expected = expectedEntries == null ? null
+                        : expectedEntries.adopt(account, row.externalId(), scale(row.amount()), row.operationDate())
+                                .orElse(null);
+                if (expected != null) {
+                    applyAll(expected, account, row, BankTxnStatus.POSTED, now);
+                    expected.setFirstSyncRun(run);
+                    c.newPostedIds.add(transactionDao.save(expected).getId());
+                    c.promoted++;
+                    continue;
+                }
                 line = newLine(account, row.externalId(), now);
                 applyAll(line, account, row, BankTxnStatus.POSTED, now);
                 line.setFirstSyncRun(run);

@@ -7,5 +7,10 @@ package com.foremen.dao.model;
  */
 public enum BankTxnStatus {
     PENDING,
-    POSTED
+    POSTED,
+    /**
+     * FOR-11-07 bug-report R2 #5: a payment the user confirmed before the bank line arrived (a SYSTEM line on a BANK
+     * account). The next import adopts it instead of creating a duplicate.
+     */
+    EXPECTED
 }

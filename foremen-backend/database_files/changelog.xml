@@ -1124,4 +1124,6 @@
     <include file="database_files/changesets/409-seed-team-message-templates.xml"/>
     <!-- FOR-05-07c (R21): admin notification-channel management resource. -->
     <include file="database_files/changesets/410-seed-notification-channels-admin-resource.xml"/>
+    <!-- FOR-11-07 bug-report R2 #5: a proforma paid before its bank line (EXPECTED ledger line). -->
+    <include file="database_files/changesets/411-proforma-expected-bank-payment.xml"/>
 </databaseChangeLog>

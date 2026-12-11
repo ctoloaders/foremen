@@ -29,6 +29,8 @@ import com.foremen.dao.model.ClientProformaEntity;
 import com.foremen.dao.model.UserEntity;
 import com.foremen.dao.model.LinkKind;
 import com.foremen.dao.model.SystemSource;
+import com.foremen.service.EffectiveBankAccountResolver;
+import com.foremen.service.bank.expected.ExpectedBankEntryService;
 import com.foremen.service.bank.cash.CashDirection;
 import com.foremen.service.bank.cash.CashLedgerService;
 import com.foremen.service.bank.link.LinkRequest;
@@ -110,9 +112,29 @@ public class ProformaCashPaymentService {
         this.cashLedger = cashLedger;
     }
 
+    /** FOR-11-07 bug-report R2 #5: expected bank line writer and the payee account resolver. */
+    private ExpectedBankEntryService expectedBank;
+    private EffectiveBankAccountResolver bankAccountResolver;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setExpectedBank(@org.springframework.context.annotation.Lazy ExpectedBankEntryService expectedBank,
+                         EffectiveBankAccountResolver bankAccountResolver) {
+        this.expectedBank = expectedBank;
+        this.bankAccountResolver = bankAccountResolver;
+    }
+
+    /** Payment method of a {@link CashPaymentView}: cash in hand. */
+    public static final String METHOD_CASH = "CASH";
+    /** Payment method: confirmed by the user, the bank line is expected on a later banking day. */
+    public static final String METHOD_BANK_EXPECTED = "BANK_EXPECTED";
+
+    /** Input of {@link #addExpectedBank}; {@code bankAccountId} null → the account of the payee IBAN. */
+    public record ExpectedBankInput(BigDecimal amount, LocalDate paidOn, Long bankAccountId, String note) {
+    }
+
     /** One cash payment as the API returns it. */
     public record CashPaymentView(Long id, BigDecimal amount, LocalDate paidOn, Long receivedByUserId,
-                                  String note, boolean voided, String voidReason) {
+                                  String note, boolean voided, String voidReason, String method) {
     }
 
     @Transactional
@@ -155,6 +177,49 @@ public class ProformaCashPaymentService {
         return view(cash);
     }
 
+    /**
+     * FOR-11-07 bug-report R2 #5: the client confirmed a bank transfer today, the bank line will show on a later
+     * banking day. Writes an EXPECTED ledger line linked to the proforma (it counts as paid at once); the next bank
+     * import adopts the line instead of creating a duplicate.
+     */
+    @Transactional
+    public CashPaymentView addExpectedBank(Long paymentId, ExpectedBankInput input) {
+        ClientProformaEntity proforma = lockProforma(paymentId);
+        if (input == null || input.amount() == null || input.amount().signum() <= 0
+                || input.amount().scale() > 2) {
+            throw new ForemenApiException(HttpStatus.BAD_REQUEST, AMOUNT_INVALID);
+        }
+        if (input.paidOn() == null || input.paidOn().isAfter(LocalDate.now(clock))) {
+            throw new ForemenApiException(HttpStatus.BAD_REQUEST, PAID_ON_FUTURE);
+        }
+        requireOpen(proforma);
+        BigDecimal remaining = proforma.getTotalGross().subtract(recompute.paidOf(proforma.getId()));
+        if (input.amount().compareTo(remaining) > 0) {
+            throw new ForemenApiException(HttpStatus.CONFLICT, EXCEEDS_REMAINING, remaining);
+        }
+        if (expectedBank == null) {
+            throw new ForemenApiException(HttpStatus.CONFLICT, NOT_ISSUED);
+        }
+        ClientProformaCashPaymentEntity payment = new ClientProformaCashPaymentEntity();
+        payment.setProforma(proforma);
+        payment.setAmount(input.amount());
+        payment.setPaidOn(input.paidOn());
+        payment.setNote(blankToNull(input.note()));
+        payment.setMethod(METHOD_BANK_EXPECTED);
+        payment.setLedgerLinked(true);
+        payment = cashDao.save(payment);
+        entityManager.flush();
+        audit(payment, "CREATE", null);
+        UserEntity client = projectClient(proforma);
+        String payee = bankAccountResolver == null ? null : bankAccountResolver.forProject(proforma.getProject());
+        expectedBank.record(new ExpectedBankEntryService.Entry(payment.getId(), input.bankAccountId(), payee,
+                input.amount(), input.paidOn(), client == null ? null : client.getName(), proforma.getNumber(),
+                LinkRequest.of(LinkKind.PROFORMA_PAYMENT, input.amount()).withClientProforma(proforma.getId()),
+                client == null ? null : client.getId()));
+        recompute.recompute(proforma.getId());
+        return view(payment);
+    }
+
     /** The first client member of the proforma's project (the payer of its cash), or null. */
     private UserEntity projectClient(ClientProformaEntity proforma) {
         if (proforma.getProject() == null) {
@@ -191,7 +256,12 @@ public class ProformaCashPaymentService {
         cash.setVoidedAt(OffsetDateTime.now(clock));
         cashDao.save(cash);
         entityManager.flush();
-        if (cash.isLedgerLinked() && cashLedger != null) {
+        if (METHOD_BANK_EXPECTED.equals(cash.getMethod())) {
+            // R2 #5: the expected bank line leaves the ledger with its link (nothing when it was adopted).
+            if (expectedBank != null) {
+                expectedBank.delete(cash.getId());
+            }
+        } else if (cash.isLedgerLinked() && cashLedger != null) {
             // R1 #1: the voided cash leaves the cash ledger with its link.
             cashLedger.deleteSystemEntry(SystemSource.PROFORMA_CASH, cash.getId());
         }
@@ -274,7 +344,7 @@ public class ProformaCashPaymentService {
     private static CashPaymentView view(ClientProformaCashPaymentEntity c) {
         return new CashPaymentView(c.getId(), c.getAmount(), c.getPaidOn(),
                 c.getReceivedBy() == null ? null : c.getReceivedBy().getId(), c.getNote(), c.isVoided(),
-                c.getVoidReason());
+                c.getVoidReason(), c.getMethod());
     }
 
     private static String blankToNull(String s) {

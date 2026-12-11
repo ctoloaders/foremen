@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+        FOR-11-07 bug-report Round 2 #5: a proforma can be marked paid before the bank line arrives. The mark writes
+        an EXPECTED bank-ledger line (channel BANK, origin SYSTEM, system_source PROFORMA_BANK_EXPECTED, system_source_id =
+        the payment row id) linked to the proforma. The next bank import adopts a matching EXPECTED line instead of
+        creating a duplicate. client_proforma_cash_payments.method tells the cash payment (CASH) from this one
+        (BANK_EXPECTED). All steps are guarded.
+    -->
+    <changeSet id="411-1-proforma-payment-method" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="client_proforma_cash_payments" columnName="method"/></not>
+        </preConditions>
+        <addColumn tableName="client_proforma_cash_payments">
+            <column name="method" type="varchar(16)" defaultValue="CASH">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+    <changeSet id="411-2-bank-transactions-expected-status" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM pg_constraint
+                WHERE conname = 'ck_bank_transactions_status' AND pg_get_constraintdef(oid) LIKE '%EXPECTED%'
+            </sqlCheck>
+        </preConditions>
+        <sql>
+            ALTER TABLE bank_transactions DROP CONSTRAINT IF EXISTS ck_bank_transactions_status;
+            ALTER TABLE bank_transactions ADD CONSTRAINT ck_bank_transactions_status
+                CHECK (status IN ('PENDING', 'POSTED', 'EXPECTED'));
+        </sql>
+    </changeSet>
+    <changeSet id="411-3-bank-transactions-bank-system-origin" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM pg_constraint
+                WHERE conname = 'ck_bank_transactions_channel_origin' AND pg_get_constraintdef(oid) LIKE '%SYSTEM%BANK%'
+            </sqlCheck>
+        </preConditions>
+        <sql>
+            ALTER TABLE bank_transactions DROP CONSTRAINT IF EXISTS ck_bank_transactions_channel_origin;
+            ALTER TABLE bank_transactions ADD CONSTRAINT ck_bank_transactions_channel_origin CHECK (
+                (channel = 'BANK' AND (origin = 'BANK_FEED' OR (origin = 'SYSTEM' AND status = 'EXPECTED')))
+                OR (channel = 'CASH' AND origin IN ('MANUAL', 'SYSTEM'))
+            );
+        </sql>
+    </changeSet>
+    <changeSet id="411-4-bank-transactions-system-source-expected" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM pg_constraint
+                WHERE conname = 'ck_bank_transactions_system_source'
+                  AND pg_get_constraintdef(oid) LIKE '%PROFORMA_BANK_EXPECTED%'
+            </sqlCheck>
+        </preConditions>
+        <sql>
+            ALTER TABLE bank_transactions DROP CONSTRAINT IF EXISTS ck_bank_transactions_system_source;
+            ALTER TABLE bank_transactions ADD CONSTRAINT ck_bank_transactions_system_source CHECK (
+                system_source IS NULL OR system_source IN ('PAYROLL_PAYOUT', 'PROCUREMENT_CASH', 'PROFORMA_CASH',
+                                                           'PROFORMA_BANK_EXPECTED')
+            );
+        </sql>
+    </changeSet>
+</databaseChangeLog>

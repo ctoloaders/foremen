@@ -61,4 +61,8 @@ public class ClientProformaCashPaymentEntity extends BaseEntity {
      */
     @Column(name = "ledger_linked", nullable = false)
     private boolean ledgerLinked;
+
+    /** FOR-11-07 bug-report R2 #5: {@code CASH} (default) or {@code BANK_EXPECTED} (awaits its bank line). */
+    @Column(name = "method", nullable = false, length = 16)
+    private String method = "CASH";
 }

@@ -1010,7 +1010,7 @@ public class BankLinkService {
         if (txn.getIgnoredReason() != null) {
             throw new ForemenApiException(HttpStatus.CONFLICT, TRANSACTION_IGNORED);
         }
-        if (txn.getStatus() != BankTxnStatus.POSTED) {
+        if (txn.getStatus() == BankTxnStatus.PENDING) {
             throw new ForemenApiException(HttpStatus.CONFLICT, NOT_POSTED);
         }
     }

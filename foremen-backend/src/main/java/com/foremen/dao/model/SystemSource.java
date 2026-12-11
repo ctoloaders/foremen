@@ -10,5 +10,7 @@ public enum SystemSource {
     PAYROLL_PAYOUT,
     PROCUREMENT_CASH,
     /** FOR-11-07 bug-report R1 #1: a cash payment of a client proforma (source id = the cash payment id). */
-    PROFORMA_CASH
+    PROFORMA_CASH,
+    /** FOR-11-07 bug-report R2 #5: a proforma payment awaiting its bank line (source id = the payment row id). */
+    PROFORMA_BANK_EXPECTED
 }
