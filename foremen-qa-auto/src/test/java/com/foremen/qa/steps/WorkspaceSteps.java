@@ -323,14 +323,14 @@ public class WorkspaceSteps {
         dismissMobileNavIfOpen();
     }
 
-    @When("I open the design project overview tab")
+    @When("I open the design project rooms tab")
     public void iOpenTheDesignProjectOverviewTab() {
-        workspacePage().openTab(requireDesign(), "overview");
+        workspacePage().openTab(requireDesign(), "rooms");
     }
 
-    @When("I open the execution project overview tab")
+    @When("I open the execution project default tab")
     public void iOpenTheExecutionProjectOverviewTab() {
-        workspacePage().openTab(requireExec(), "overview");
+        workspacePage().openTab(requireExec(), "workReporting");
     }
 
     @When("I open the design project bare route")
@@ -375,13 +375,13 @@ public class WorkspaceSteps {
     public void iOpenAMissingProjectWorkspace() {
         // A very large id that will not resolve to an accessible project.
         long missingId = 999_000_000L + DataGen.nextSeq();
-        workspacePage().openTab(missingId, "overview");
+        workspacePage().openTab(missingId, "rooms");
     }
 
     @When("I open the design project workspace by deep link")
     public void iOpenTheDesignProjectWorkspaceByDeepLink() {
         // Deep-link straight to the tab URL (used by the restricted-user guard case).
-        workspacePage().openTab(requireDesign(), "overview");
+        workspacePage().openTab(requireDesign(), "rooms");
     }
 
     @When("I reload the page")
@@ -431,9 +431,9 @@ public class WorkspaceSteps {
         projectsPage().clickRowEdit(projectName(requireDesign()));
     }
 
-    @When("I click the overview edit affordance")
+    @When("I click the project edit affordance")
     public void iClickTheOverviewEditAffordance() {
-        workspacePage().overviewEditAffordance().first().click();
+        workspacePage().projectEditAffordance().first().click();
     }
 
     // ================= Assertions (Then) =================
@@ -462,18 +462,18 @@ public class WorkspaceSteps {
                 .isTrue();
     }
 
-    @Then("the workspace URL resolves to the overview tab for the design project")
+    @Then("the workspace URL resolves to the rooms tab for the design project")
     public void theWorkspaceUrlResolvesToOverviewForDesign() {
         // The bare route normalizes to the tab asynchronously (after the project hydrates and the
         // replace-navigation runs), so wait for the redirect rather than snapshotting immediately.
-        String suffix = "/projects/" + requireDesign() + "/overview";
+        String suffix = "/projects/" + requireDesign() + "/rooms";
         page().waitForURL(url -> url.endsWith(suffix) || url.contains(suffix + "?"));
         assertUrlEndsWith(suffix);
     }
 
-    @Then("the workspace URL resolves to the overview tab for the execution project")
+    @Then("the workspace URL resolves to the default tab for the execution project")
     public void theWorkspaceUrlResolvesToOverviewForExec() {
-        String suffix = "/projects/" + requireExec() + "/overview";
+        String suffix = "/projects/" + requireExec() + "/workReporting";
         page().waitForURL(url -> url.endsWith(suffix) || url.contains(suffix + "?"));
         assertUrlEndsWith(suffix);
     }
@@ -615,9 +615,9 @@ public class WorkspaceSteps {
                 .isEqualTo(tab);
     }
 
-    @When("I open the other project overview tab")
+    @When("I open the other project rooms tab")
     public void iOpenTheOtherProjectOverviewTab() {
-        workspacePage().openTab(requireOther(), "overview");
+        workspacePage().openTab(requireOther(), "rooms");
     }
 
     @When("I click the other project workspace tab {string}")
@@ -811,11 +811,11 @@ public class WorkspaceSteps {
                 .isTrue();
     }
 
-    @Then("the overview edit affordance is shown")
+    @Then("the project edit affordance is shown")
     public void theOverviewEditAffordanceIsShown() {
-        page().waitForCondition(() -> workspacePage().overviewEditAffordance().count() > 0);
-        assertThat(workspacePage().overviewEditAffordance().first().isVisible())
-                .as("the overview panel should show the 'Редактировать проект' affordance")
+        page().waitForCondition(() -> workspacePage().projectEditAffordance().count() > 0);
+        assertThat(workspacePage().projectEditAffordance().first().isVisible())
+                .as("the workspace header should show the 'Редактировать проект' affordance")
                 .isTrue();
     }
 

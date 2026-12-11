@@ -83,10 +83,10 @@ Feature: Планировочный график проекта (Harmonogram) �
     # что: Проверяем итог с числом активных работников.
     # ожидание: В сводке показан размер команды.
 
-  Scenario: TC-UI-VIEW-02b — деньги скрыты для прораба
-    TC-UI-VIEW-02: суммы скрыты для роли без права на деньги (FOREMAN), только чтение.
-    Given a test user with role "FOREMAN" exists
-    # что: Создаём активного прораба.
+  Scenario: TC-UI-VIEW-02b — деньги скрыты для финансиста
+    TC-UI-VIEW-02: суммы скрыты для роли без ESTIMATE READ (FINANCIER). FOREMAN с changeset 166 держит ESTIMATE READ и по определению Money_Viewer (R5.3), поэтому проверяем на финансисте.
+    Given a test user with role "FINANCIER" exists
+    # что: Создаём активного финансиста (без ESTIMATE READ).
     # ожидание: Пользователь создан.
     And a scheduling project with a dated anchor and two active workers exists
     # что: Готовим проект.
@@ -95,19 +95,19 @@ Feature: Планировочный график проекта (Harmonogram) �
     # что: Применяем пакет.
     # ожидание: В графике есть строки.
     And the test user is a member of the scheduling project
-    # что: Добавляем прораба в команду проекта (иначе 404 по доступу).
-    # ожидание: Прораб — член проекта.
+    # что: Добавляем финансиста в команду проекта (иначе 404 по доступу).
+    # ожидание: Финансист — член проекта.
     When I sign out of the browser
     # что: Выходим из сессии администратора (чистим токены).
     # ожидание: Браузер не аутентифицирован.
     And I log in through the UI as the test user
-    # что: Логинимся прорабом в браузере.
-    # ожидание: Сессия прораба активна.
+    # что: Логинимся финансистом в браузере.
+    # ожидание: Сессия финансиста активна.
     And I open the schedule tab
     # что: Открываем вкладку «График».
     # ожидание: Вкладка отрисована.
     Then the schedule money columns are hidden
-    # что: Проверяем отсутствие сумм для прораба.
+    # что: Проверяем отсутствие сумм для финансиста.
     # ожидание: Сумм категорий нет.
 
   Scenario: TC-UI-VIEW-04 — пустая смета
@@ -197,40 +197,15 @@ Feature: Планировочный график проекта (Harmonogram) �
     # что: Проверяем снятие пометок без запроса.
     # ожидание: Бейдж черновика отсутствует.
 
-  Scenario: TC-UI-EDIT-03 — диалог редактирования и валидация
-    TC-UI-EDIT-03: открытие диалога по Enter и валидация длительности.
-    Given a scheduling project with a dated anchor and two active workers exists
-    # что: Готовим проект.
-    # ожидание: Проект создан.
-    And the project estimate has work lines from an applied package
-    # что: Применяем пакет.
-    # ожидание: В графике есть строки.
-    When I open the schedule tab
-    # что: Открываем вкладку «График».
-    # ожидание: Вкладка отрисована.
-    And I auto-create the schedule from the UI
-    # что: Автосоздаём график, чтобы была полоса.
-    # ожидание: Полосы созданы.
-    And I open the bar edit dialog from the keyboard
-    # что: Фокусируем полосу и жмём Enter.
-    # ожидание: Открыт диалог «Okres prac».
-    Then the bar edit dialog is shown
-    # что: Проверяем отрисовку диалога.
-    # ожидание: Диалог виден.
-    When I enter an invalid duration of 0 in the bar dialog
-    # что: Вводим длительность 0.
-    # ожидание: Поле помечается ошибкой.
-    Then the bar dialog shows a validation error and apply is blocked
-    # что: Проверяем ошибку поля и блокировку «Zastosuj».
-    # ожидание: Видна ошибка, кнопка «Zastosuj» неактивна.
-    When I close the bar edit dialog
-    # что: Закрываем диалог.
-    # ожидание: Диалог закрыт.
+  # Актуализация 10.12.2026: по FOR-05-10 bug-report п. 2 и FOR-05-10b (график по работникам) Enter/клик
+  # по полосе открывает попап «работник полосы» (детали + выбор работника из команды); отдельный диалог
+  # длительности и действие «Usuń z harmonogramu» у строки удалены из интерфейса. TC-UI-EDIT-03 переписан
+  # на попап, TC-UI-EDIT-04 удалён.
 
-  Scenario: TC-UI-EDIT-04 — убрать строку из графика
-    TC-UI-EDIT-04: «Usuń z harmonogramu» делает строку незапланированной в черновике.
+  Scenario: TC-UI-EDIT-03 — попап полосы открывается с клавиатуры
+    TC-UI-EDIT-03: Enter на полосе открывает попап с деталями полосы и выбором работника; «Отмена» закрывает его без изменений.
     Given a scheduling project with a dated anchor and two active workers exists
-    # что: Готовим проект.
+    # что: Готовим проект с датой старта и двумя активными работниками.
     # ожидание: Проект создан.
     And the project estimate has work lines from an applied package
     # что: Применяем пакет.
@@ -239,14 +214,17 @@ Feature: Планировочный график проекта (Harmonogram) �
     # что: Открываем вкладку «График».
     # ожидание: Вкладка отрисована.
     And I auto-create the schedule from the UI
-    # что: Автосоздаём график, чтобы строки имели полосы.
-    # ожидание: Полосы созданы.
-    And I clear the first scheduled row
-    # что: Нажимаем «Usuń z harmonogramu» на первой запланированной строке.
-    # ожидание: Полоса убрана в черновике.
-    Then that row becomes unscheduled in the draft
-    # что: Проверяем состояние строки.
-    # ожидание: Строка показывает «Nie zaplanowano».
+    # что: Автосоздаём график из интерфейса.
+    # ожидание: Появились полосы.
+    And I open the bar worker dialog from the keyboard
+    # что: Фокусируем первую редактируемую полосу и нажимаем Enter.
+    # ожидание: Открыт попап schedule-bar-worker-dialog.
+    Then the bar worker dialog shows the bar details and the worker select
+    # что: Проверяем содержимое попапа.
+    # ожидание: Видны детали полосы (категория, работник, период) и выпадающий список работников.
+    When I cancel the bar worker dialog
+    # что: Нажимаем «Отмена».
+    # ожидание: Попап закрыт, черновик не изменён.
 
   Scenario: TC-UI-EDIT-05b — автосоздание недоступно без активных работников
     TC-UI-EDIT-05: кнопка автосоздания неактивна при нулевой команде.

@@ -403,6 +403,13 @@ public class WorkReportingUiSteps {
 
     @Then("the foreman sees a review action on the submitted report")
     public void foremanSeesReview() {
+        // The list loads asynchronously; wait for the review ("Sprawdź") action before asserting.
+        try {
+            tab().reviewButtons().first().waitFor(new com.microsoft.playwright.Locator.WaitForOptions()
+                    .setState(com.microsoft.playwright.options.WaitForSelectorState.VISIBLE));
+        } catch (RuntimeException ignored) {
+            // asserted below
+        }
         assertThat(tab().hasAnyReviewAction()).as("review action present").isTrue();
     }
 

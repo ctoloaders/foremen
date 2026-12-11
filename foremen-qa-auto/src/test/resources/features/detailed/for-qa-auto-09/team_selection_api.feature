@@ -23,35 +23,35 @@ Feature: Подбор и назначение команды проекта — 
     # что: Проверяем код ответа.
     # ожидание: Возвращается 401.
 
-  Scenario: TC-ABAC-03 — WORKER получает 403 на чтении команды
-    Проверка, что роль без гранта PROJECT_MEMBERS отклоняется.
+  Scenario: TC-ABAC-03 — WORKER вне проекта получает 404 на чтении команды
+    Проверка изоляции по проекту: у WORKER есть PROJECT_MEMBERS/READ (выдан позже), но команда чужого проекта ему недоступна (Req 3.3).
     Given a team project with a manager and a client exists
-    # что: Готовим проект.
+    # что: Создаём проект с менеджером и клиентом.
     # ожидание: Проект создан.
     When a "WORKER" user lists the team members
-    # что: Залогинившись под WORKER, читаем список членов.
-    # ожидание: HTTP 403 error.access.denied.
-    Then the Team API responds with HTTP 403
-    # что: Проверяем код отказа.
-    # ожидание: Возвращается 403.
+    # что: Воркер, не участник проекта, читает список команды.
+    # ожидание: HTTP 404 error.entity.not.found (проект вне его доступа).
+    Then the Team API responds with HTTP 404
+    # что: Проверяем код ответа.
+    # ожидание: Возвращается 404.
 
-  Scenario: TC-ABAC-04 — FOREMAN: READ ок, запись 403
-    Проверка матрицы: FOREMAN читает, но не пишет.
+  Scenario: TC-ABAC-04 — FOREMAN вне проекта: чтение и запись 404
+    Проверка изоляции по проекту для прораба: гранты READ и CREATE есть, но чужой проект недоступен (Req 3.3).
     Given a team project with a manager and a client exists
-    # что: Готовим проект.
+    # что: Создаём проект с менеджером и клиентом.
     # ожидание: Проект создан.
     When a "FOREMAN" user lists the team members
-    # что: Под FOREMAN читаем список членов.
-    # ожидание: HTTP 200, чтение разрешено.
-    Then the Team API responds with HTTP 200
-    # что: Проверяем успешность чтения.
-    # ожидание: Возвращается 200.
+    # что: Прораб, не участник проекта, читает список команды.
+    # ожидание: HTTP 404.
+    Then the Team API responds with HTTP 404
+    # что: Проверяем код ответа.
+    # ожидание: Возвращается 404.
     When a "FOREMAN" user tries to assign a member
-    # что: Под FOREMAN пытаемся назначить члена (CREATE).
-    # ожидание: HTTP 403, запись запрещена.
-    Then the Team API responds with HTTP 403
-    # что: Проверяем отказ записи.
-    # ожидание: Возвращается 403.
+    # что: Прораб, не участник проекта, пытается назначить участника.
+    # ожидание: HTTP 404 (проект вне доступа), участник не создан.
+    Then the Team API responds with HTTP 404
+    # что: Проверяем код ответа.
+    # ожидание: Возвращается 404.
 
   Scenario: TC-LIST-01/03 — список членов, детерминированный, без секретов
     Проверка списка членов команды и отсутствия утечек.
@@ -428,22 +428,22 @@ Feature: Подбор и назначение команды проекта — 
     # ожидание: Не более 50 элементов.
 
   Scenario: TC-CAND-06 — ошибки параметров и доступа кандидатов
-    Проверка 400 на неверной роли и 403 для роли без CREATE.
+    Проверка 400 на неназначаемой роли (ADMIN — единственная, решение 5a) и 404 для прораба вне проекта.
     Given a team project with a manager and a client exists
-    # что: Готовим проект.
+    # что: Создаём проект.
     # ожидание: Проект создан.
     When I search candidates with an invalid role
-    # что: Запрашиваем кандидатов с role=NOPE.
-    # ожидание: HTTP 400.
+    # что: Ищем кандидатов с ролью ADMIN (не назначается в проект).
+    # ожидание: HTTP 400 error.project.member.role.not.assignable.
     Then the Team API responds with HTTP 400
     # что: Проверяем код ответа.
     # ожидание: Возвращается 400.
     When a "FOREMAN" user searches candidates
-    # что: Под FOREMAN (только READ) запрашиваем кандидатов (CREATE).
-    # ожидание: HTTP 403 error.access.denied.
-    Then the Team API responds with HTTP 403
-    # что: Проверяем отказ доступа.
-    # ожидание: Возвращается 403.
+    # что: Прораб, не участник проекта, ищет кандидатов.
+    # ожидание: HTTP 404 (CREATE у прораба есть, но проект вне доступа).
+    Then the Team API responds with HTTP 404
+    # что: Проверяем код ответа.
+    # ожидание: Возвращается 404.
 
   Scenario: TC-SCOPE-03 — список проектов пользователя
     Проверка списка проектов члена (возрастание) и пустого для несуществующего.
@@ -472,23 +472,23 @@ Feature: Подбор и назначение команды проекта — 
     # что: Проверяем пустоту.
     # ожидание: Массив пуст.
 
-  Scenario: TC-READY-01 — readiness BLOCKED без прораба, DONE с прорабом
+  Scenario: TC-READY-01 — readiness WARNING без прораба (есть менеджер), DONE с прорабом
     Проверка перехода гейта team при появлении ACTIVE FOREMAN.
     Given a team project with a manager and a client exists
     # что: Готовим проект без ACTIVE FOREMAN.
     # ожидание: Проект создан.
     When I read the team readiness
     # что: Запрашиваем readiness проекта.
-    # ожидание: HTTP 200, key=team, state=BLOCKED.
+    # ожидание: HTTP 200, key=team, state=WARNING (менеджер есть, прораба нет).
     Then the Team API responds with HTTP 200
     # что: Проверяем код ответа.
     # ожидание: Возвращается 200.
     And the readiness key is "team"
     # что: Проверяем ключ гейта.
     # ожидание: key=team.
-    And the readiness state is "BLOCKED"
+    And the readiness state is "WARNING"
     # что: Проверяем состояние без прораба.
-    # ожидание: state=BLOCKED.
+    # ожидание: state=WARNING (менеджер есть, прораба нет: менеджер исполняет роль прораба).
     And the readiness counts include all six roles
     # что: Проверяем наличие всех шести счётчиков ролей.
     # ожидание: counts для manager/foreman/estimator/worker/financier/client.
@@ -505,17 +505,17 @@ Feature: Подбор и назначение команды проекта — 
     # что: Проверяем счётчик прорабов.
     # ожидание: counts.foreman>=1.
 
-  Scenario: TC-READY-03 — readiness: 403 без READ
-    Проверка отказа readiness для роли без гранта PROJECT_MEMBERS.
+  Scenario: TC-READY-03 — readiness: 404 для воркера вне проекта
+    Проверка изоляции readiness по проекту (Req 3.3).
     Given a team project with a manager and a client exists
-    # что: Готовим проект.
+    # что: Создаём проект.
     # ожидание: Проект создан.
     When a "WORKER" user reads the team readiness
-    # что: Под WORKER запрашиваем readiness.
-    # ожидание: HTTP 403 error.access.denied.
-    Then the Team API responds with HTTP 403
-    # что: Проверяем отказ.
-    # ожидание: Возвращается 403.
+    # что: Воркер, не участник проекта, читает готовность команды.
+    # ожидание: HTTP 404.
+    Then the Team API responds with HTTP 404
+    # что: Проверяем код ответа.
+    # ожидание: Возвращается 404.
 
   Scenario: TC-CLIENT-01 — приглашение нового клиента из Team-таба
     Проверка атомарного создания CLIENT-пользователя и членства.
@@ -631,16 +631,16 @@ Feature: Подбор и назначение команды проекта — 
     # что: Проверяем код ответа.
     # ожидание: Возвращается 404.
 
-  Scenario: TC-LOCK-01 — мутация на Locked_Status → 409
-    Проверка блокировки назначения в COMPLETED-проект.
+  Scenario: TC-LOCK-01 — назначение клиента в Locked_Status → 409
+    Проверка блокировки: в COMPLETED-проект нельзя добавить клиента; блокировка касается только назначений CLIENT (шаг 5 чек-листа).
     Given a locked project in status "COMPLETED" exists
-    # что: Создаём проект сразу в статусе COMPLETED.
-    # ожидание: Locked-проект создан.
-    When I assign a "FOREMAN" user to the locked project
-    # что: Пытаемся назначить члена в Locked-проект.
+    # что: Создаём проект в статусе COMPLETED.
+    # ожидание: Проект создан.
+    When I assign a "CLIENT" user to the locked project
+    # что: Назначаем клиента в заблокированный проект.
     # ожидание: HTTP 409 error.project.team.locked.
     Then the Team API responds with HTTP 409
-    # что: Проверяем блокировку.
+    # что: Проверяем код ответа.
     # ожидание: Возвращается 409.
 
   Scenario: TC-LOCK-02 — чтения на Locked_Status работают

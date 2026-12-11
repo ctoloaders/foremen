@@ -47,7 +47,9 @@ public final class WorkingProjectSurface {
 
     /** The mobile topbar chip surface, scoped to {@code <header>}. */
     public Locator mobileChip() {
-        return page.locator("header");
+        // The app top bar (TopBar.tsx) is the only top-level <header> of the shell; the project workspace
+        // now renders its own <header> (WorkspaceHeader) with the project name, so scope to the top bar.
+        return page.locator("header.h-14");
     }
 
     // ---- Affordances (RU text) ----

@@ -146,6 +146,23 @@ public final class EstimateTab {
         click("estimate-prepare-offer");
     }
 
+    /**
+     * Click "prepare offer" and confirm the FOR-05-07b prepare dialog (optional name, update/new
+     * choice) with its defaults. The plain {@link #clickPrepareOffer()} only opens the dialog, for
+     * the scenarios that drive the dialog themselves.
+     */
+    public void prepareOfferWithDefaults() {
+        clickPrepareOffer();
+        Locator confirm = testId("prepare-offer-confirm");
+        try {
+            confirm.first().waitFor(new Locator.WaitForOptions()
+                    .setState(WaitForSelectorState.VISIBLE).setTimeout(5000));
+        } catch (RuntimeException noDialog) {
+            return; // direct-create flow (no dialog): nothing to confirm
+        }
+        confirm.first().click();
+    }
+
     // ---- Fill indicator ----
 
     /** The fill-indicator percent element (i18n value text carrying the percent). */

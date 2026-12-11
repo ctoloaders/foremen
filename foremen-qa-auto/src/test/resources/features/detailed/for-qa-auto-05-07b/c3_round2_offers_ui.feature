@@ -232,10 +232,13 @@ Feature: FOR-05-07b C (UI). Round 2 offers tab: snapshot refresh, inactive offer
     # ожидание: «Согласована».
 
   Scenario: TC-R2-UI-EST-01 No offer withdrawal warnings remain
-    TC-R2-UI-EST-01: сохранение сметы, диалог корректировки трудозатрат и диалог restore не предупреждают об отзыве оферт; после сохранения и restore статусы и итоги SENT-оферт прежние (2.11).
-    Given the admin prepares and sends the offer "A"
-    # что: SENT-оферта A.
-    # ожидание: A SENT.
+    TC-R2-UI-EST-01: сохранение сметы, диалог корректировки трудозатрат и диалог restore не предупреждают об отзыве оферт; после сохранения и restore статус и итоги оферты прежние (2.11).
+    # Актуализация 10.12.2026: после отправки оферты проект переходит в статус OFFERED, а смета редактируется
+    # только в DRAFT (R15.5, статусы READY_TO_OFFER/OFFERED/APPROVED). Поэтому сценарий проверяется на
+    # подготовленной, но не отправленной оферте: сохранение и restore сметы доступны, а статус и итоги оферты не меняются.
+    Given the admin prepares the offer "A"
+    # что: DRAFT-оферта A через API (проект остаётся в DRAFT, смета редактируема).
+    # ожидание: A DRAFT.
     And the state of the offer "A" is remembered
     # что: Запоминаем статус, версию, итоги и snapshot A.
     # ожидание: Сохранено.
@@ -287,9 +290,9 @@ Feature: FOR-05-07b C (UI). Round 2 offers tab: snapshot refresh, inactive offer
     And the state of the offer "A" is unchanged
     # что: Статус, версия, итоги и snapshot A после save и restore.
     # ожидание: Без изменений.
-    And "offer-status" contains the text "Отправлена" in "offer-card-{A}"
+    And "offer-status" contains the text "Черновик" in "offer-card-{A}"
     # что: Статус на экране.
-    # ожидание: «Отправлена».
+    # ожидание: «Черновик».
 
   Scenario: TC-R2-UI-SEND-01 Sending the ticked offers
     TC-R2-UI-SEND-01: «Отправить отмеченные (2)» отправляет A и B двумя запросами; C остаётся черновиком; клиент видит A и B (2.16).

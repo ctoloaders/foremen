@@ -48,7 +48,7 @@ Feature: Подбор и назначение команды проекта — 
     # ожидание: (1) — один клиент.
 
   Scenario: TC-UI-VIEW-02 — hint о недостающем активном прорабе
-    Проверка подсказки «нужен активный прораб» при нуле ACTIVE FOREMAN.
+    Проверка предупреждения «менеджер исполняет роль прораба» при ACTIVE MANAGER и нуле ACTIVE FOREMAN (решение 5b).
     Given a team project with a manager and a client exists for the UI
     # что: Готовим проект без ACTIVE FOREMAN.
     # ожидание: Проект создан.
@@ -57,7 +57,7 @@ Feature: Подбор и назначение команды проекта — 
     # ожидание: Вкладка отрисована.
     Then the foreman readiness hint is shown
     # что: Проверяем hint в блоке ADMIN_STAFF.
-    # ожидание: Виден team-foreman-hint.
+    # ожидание: Виден team-readiness-warning (не блокирует).
 
   Scenario: TC-UI-WT-01 — бейдж и блок-уровневое предупреждение о недостающем типе
     Проверка индикации Uncategorized_Worker.

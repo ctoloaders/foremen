@@ -123,7 +123,16 @@ public final class TeamTab {
     // ---- Badges / warnings / hints ----
 
     public boolean isForemanHintShown() {
-        Locator hint = page.locator("[data-testid=team-foreman-hint]");
+        // Enhancement batch decision 5b: the ADMIN_STAFF block shows team-readiness-warning ("manager
+        // acts as foreman") when there is an ACTIVE manager but no ACTIVE foreman, and
+        // team-readiness-blocker when there is no ACTIVE manager. The legacy foreman hint is kept.
+        Locator hint = page.locator("[data-testid=team-foreman-hint], [data-testid=team-readiness-warning], "
+                + "[data-testid=team-readiness-blocker]");
+        try {
+            hint.first().waitFor(new Locator.WaitForOptions().setTimeout(5000));
+        } catch (RuntimeException ignored) {
+            // asserted by the caller
+        }
         return hint.count() > 0 && hint.first().isVisible();
     }
 

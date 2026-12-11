@@ -3,11 +3,11 @@ Feature: URL-driven active tab with per-project memory
   URL-driven активная вкладка и память по проекту: URL побеждает память, клик пишет память, голый маршрут восстанавливает, неизвестная вкладка нормализуется, память независима по проектам.
 
   # FOR-QA-AUTO-05 detailed slice mirroring FOR-05-01 test-cases.md, Фича 9.
-  # Приоритет резолвинга: валидная разрешённая вкладка из URL > память проекта > overview.
+  # Приоритет резолвинга: валидная разрешённая вкладка из URL > память проекта > rooms.
   # Сидовый ADMIN обходит ABAC, поэтому для него валидны все design-вкладки; в сценариях памяти
-  # используем стабильные design-вкладки rooms и readiness. Значения procurement (execution) и
+  # используем стабильные design-вкладки rooms и estimate. Значения procurement (execution) и
   # garbage (несуществующая) для design-проекта заведомо невалидны и служат для проверки
-  # нормализации к overview.
+  # нормализации к rooms.
 
   Background:
     Given the application stack is ready
@@ -25,15 +25,15 @@ Feature: URL-driven active tab with per-project memory
     And the working-project and tab memory is cleared
     # что: Чистим localStorage.
     # ожидание: Состояние чистое.
-    And the stored tab for the design project is "readiness"
-    # что: Записываем в память проекта foremen.projectTab.{PID_DESIGN} = readiness (валидна и разрешена).
-    # ожидание: Память проекта содержит readiness.
+    And the stored tab for the design project is "estimate"
+    # что: Записываем в память проекта foremen.projectTab.{PID_DESIGN} = estimate (валидна и разрешена).
+    # ожидание: Память проекта содержит estimate.
     When I open the design project tab "rooms"
     # что: Открываем прямой линк /projects/{PID_DESIGN}/rooms (валидная разрешённая вкладка, ROOMS засижен).
     # ожидание: URL выигрывает над памятью.
     Then the workspace tab "rooms" is active
     # что: Проверяем активную вкладку.
-    # ожидание: Активна rooms, несмотря на сохранённую readiness.
+    # ожидание: Активна rooms, несмотря на сохранённую estimate.
     And the workspace URL ends with "rooms" for the design project
     # что: Проверяем URL.
     # ожидание: URL остаётся /projects/{PID_DESIGN}/rooms без нормализующего replace.
@@ -46,18 +46,18 @@ Feature: URL-driven active tab with per-project memory
     And the working-project and tab memory is cleared
     # что: Чистим localStorage.
     # ожидание: Память вкладок пуста.
-    When I open the design project overview tab
-    # что: Открываем /projects/{PID_DESIGN}/overview.
-    # ожидание: Активна overview.
-    And I click the workspace tab "rooms"
-    # что: Кликаем вкладку «Помещения» (ROOMS засижен).
-    # ожидание: URL стал /projects/{PID_DESIGN}/rooms.
-    Then the workspace URL ends with "rooms" for the design project
+    When I open the design project rooms tab
+    # что: Открываем /projects/{PID_DESIGN}/rooms.
+    # ожидание: Активна rooms.
+    And I click the workspace tab "team"
+    # что: Кликаем вкладку «Команда» (rooms теперь вкладка по умолчанию, поэтому переключаемся на другую).
+    # ожидание: URL стал /projects/{PID_DESIGN}/team.
+    Then the workspace URL ends with "team" for the design project
     # что: Проверяем URL.
-    # ожидание: URL = /projects/{PID_DESIGN}/rooms.
-    And the stored tab for the design project reads "rooms"
+    # ожидание: URL = /projects/{PID_DESIGN}/team.
+    And the stored tab for the design project reads "team"
     # что: Читаем foremen.projectTab.{PID_DESIGN}.
-    # ожидание: Значение = rooms.
+    # ожидание: Значение = team.
 
   Scenario: TC-09-03 the bare route restores the stored tab
     Голый маршрут восстанавливает сохранённую (валидную) вкладку.
@@ -77,8 +77,8 @@ Feature: URL-driven active tab with per-project memory
     # что: Проверяем URL.
     # ожидание: Redirect (replace) на /projects/{PID_DESIGN}/rooms.
 
-  Scenario: TC-09-04 an unknown or cross-stage tab normalizes to overview
-    Неизвестная/кросс-стадийная вкладка нормализуется к overview без краха.
+  Scenario: TC-09-04 an unknown or cross-stage tab normalizes to rooms
+    Неизвестная/кросс-стадийная вкладка нормализуется к rooms без краха.
     Given a design-stage project exists
     # что: Создаём design-проект.
     # ожидание: Проект создан.
@@ -87,16 +87,16 @@ Feature: URL-driven active tab with per-project memory
     # ожидание: Память пуста.
     When I open the design project tab "procurement"
     # что: Открываем /projects/{PID_DESIGN}/procurement (execution-вкладка, невалидна для design).
-    # ожидание: Резолвинг: память пуста → overview.
-    Then the workspace URL ends with "overview" for the design project
+    # ожидание: Резолвинг: память пуста → rooms.
+    Then the workspace URL ends with "rooms" for the design project
     # что: Проверяем URL.
-    # ожидание: Redirect (replace) на /projects/{PID_DESIGN}/overview.
+    # ожидание: Redirect (replace) на /projects/{PID_DESIGN}/rooms.
     When I open the design project tab "garbage"
     # что: Открываем /projects/{PID_DESIGN}/garbage (несуществующий key).
-    # ожидание: Нормализация к overview.
-    Then the workspace URL ends with "overview" for the design project
+    # ожидание: Нормализация к rooms.
+    Then the workspace URL ends with "rooms" for the design project
     # что: Проверяем URL.
-    # ожидание: Redirect (replace) на /projects/{PID_DESIGN}/overview.
+    # ожидание: Redirect (replace) на /projects/{PID_DESIGN}/rooms.
 
   Scenario: TC-09-05 per-project tab memory is independent
     Память вкладок независима по проектам: PID_DESIGN и PID_OTHER помнят разные вкладки.
@@ -109,29 +109,29 @@ Feature: URL-driven active tab with per-project memory
     And the working-project and tab memory is cleared
     # что: Чистим localStorage.
     # ожидание: Память вкладок пуста.
-    When I open the design project overview tab
-    # что: Открываем /projects/{PID_DESIGN}/overview.
-    # ожидание: Активна overview.
-    And I click the workspace tab "rooms"
-    # что: Переключаемся на «Помещения» у PID_DESIGN (ROOMS засижен).
-    # ожидание: foremen.projectTab.{PID_DESIGN} = rooms.
-    Then the stored tab for the design project reads "rooms"
+    When I open the design project rooms tab
+    # что: Открываем /projects/{PID_DESIGN}/rooms.
+    # ожидание: Активна rooms.
+    And I click the workspace tab "team"
+    # что: Переключаемся на «Команда» у PID_DESIGN.
+    # ожидание: foremen.projectTab.{PID_DESIGN} = team.
+    Then the stored tab for the design project reads "team"
     # что: Читаем память PID_DESIGN.
-    # ожидание: rooms.
-    When I open the other project overview tab
-    # что: Открываем /projects/{PID_OTHER}/overview.
-    # ожидание: Активна overview у PID_OTHER.
-    And I click the other project workspace tab "readiness"
-    # что: Переключаемся на «Готовность» у PID_OTHER (readiness под PROJECTS/READ).
-    # ожидание: foremen.projectTab.{PID_OTHER} = readiness.
-    Then the stored tab for the other project reads "readiness"
+    # ожидание: team.
+    When I open the other project rooms tab
+    # что: Открываем /projects/{PID_OTHER}/rooms.
+    # ожидание: Активна rooms у PID_OTHER.
+    And I click the other project workspace tab "estimate"
+    # что: Переключаемся на «Смета» у PID_OTHER (estimate под ESTIMATE/READ).
+    # ожидание: foremen.projectTab.{PID_OTHER} = estimate.
+    Then the stored tab for the other project reads "estimate"
     # что: Читаем память PID_OTHER.
-    # ожидание: readiness.
-    And the stored tab for the design project reads "rooms"
+    # ожидание: estimate.
+    And the stored tab for the design project reads "team"
     # что: Повторно читаем память PID_DESIGN после работы с PID_OTHER.
-    # ожидание: По-прежнему rooms — память PID_OTHER (readiness) не перезаписала память PID_DESIGN, ключи независимы.
+    # ожидание: По-прежнему team — память PID_OTHER (estimate) не перезаписала память PID_DESIGN, ключи независимы.
     # Замечание по восстановлению через голый маршрут: на этом фронтенде голый /projects/:id всегда
     # резолвится относительно РАБОЧЕГО проекта (working project), поэтому голый маршрут к НЕ-рабочему
     # проекту редиректит на вкладку рабочего. Восстановление сохранённой вкладки через голый маршрут
     # для рабочего проекта уже покрыто TC-09-03; здесь независимость памяти доказывается раздельными
-    # ключами foremen.projectTab.{PID_DESIGN}=rooms и foremen.projectTab.{PID_OTHER}=readiness.
+    # ключами foremen.projectTab.{PID_DESIGN}=team и foremen.projectTab.{PID_OTHER}=estimate.

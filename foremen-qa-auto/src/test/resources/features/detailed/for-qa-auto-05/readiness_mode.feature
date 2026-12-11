@@ -20,8 +20,8 @@ Feature: Readiness widget and mode caption
     And the working-project and tab memory is cleared
     # что: Чистим localStorage.
     # ожидание: Состояние чистое.
-    When I open the design project overview tab
-    # что: Открываем /projects/{PID_DESIGN}/overview.
+    When I open the design project rooms tab
+    # что: Открываем /projects/{PID_DESIGN}/rooms.
     # ожидание: Стадия design.
     Then the readiness widget is shown
     # что: Проверяем виджет готовности (workspace.readiness, RU: «Готовность к подписанию»).
@@ -35,8 +35,8 @@ Feature: Readiness widget and mode caption
     And the working-project and tab memory is cleared
     # что: Чистим localStorage.
     # ожидание: Состояние чистое.
-    When I open the execution project overview tab
-    # что: Открываем /projects/{PID_EXEC}/overview.
+    When I open the execution project default tab
+    # что: Открываем /projects/{PID_EXEC}/rooms.
     # ожидание: Стадия execution.
     Then the readiness widget is not shown
     # что: Проверяем отсутствие виджета готовности.
@@ -53,14 +53,14 @@ Feature: Readiness widget and mode caption
     And the working-project and tab memory is cleared
     # что: Чистим localStorage.
     # ожидание: Состояние чистое.
-    When I open the design project overview tab
-    # что: Открываем /projects/{PID_DESIGN}/overview.
+    When I open the design project rooms tab
+    # что: Открываем /projects/{PID_DESIGN}/rooms.
     # ожидание: Стадия design.
     Then the mode caption reads "Проектирование"
     # что: Проверяем подпись режима.
     # ожидание: workspace.mode.design (RU: «Проектирование»).
-    When I open the execution project overview tab
-    # что: Открываем /projects/{PID_EXEC}/overview.
+    When I open the execution project default tab
+    # что: Открываем /projects/{PID_EXEC}/rooms.
     # ожидание: Стадия execution.
     Then the mode caption reads "В работе"
     # что: Проверяем подпись режима.

@@ -38,7 +38,7 @@ Feature: Projects list row-click override
     # что: Читаем foremen.workingProjectId.
     # ожидание: Значение = id design-проекта.
 
-  Scenario: TC-05-03 editing is available as a secondary action in the overview
+  Scenario: TC-05-03 editing is available as a secondary action in the rooms
     Редактирование доступно вторичным действием «Редактировать проект» в панели «Обзор».
     Given a design-stage project exists
     # что: Создаём design-проект.
@@ -46,13 +46,13 @@ Feature: Projects list row-click override
     And the working-project and tab memory is cleared
     # что: Чистим localStorage.
     # ожидание: Состояние чистое.
-    When I open the design project overview tab
-    # что: Открываем /projects/{PID_DESIGN}/overview.
+    When I open the design project rooms tab
+    # что: Открываем /projects/{PID_DESIGN}/rooms.
     # ожидание: Панель «Обзор» отрисована.
-    Then the overview edit affordance is shown
+    Then the project edit affordance is shown
     # что: Проверяем аффорданс «Редактировать проект» (workspace.edit).
     # ожидание: Аффорданс присутствует и виден.
-    When I click the overview edit affordance
+    When I click the project edit affordance
     # что: Кликаем «Редактировать проект».
     # ожидание: Открывается существующая форма редактирования проекта.
     Then the project edit form is open

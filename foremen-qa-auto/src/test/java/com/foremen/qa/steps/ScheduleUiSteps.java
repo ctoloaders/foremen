@@ -279,10 +279,10 @@ public class ScheduleUiSteps {
 
     @When("I open the project workspace")
     public void iOpenTheProjectWorkspace() {
-        // Deep-link to the overview tab rather than the bare /projects/{id}: the bare route is
+        // Deep-link to the rooms tab rather than the bare /projects/{id}: the bare route is
         // normalized to the user's CURRENT working project, which would navigate away from the
         // project under test. Deep-linking a tab pins the project.
-        workspace().openTab(requireProject(), "overview").waitUntilRendered();
+        workspace().openTab(requireProject(), "rooms").waitUntilRendered();
         tabs().waitUntilRendered();
     }
 
@@ -483,6 +483,31 @@ public class ScheduleUiSteps {
         page().waitForCondition(() -> scheduleTab().unsavedBadge().count() == 0);
     }
 
+    @When("I open the bar worker dialog from the keyboard")
+    public void iOpenBarWorkerDialogKeyboard() {
+        Locator bar = page().locator("[data-testid^='schedule-bar-editable-']").first();
+        bar.waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE));
+        bar.focus();
+        page().keyboard().press("Enter");
+        page().locator("[data-testid=schedule-bar-worker-dialog]").first().waitFor(
+                new Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE));
+    }
+
+    @Then("the bar worker dialog shows the bar details and the worker select")
+    public void theBarWorkerDialogShowsDetails() {
+        assertThat(page().locator("[data-testid=schedule-bar-worker-details]").first().isVisible())
+                .as("bar details").isTrue();
+        assertThat(page().locator("[data-testid=schedule-bar-worker-select]").first().isVisible())
+                .as("worker select").isTrue();
+    }
+
+    @When("I cancel the bar worker dialog")
+    public void iCancelBarWorkerDialog() {
+        page().locator("[data-testid=schedule-bar-worker-cancel]").first().click();
+        page().locator("[data-testid=schedule-bar-worker-dialog]").first().waitFor(
+                new Locator.WaitForOptions().setState(WaitForSelectorState.HIDDEN));
+    }
+
     @When("I open the bar edit dialog from the keyboard")
     public void iOpenBarEditDialogKeyboard() {
         Locator bar = page().locator("[data-testid^='schedule-bar-editable-']").first();
@@ -590,17 +615,16 @@ public class ScheduleUiSteps {
 
     @Given("the project is moved to an active status")
     public void theProjectMovedToActive() {
-        // PUT /api/projects/{id} with the current name + ACTIVE (generic update requires name).
+        // FOR-05-12: the generic PUT is readiness-gated (409); use the forced activation endpoint.
         ApiHelper api = adminApi();
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("name", "QA Gantt Locked " + requireProject());
-        body.put("status", "ACTIVE");
+        body.put("force", true);
         var ctx = com.microsoft.playwright.Playwright.create();
         try {
             var req = ctx.request().newContext(
                     new com.microsoft.playwright.APIRequest.NewContextOptions()
                             .setBaseURL(com.foremen.qa.support.TestConfig.apiUrl()));
-            var resp = req.put("/api/projects/" + requireProject(),
+            var resp = req.post("/api/projects/" + requireProject() + "/activate",
                     com.microsoft.playwright.options.RequestOptions.create()
                             .setHeader("Authorization", "Bearer " + api.accessToken())
                             .setData(body));

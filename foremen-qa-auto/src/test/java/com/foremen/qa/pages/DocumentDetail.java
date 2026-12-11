@@ -95,20 +95,28 @@ public final class DocumentDetail {
      * {@code aria-expanded}), then waits for the preview container to render.
      */
     public void openBodyPreview() {
+        // The collapsible body preview was replaced by an always-visible merged document under the
+        // "field check" section (DocumentDetail: merged-document-preview / document-stored-body). The
+        // legacy toggle is still clicked when a build renders it.
         Locator toggle = page.locator("[data-testid=document-detail-preview-toggle]");
-        toggle.first().waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE));
-        if (!"true".equals(toggle.first().getAttribute("aria-expanded"))) {
+        if (toggle.count() > 0 && !"true".equals(toggle.first().getAttribute("aria-expanded"))) {
             toggle.first().click();
         }
-        page.locator("[data-testid=document-detail-preview]").first()
-                .waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE));
+        preview().first().waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE));
     }
+
+    private Locator preview() {
+        return page.locator("[data-testid=document-detail-preview], [data-testid=merged-document-preview], "
+                + "[data-testid=document-stored-body]");
+    }
+
     public boolean isBodyPreviewShown() {
-        Locator preview = page.locator("[data-testid=document-detail-preview]");
+        Locator preview = preview();
         return preview.count() > 0 && preview.first().isVisible();
     }
+
     public String bodyPreviewText() {
-        Locator preview = page.locator("[data-testid=document-detail-preview]");
+        Locator preview = preview();
         if (preview.count() == 0) {
             return "";
         }
@@ -116,7 +124,15 @@ public final class DocumentDetail {
         return text == null ? "" : text;
     }
     public boolean isFormFieldsPanelShown() {
-        Locator panel = page.locator("[data-testid=form-fields-panel]");
+        // The signer form-fields panel renders only when the document declares signer fields; the
+        // field check (complete / missing) is always shown and carries the fill-the-gaps form.
+        Locator panel = page.locator("[data-testid=form-fields-panel], [data-testid=document-fields-complete], "
+                + "[data-testid=document-fields-missing]");
+        try {
+            panel.first().waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE));
+        } catch (RuntimeException ignored) {
+            // asserted below
+        }
         return panel.count() > 0 && panel.first().isVisible();
     }
     public boolean isFormFieldsEmpty() {

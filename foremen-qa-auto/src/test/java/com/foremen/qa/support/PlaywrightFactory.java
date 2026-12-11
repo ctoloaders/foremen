@@ -59,7 +59,10 @@ public final class PlaywrightFactory {
      * @return a {@link Session} bundling the context and page for the scenario
      */
     public static Session newSession() {
-        BrowserContext context = browser().newContext();
+        // The frontend now ships a Content-Security-Policy without 'unsafe-eval'; Playwright evaluates
+        // string predicates (waitForFunction / evaluate) through eval, so the test context bypasses the
+        // page CSP. This only affects the automation context, not the product's policy.
+        BrowserContext context = browser().newContext(new Browser.NewContextOptions().setBypassCSP(true));
         context.setDefaultTimeout(TestConfig.timeoutMs());
         context.setDefaultNavigationTimeout(TestConfig.timeoutMs());
         if (TestConfig.trace()) {

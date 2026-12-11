@@ -67,8 +67,9 @@ public final class WorkCatalogPage {
 
     /** Open the create-work-item sheet by clicking the Create button, waiting for the dialog. */
     public WorkCatalogPage openCreate() {
+        // FOR-04-19 rework: "create" opens the full-page editor /catalog/works/new instead of a sheet.
         createButton().first().click();
-        dialog().first().waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE));
+        page.waitForURL(url -> url.contains("/catalog/works/new"));
         page.locator("#work-item-nameRU").waitFor(
                 new Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE));
         return this;
@@ -104,7 +105,10 @@ public final class WorkCatalogPage {
      * before clicking so the pick is stable against the debounced server search.
      */
     private void pickAsyncEntity(String triggerId, String name) {
-        page.locator(triggerId).click();
+        // On the full-page editor the neighbouring name input overlaps the combobox hit area, so open
+        // the combobox from the keyboard instead of a pointer click.
+        page.locator(triggerId).focus();
+        page.keyboard().press("Enter");
         // The open popover renders a single search input; type to narrow the options list.
         Locator search = page.getByRole(AriaRole.TEXTBOX).last();
         search.waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE));
@@ -124,7 +128,8 @@ public final class WorkCatalogPage {
 
     /** The footer submit button ({@code type=submit}) inside the create sheet. */
     public Locator submitButton() {
-        return dialog().locator("button[type=submit]");
+        // The editor page header carries the submit button for the work-item form.
+        return page.locator("button[type=submit][form=work-item-form]");
     }
 
     /** Submit the create form. Does not wait for the toast; the step asserts the result. */
@@ -134,6 +139,9 @@ public final class WorkCatalogPage {
 
     /** Wait until the sheet dialog has closed (after a successful create). */
     public void waitUntilFormClosed() {
-        dialog().first().waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.HIDDEN));
+        // After a successful create the editor replaces /catalog/works/new with /catalog/works/{id};
+        // the step then returns to the list to assert the new row.
+        page.waitForURL(url -> url.matches(".*/catalog/works/\\d+.*"));
+        page.navigate(page.url().replaceAll("/catalog/works/\\d+.*$", "/catalog/works"));
     }
 }

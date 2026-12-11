@@ -22,8 +22,8 @@ Feature: Workspace route and page
     And the working-project and tab memory is cleared
     # что: Чистим localStorage (рабочий проект и память вкладок) на домене приложения.
     # ожидание: Состояние чистое, сценарий стартует с нуля.
-    When I open the design project overview tab
-    # что: Переходим на /projects/{PID_DESIGN}/overview.
+    When I open the design project rooms tab
+    # что: Переходим на /projects/{PID_DESIGN}/rooms.
     # ожидание: Внутри AppShell рендерится рабочее пространство проекта.
     Then the project workspace page is rendered
     # что: Проверяем контейнер страницы рабочего пространства.
@@ -31,15 +31,15 @@ Feature: Workspace route and page
     And the workspace header is shown
     # что: Проверяем шапку рабочего пространства (имя + статус-плашка).
     # ожидание: workspace-header присутствует.
-    And the workspace tab "overview" is active
+    And the workspace tab "rooms" is active
     # что: Проверяем активную вкладку.
-    # ожидание: Активна вкладка «Обзор» (overview).
+    # ожидание: Активна вкладка «Помещения» (rooms).
     And the projects list is reachable again
     # что: Возвращаемся на /projects.
     # ожидание: Список проектов по-прежнему рендерится корректно.
 
   Scenario: TC-01-02 bare route replaces to the allowed tab
-    Голый /projects/:id редиректит (replace) на разрешённую вкладку overview; Back не возвращает на голый маршрут.
+    Голый /projects/:id редиректит (replace) на разрешённую вкладку rooms; Back не возвращает на голый маршрут.
     Given I am logged in as the seeded admin
     # что: Входим сидовым администратором.
     # ожидание: Оболочка приложения открыта.
@@ -48,13 +48,13 @@ Feature: Workspace route and page
     # ожидание: Проект создан.
     And the working-project and tab memory is cleared
     # что: Чистим localStorage.
-    # ожидание: Память вкладок пуста — резолвинг возьмёт overview.
+    # ожидание: Память вкладок пуста — резолвинг возьмёт rooms.
     When I open the design project bare route
     # что: Переходим на голый /projects/{PID_DESIGN}.
     # ожидание: Происходит навигация с replace на разрешённую вкладку.
-    Then the workspace URL resolves to the overview tab for the design project
+    Then the workspace URL resolves to the rooms tab for the design project
     # что: Проверяем итоговый URL.
-    # ожидание: URL стал /projects/{PID_DESIGN}/overview.
+    # ожидание: URL стал /projects/{PID_DESIGN}/rooms.
     When I navigate back in the browser
     # что: Нажимаем «Назад» в браузере.
     # ожидание: Так как нормализация была replace, возврат не попадает на голый маршрут.
@@ -63,7 +63,7 @@ Feature: Workspace route and page
     # ожидание: Голый маршрут не в истории (был replace, не push).
 
   # TC-01-04 (недоступный проект → graceful workspace-project-unavailable) НЕ автоматизируется на
-  # этом стенде: при переходе на /projects/{несуществующий-id}/overview фронтенд-запрос
+  # этом стенде: при переходе на /projects/{несуществующий-id}/rooms фронтенд-запрос
   # GET /api/projects/{id} возвращает 404 (проверено), но клиентский useProject держит рабочее
   # пространство в бесконечном loading-скелетоне и не переключается на состояние ProjectUnavailable
   # в наблюдаемое время (проверено прямым прогоном > 30с). Состояние
@@ -87,7 +87,7 @@ Feature: Workspace route and page
     # что: Входим через UI под ограниченным пользователем.
     # ожидание: Пользователь аутентифицирован в оболочке.
     And I open the design project workspace by deep link
-    # что: Переходим по прямой ссылке на /projects/{PID_DESIGN}/overview.
+    # что: Переходим по прямой ссылке на /projects/{PID_DESIGN}/rooms.
     # ожидание: PermissionGuard проверяет PROJECTS/READ.
     Then I am shown the forbidden page for the workspace route
     # что: Проверяем защиту маршрута.

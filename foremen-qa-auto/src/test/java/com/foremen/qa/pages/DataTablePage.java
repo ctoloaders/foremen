@@ -113,6 +113,13 @@ public final class DataTablePage {
     public List<String> columnHeaders() {
         List<String> headers = new ArrayList<>();
         Locator cells = headerCells();
+        // The list renders a skeleton first; wait for the real header row (bounded, non-throwing).
+        try {
+            cells.first().waitFor(new Locator.WaitForOptions()
+                    .setState(com.microsoft.playwright.options.WaitForSelectorState.VISIBLE));
+        } catch (RuntimeException ignored) {
+            // the caller asserts on the (possibly empty) result
+        }
         int count = cells.count();
         for (int i = 0; i < count; i++) {
             String text = cells.nth(i).innerText();

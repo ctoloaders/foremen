@@ -40,6 +40,42 @@ public final class DocumentSigningApiHelper implements AutoCloseable {
         this.bearer = str(JsonParser.parseString(response.text()).getAsJsonObject(), "accessToken"); return bearer;
     }
 
+    /**
+     * Sign a CLIENT in through the email OTP flow. CLIENT accounts never log in with a password
+     * (FOR-03-05: {@code /api/auth/login} answers 401 for a client), so the code is requested and read
+     * back from {@code otp_tokens} (no real mail delivery on the docker stack).
+     */
+    public String loginClientViaOtp(String email) {
+        APIResponse requested = request.post("/api/auth/otp/request",
+                RequestOptions.create().setData(Map.of("email", email)));
+        if (!requested.ok()) {
+            throw new IllegalStateException("otp request failed: HTTP " + requested.status() + " " + safeBody(requested));
+        }
+        com.foremen.qa.fixtures.OtpFixture otp = new com.foremen.qa.fixtures.OtpFixture();
+        String code = null;
+        for (int attempt = 0; attempt < 20 && code == null; attempt++) {
+            code = otp.latestCode(email);
+            if (code == null) {
+                try {
+                    Thread.sleep(250);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        }
+        if (code == null) {
+            throw new IllegalStateException("no OTP code was issued for " + email);
+        }
+        APIResponse verified = request.post("/api/auth/otp/verify",
+                RequestOptions.create().setData(Map.of("email", email, "code", code)));
+        if (!verified.ok()) {
+            throw new IllegalStateException("otp verify failed: HTTP " + verified.status() + " " + safeBody(verified));
+        }
+        this.bearer = str(JsonParser.parseString(verified.text()).getAsJsonObject(), "accessToken");
+        return bearer;
+    }
+
     public String loginAdmin() {
         return loginAs(TestConfig.adminEmail(), TestConfig.adminPassword());
     }

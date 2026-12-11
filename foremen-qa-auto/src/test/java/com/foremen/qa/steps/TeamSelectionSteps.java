@@ -378,7 +378,7 @@ public class TeamSelectionSteps {
 
     @When("I search candidates with an invalid role")
     public void iSearchCandidatesInvalidRole() {
-        last = team().candidates(requireProject(), Map.of("role", "NOPE"));
+        last = team().candidates(requireProject(), Map.of("role", "ADMIN"));
     }
 
     @When("I search candidates with size {string}")

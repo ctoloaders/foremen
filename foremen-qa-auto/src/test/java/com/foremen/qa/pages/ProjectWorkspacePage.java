@@ -156,7 +156,7 @@ public final class ProjectWorkspacePage {
     }
 
     /** The overview edit affordance ({@code workspace.edit}, RU "Редактировать проект"). */
-    public Locator overviewEditAffordance() {
+    public Locator projectEditAffordance() {
         return page.getByText("Редактировать проект");
     }
 }

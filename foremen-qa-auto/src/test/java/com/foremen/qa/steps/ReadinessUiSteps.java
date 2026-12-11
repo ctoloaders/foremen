@@ -215,6 +215,20 @@ public class ReadinessUiSteps {
         try (TeamApiHelper team = TeamApiHelper.create()) {
             team.loginAdmin();
             long foremanRoleId = world.api().resolveRoleIdByCode("FOREMAN");
+            // The readiness "team" area (FOR-05-11) is DONE only with an ACTIVE FOREMAN and an ACTIVE
+            // WORKER; the team tab also wants an ACTIVE MANAGER (FOR-05-09 decision 5b). Assign all three.
+            TestUser worker = fixture.createActiveUser("WORKER");
+            world.registerTeardown(() -> fixture.deleteUserAndResources(worker));
+            TeamApiHelper.Resp workerResp = team.assign(worker.id(), requireDesign(),
+                    world.api().resolveRoleIdByCode("WORKER"), null, null);
+            assertThat(workerResp.ok()).as("assigning an ACTIVE WORKER should succeed, got %s: %s",
+                    workerResp.status(), workerResp.text()).isTrue();
+            TestUser manager = fixture.createActiveUser("MANAGER");
+            world.registerTeardown(() -> fixture.deleteUserAndResources(manager));
+            TeamApiHelper.Resp managerResp = team.assign(manager.id(), requireDesign(),
+                    world.api().resolveRoleIdByCode("MANAGER"), null, null);
+            assertThat(managerResp.ok()).as("assigning an ACTIVE MANAGER should succeed, got %s: %s",
+                    managerResp.status(), managerResp.text()).isTrue();
             TeamApiHelper.Resp resp = team.assign(foreman.id(), requireDesign(), foremanRoleId, null, null);
             assertThat(resp.ok())
                     .as("assigning an ACTIVE FOREMAN should succeed (HTTP 2xx), got %s: %s",
@@ -432,5 +446,71 @@ public class ReadinessUiSteps {
     private long requireExec() {
         assertThat(execProjectId).as("a readiness execution project must be created first").isNotNull();
         return execProjectId;
+    }
+
+    // ================= Header readiness widget chips (readiness tab removed) =================
+
+    private static final java.util.Map<String, String[]> STATE_LABELS = java.util.Map.of(
+            "DONE", new String[]{"Готово", "Gotowe"},
+            "PARTIAL", new String[]{"Частично", "Częściowo"},
+            "BLOCKED", new String[]{"Заблокировано", "Zablokowane"});
+
+    private com.microsoft.playwright.Locator readinessChip(String key) {
+        return page().locator("[data-testid=readiness-chip-" + key + "]");
+    }
+
+    @Then("the readiness widget shows the chips {string}")
+    public void theReadinessWidgetShowsTheChipsInOrder(String csv) {
+        java.util.List<String> expected = java.util.Arrays.stream(csv.split(","))
+                .map(String::trim).toList();
+        page().locator("[data-testid=workspace-readiness-gates]").first()
+                .waitFor(new com.microsoft.playwright.Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE));
+        java.util.List<String> actual = new java.util.ArrayList<>();
+        for (Object id : (java.util.List<?>) page().evaluate(
+                "() => Array.from(document.querySelectorAll('[data-testid^=readiness-chip-]'))"
+                        + ".map(e => e.getAttribute('data-testid').substring('readiness-chip-'.length))")) {
+            actual.add(String.valueOf(id));
+        }
+        assertThat(actual).as("readiness chips").containsExactlyInAnyOrderElementsOf(expected);
+    }
+
+    @Then("the readiness chip {string} shows a localized state")
+    public void theReadinessChipShowsALocalizedState(String key) {
+        com.microsoft.playwright.Locator chip = readinessChip(key).first();
+        chip.waitFor(new com.microsoft.playwright.Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE));
+        String text = chip.innerText().trim();
+        assertThat(text).as("chip %s label", key)
+                .matches(".+: .+")
+                .doesNotContain("readiness.")
+                .doesNotContain("workspace.");
+    }
+
+    @When("I open the first outstanding item of the readiness chip {string}")
+    public void iOpenTheFirstOutstandingItemOfTheReadinessChip(String key) {
+        com.microsoft.playwright.Locator chip = readinessChip(key).first();
+        chip.waitFor(new com.microsoft.playwright.Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE));
+        chip.click();
+        com.microsoft.playwright.Locator item = page().locator("[data-testid=readiness-panel-item-" + key + "-0]");
+        try {
+            item.first().waitFor(new com.microsoft.playwright.Locator.WaitForOptions()
+                    .setState(WaitForSelectorState.VISIBLE).setTimeout(5000));
+            item.first().click();
+        } catch (RuntimeException readyChip) {
+            // A ready chip navigates directly to its tab on click; nothing more to do.
+        }
+    }
+
+    @Then("the readiness chip {string} eventually shows state {string}")
+    public void theReadinessChipEventuallyShowsState(String key, String state) {
+        String[] labels = STATE_LABELS.get(state);
+        assertThat(labels).as("known readiness state %s", state).isNotNull();
+        page().waitForCondition(() -> {
+            com.microsoft.playwright.Locator chip = readinessChip(key);
+            if (chip.count() == 0) {
+                return false;
+            }
+            String text = chip.first().innerText();
+            return text.endsWith(": " + labels[0]) || text.endsWith(": " + labels[1]);
+        }, new com.microsoft.playwright.Page.WaitForConditionOptions().setTimeout(20000));
     }
 }

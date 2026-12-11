@@ -219,17 +219,20 @@ Feature: Отчётность о выполненных работах — API (
     # что: Проверяем код ответа.
     # ожидание: Возвращается 403.
 
-  Scenario: TC-API-STATUS-06 — MANAGER не approver
-    Проверка, что менеджер не утверждает отчёты.
+  Scenario: TC-API-STATUS-06 — MANAGER утверждает отчёт
+    Проверка, что ACTIVE-менеджер проекта утверждает отчёт (FOR-06-02 bug-report п. 1 расширил ревью на MANAGER).
     Given a reportable active project with a crew and a priced estimate exists
     # что: Готовим проект.
     # ожидание: Проект создан.
     When the manager tries to approve the submitted report
-    # что: Менеджер пытается утвердить SUBMITTED-отчёт.
-    # ожидание: HTTP 403 (approver только FOREMAN/ADMIN).
-    Then the work report API responds with HTTP 403
+    # что: Менеджер утверждает SUBMITTED-отчёт.
+    # ожидание: HTTP 200, отчёт утверждён (approver: FOREMAN, MANAGER или ADMIN).
+    Then the work report API responds with HTTP 200
     # что: Проверяем код ответа.
-    # ожидание: Возвращается 403.
+    # ожидание: Возвращается 200.
+    And the report status is "APPROVED"
+    # что: Проверяем статус отчёта.
+    # ожидание: Статус APPROVED.
 
   Scenario: TC-API-FAST-01 — самоотчёт бригадира сразу APPROVED
     Проверка fast path: отчёт бригадира о своей работе.
@@ -324,17 +327,17 @@ Feature: Отчётность о выполненных работах — API (
     # что: Проверяем отказ.
     # ожидание: Возвращается 403.
 
-  Scenario: TC-API-ABAC-04 — MANAGER: нет CREATE, есть READ
-    Проверка матрицы менеджера.
+  Scenario: TC-API-ABAC-04 — MANAGER: есть CREATE и READ
+    Проверка матрицы менеджера (FOR-06-01 bug-report Round 6, R10.7: менеджер создаёт отчёт за воркера).
     Given a reportable active project with a crew and a priced estimate exists
     # что: Готовим проект.
     # ожидание: Проект создан.
     When the manager tries to create a report
-    # что: Менеджер создаёт отчёт.
-    # ожидание: HTTP 403 (нет CREATE-гранта).
-    Then the work report API responds with HTTP 403
-    # что: Проверяем отказ CREATE.
-    # ожидание: Возвращается 403.
+    # что: Менеджер создаёт отчёт за воркера проекта.
+    # ожидание: HTTP 200, отчёт создан в статусе SUBMITTED.
+    Then the work report API responds with HTTP 200
+    # что: Проверяем успешность CREATE.
+    # ожидание: Возвращается 200.
     When the manager lists reports
     # что: Менеджер читает список отчётов проекта.
     # ожидание: HTTP 200 (READ есть).
@@ -531,14 +534,14 @@ Feature: Отчётность о выполненных работах — API (
   Scenario: TC-API-BATCH-05 — пакетное создание гейтировано CREATE и own-records
     Проверка ABAC и own-records пакетного создания (R16.6, R10.5).
     Given a reportable active project with a crew for the matrix exists
-    # что: Готовим проект; MANAGER без CREATE, второй воркер — чужой.
+    # что: Готовим проект; второй воркер — чужой.
     # ожидание: Проект создан.
     When the manager submits a batch
-    # что: Менеджер (без CREATE-гранта) отправляет пакет.
-    # ожидание: HTTP 403.
-    Then the matrix API responds with HTTP 403
-    # что: Проверяем отказ CREATE.
-    # ожидание: Возвращается 403.
+    # что: Менеджер отправляет пакет за воркера (CREATE у MANAGER есть с FOR-06-01 Round 6).
+    # ожидание: HTTP 200, отчёты созданы.
+    Then the matrix API responds with HTTP 200
+    # что: Проверяем успешность CREATE.
+    # ожидание: Возвращается 200.
     When the worker submits a batch for another worker
     # что: Воркер отправляет пакет с workerId другого воркера.
     # ожидание: HTTP 400/403 error.workReport.worker.notSelf.

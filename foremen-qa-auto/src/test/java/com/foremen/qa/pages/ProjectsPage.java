@@ -106,6 +106,7 @@ public final class ProjectsPage {
      * call {@code stopPropagation}).
      */
     public void clickRow(String text) {
+        filterTo(text);
         // Breakpoint-agnostic: a table body row on desktop/tablet, a DataTableCards card on mobile.
         Locator row = table().rowOrCardByText(text).first();
         row.waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE));
@@ -118,12 +119,14 @@ public final class ProjectsPage {
      * row-action click stops propagation so it does NOT trigger the row-click workspace navigation.
      */
     public Locator rowEditButton(String text) {
+        filterTo(text);
         return table().rowByText(text).first()
                 .locator("button:has(svg.lucide-pencil), button:has(svg.lucide-square-pen)");
     }
 
     /** The per-row delete icon button (Trash2, {@code lucide-trash-2}) within the row for {@code text}. */
     public Locator rowDeleteButton(String text) {
+        filterTo(text);
         return table().rowByText(text).first().locator("button:has(svg.lucide-trash-2)");
     }
 
@@ -135,5 +138,16 @@ public final class ProjectsPage {
     /** {@code true} while the create/edit sheet dialog is open (visible). */
     public boolean isFormOpen() {
         return dialog().count() > 0 && dialog().first().isVisible();
+    }
+
+    /**
+     * Narrow the list with the search box. The environment accumulates hundreds of projects and the
+     * list is paginated (10 per page, sorted by start date), so a freshly created project is rarely on
+     * the first page; searching by its unique name makes the row reachable at any data volume.
+     */
+    private void filterTo(String text) {
+        table().search(text);
+        table().rowOrCardByText(text).first()
+                .waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE));
     }
 }

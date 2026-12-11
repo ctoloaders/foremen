@@ -146,7 +146,7 @@ public class OfferUiSteps {
             if (code != null && !code.equals(before)) {
                 break;
             }
-            OfferCtx.sleep(250);
+            page().waitForTimeout(250); // pumps Playwright events (Thread.sleep would not)
         }
         assertThat(code).as("OTP code for %s", user.email()).isNotNull();
         otp.enterCode(code);
@@ -289,6 +289,7 @@ public class OfferUiSteps {
     @Then("{int} {word} requests to {string} were sent")
     public void requestCount(int count, String method, String path) {
         settle();
+        page().waitForTimeout(300); // let Playwright deliver the request events recorded by onRequest
         assertThat(matching(method, path)).as("%s %s requests", method, ctx.resolve(path)).hasSize(count);
     }
 
@@ -379,7 +380,7 @@ public class OfferUiSteps {
         String want = ctx.resolve(text);
         long end = System.currentTimeMillis() + (long) WAIT_MS;
         while (!l.innerText().contains(want) && System.currentTimeMillis() < end) {
-            OfferCtx.sleep(200);
+            page().waitForTimeout(200); // pumps Playwright events (Thread.sleep would not)
         }
         assertThat(l.innerText()).as("text of %s", ctx.resolve(testId)).contains(want);
     }
@@ -391,7 +392,7 @@ public class OfferUiSteps {
         String want = ctx.resolve(text);
         long end = System.currentTimeMillis() + (long) WAIT_MS;
         while (!l.innerText().contains(want) && System.currentTimeMillis() < end) {
-            OfferCtx.sleep(200);
+            page().waitForTimeout(200); // pumps Playwright events (Thread.sleep would not)
         }
         assertThat(l.innerText()).as("text of %s in %s", ctx.resolve(testId), ctx.resolve(scope)).contains(want);
     }
@@ -431,7 +432,7 @@ public class OfferUiSteps {
         l.waitFor(visible());
         long end = System.currentTimeMillis() + (long) WAIT_MS;
         while (l.isDisabled() && System.currentTimeMillis() < end) {
-            OfferCtx.sleep(200);
+            page().waitForTimeout(200); // pumps Playwright events (Thread.sleep would not)
         }
         assertThat(l.isDisabled()).as("%s disabled", ctx.resolve(testId)).isFalse();
     }
@@ -448,7 +449,7 @@ public class OfferUiSteps {
         String want = new BigDecimal(ctx.resolve(amount)).setScale(2, RoundingMode.HALF_UP).toPlainString().replace(".", "");
         long end = System.currentTimeMillis() + (long) WAIT_MS;
         while (!digits(l.innerText()).contains(want) && System.currentTimeMillis() < end) {
-            OfferCtx.sleep(200);
+            page().waitForTimeout(200); // pumps Playwright events (Thread.sleep would not)
         }
         assertThat(digits(l.innerText())).as("amount in %s (%s)", ctx.resolve(testId), l.innerText()).contains(want);
     }
@@ -460,7 +461,7 @@ public class OfferUiSteps {
         String want = new BigDecimal(ctx.resolve(amount)).setScale(2, RoundingMode.HALF_UP).toPlainString().replace(".", "");
         long end = System.currentTimeMillis() + (long) WAIT_MS;
         while (!digits(l.innerText()).contains(want) && System.currentTimeMillis() < end) {
-            OfferCtx.sleep(200);
+            page().waitForTimeout(200); // pumps Playwright events (Thread.sleep would not)
         }
         assertThat(digits(l.innerText())).as("amount in %s of %s (%s)", ctx.resolve(testId), ctx.resolve(scope), l.innerText())
                 .contains(want);
@@ -509,7 +510,7 @@ public class OfferUiSteps {
         // Navigation can follow a slow first request after a backend restart: allow twice the usual wait.
         long end = System.currentTimeMillis() + 2 * (long) WAIT_MS;
         while (!pathOf(page().url()).equals(want) && System.currentTimeMillis() < end) {
-            OfferCtx.sleep(200);
+            page().waitForTimeout(200); // pumps Playwright events (Thread.sleep would not)
         }
         assertThat(pathOf(page().url())).isEqualTo(want);
     }
@@ -519,7 +520,7 @@ public class OfferUiSteps {
         String want = ctx.resolve(part);
         long end = System.currentTimeMillis() + (long) WAIT_MS;
         while (!page().url().contains(want) && System.currentTimeMillis() < end) {
-            OfferCtx.sleep(200);
+            page().waitForTimeout(200); // pumps Playwright events (Thread.sleep would not)
         }
         assertThat(page().url()).contains(want);
     }
@@ -675,7 +676,7 @@ public class OfferUiSteps {
         l.waitFor(visible());
         long end = System.currentTimeMillis() + (long) WAIT_MS;
         while (!l.innerText().contains(want) && System.currentTimeMillis() < end) {
-            OfferCtx.sleep(200);
+            page().waitForTimeout(200); // pumps Playwright events (Thread.sleep would not)
         }
         assertThat(l.innerText()).as("package marker in %s", ctx.resolve(scope)).contains(want);
     }
@@ -697,7 +698,7 @@ public class OfferUiSteps {
     @When("the user waits for the offers list to refresh")
     public void waitForList() {
         settle();
-        OfferCtx.sleep(500);
+        page().waitForTimeout(500); // pumps Playwright events (Thread.sleep would not)
         settle();
     }
 
@@ -716,18 +717,31 @@ public class OfferUiSteps {
                     return;
                 }
             }
-            OfferCtx.sleep(250);
+            page().waitForTimeout(250); // pumps Playwright events (Thread.sleep would not)
         }
         throw new AssertionError("No offer named " + want + " in " + r.abbreviate());
     }
 
     @When("the newest offer is remembered as {string}")
     public void rememberNewest(String alias) {
-        Resp r = ctx.http().get(ctx.resolve("/api/offers/project/{PID}/list"), ctx.token("admin"));
+        // The prepare POST is fired by the browser; poll until an offer that is not already remembered
+        // under another alias shows up, so the step does not race the request.
+        java.util.Set<String> known = new java.util.HashSet<>(ctx.vars.values());
         long max = 0;
-        for (JsonElement e : r.json().getAsJsonArray()) {
-            max = Math.max(max, e.getAsJsonObject().get("id").getAsLong());
-        }
+        long end = System.currentTimeMillis() + (long) WAIT_MS;
+        do {
+            Resp r = ctx.http().get(ctx.resolve("/api/offers/project/{PID}/list"), ctx.token("admin"));
+            max = 0;
+            if (r.json() != null && r.json().isJsonArray()) {
+                for (JsonElement e : r.json().getAsJsonArray()) {
+                    max = Math.max(max, e.getAsJsonObject().get("id").getAsLong());
+                }
+            }
+            if (max > 0 && !known.contains(String.valueOf(max))) {
+                break;
+            }
+            page().waitForTimeout(250); // pumps Playwright events (Thread.sleep would not)
+        } while (System.currentTimeMillis() < end);
         assertThat(max).as("newest offer").isPositive();
         ctx.vars.put(alias, String.valueOf(max));
     }

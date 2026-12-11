@@ -123,6 +123,9 @@ public class DocumentSigningSteps {
         projectBody.put("members", List.of(member));
         long createdProjectId = api.createProject(projectBody);
         this.projectId = createdProjectId;
+        // FOR-05-14 R1.5: a CONTRACT_* document can be sent to signing only when the project is
+        // linked to a work executor (else 422 error.document.executor.required).
+        api.linkWorkExecutor(createdProjectId);
         world.registerTeardown(() -> {
             ApiHelper t = world.api();
             t.loginAdmin();
@@ -248,19 +251,19 @@ public class DocumentSigningSteps {
 
     @When("the client signs via scan upload")
     public void theClientSignsViaScanUpload() {
-        signApi().loginAs(clientUser.email(), clientUser.password());
+        signApi().loginClientViaOtp(clientUser.email());
         lastStatus = signApi().signViaScan(lastDocumentId, pngPayload());
     }
 
     @When("the client signs via tablet initials")
     public void theClientSignsViaTabletInitials() {
-        signApi().loginAs(clientUser.email(), clientUser.password());
+        signApi().loginClientViaOtp(clientUser.email());
         lastStatus = signApi().signViaTablet(lastDocumentId, pngPayload());
     }
 
     @When("the client attempts to sign without evidence")
     public void theClientAttemptsToSignWithoutEvidence() {
-        signApi().loginAs(clientUser.email(), clientUser.password());
+        signApi().loginClientViaOtp(clientUser.email());
         lastStatus = signApi().signViaScanWithoutEvidence(lastDocumentId);
     }
 
@@ -272,7 +275,7 @@ public class DocumentSigningSteps {
 
     @When("the client initiates a provider signature")
     public void theClientInitiatesAProviderSignature() {
-        signApi().loginAs(clientUser.email(), clientUser.password());
+        signApi().loginClientViaOtp(clientUser.email());
         lastStatus = signApi().signViaProvider(lastDocumentId, clientUser.id());
     }
 
@@ -347,7 +350,7 @@ public class DocumentSigningSteps {
         // (masking the create-forbidden assertion we actually want to make).
         signApi().loginAdmin();
         long typeId = documentTypeId();
-        signApi().loginAs(clientUser.email(), clientUser.password());
+        signApi().loginClientViaOtp(clientUser.email());
         lastStatus = signApi().tryCreateDocument(requireProjectId(), typeId,
                 "Illegal " + DataGen.runId());
         signApi().loginAdmin();
@@ -355,7 +358,7 @@ public class DocumentSigningSteps {
 
     @Then("the client document view exposes no cost or margin fields")
     public void theClientDocumentViewExposesNoCostFields() {
-        signApi().loginAs(clientUser.email(), clientUser.password());
+        signApi().loginClientViaOtp(clientUser.email());
         String body = signApi().getDocumentRawBody(lastDocumentId).toLowerCase();
         signApi().loginAdmin();
         assertThat(body).as("client-facing document JSON must not leak cost data")

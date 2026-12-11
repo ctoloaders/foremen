@@ -627,6 +627,12 @@ public class OfferApiSteps {
     @Then("the estimate quantity of work {string} in room {string} is {string}")
     public void estimateQuantity(String work, String room, String quantity) {
         BigDecimal q = ctx.fx.roomQuantity(ctx.id("EID"), ctx.id(work), ctx.id(room));
+        // A UI save is asynchronous: poll briefly until the saved value lands in the database.
+        for (int attempt = 0; attempt < 40 && !"none".equals(quantity)
+                && (q == null || q.compareTo(new BigDecimal(quantity)) != 0); attempt++) {
+            OfferCtx.sleep(250);
+            q = ctx.fx.roomQuantity(ctx.id("EID"), ctx.id(work), ctx.id(room));
+        }
         if ("none".equals(quantity)) {
             assertThat(q).as("no quantity of %s in %s", work, room).isNull();
         } else {

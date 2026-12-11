@@ -284,9 +284,20 @@ public final class OfferTab {
 
     /** {@code true} once the terminal-state hint is visible (offer approved / rejected / withdrawn). */
     public boolean isTerminalHintShown() {
-        terminalHint().first().waitFor(new Locator.WaitForOptions()
+        // FOR-05-07b: a terminal offer (approved / rejected / withdrawn) leaves the live offer cards and
+        // is listed in the "offer history" block (offer-versions) with its status label; the legacy
+        // single-offer terminal hint is kept as an alternative for older layouts.
+        Locator terminal = terminalHint().or(terminalVersionRow());
+        terminal.first().waitFor(new Locator.WaitForOptions()
                 .setState(WaitForSelectorState.VISIBLE));
-        return terminalHint().count() > 0 && terminalHint().first().isVisible();
+        return terminal.count() > 0 && terminal.first().isVisible();
+    }
+
+    /** An offer-history row whose status label is terminal (RU or PL). */
+    public Locator terminalVersionRow() {
+        return page.locator("[data-testid=offer-version-row]").filter(new Locator.FilterOptions()
+                .setHasText(java.util.regex.Pattern.compile(
+                        "Согласована|Отклонена|Отозвана|Zatwierdzona|Odrzucona|Wycofana")));
     }
 
     // ---- Discount request (client) ----

@@ -95,6 +95,15 @@ public final class ApiHelper implements AutoCloseable {
         body.put("password", password);
         APIResponse response = request.post("/api/auth/login",
                 RequestOptions.create().setData(body));
+        if (response.status() == 401) {
+            // CLIENT accounts sign in only via email OTP (FOR-03-05).
+            String otpToken = OtpLogin.tryLogin(request, email);
+            if (otpToken != null) {
+                this.accessToken = otpToken;
+                this.refreshToken = null;
+                return accessToken;
+            }
+        }
         JsonObject json = okJson(response, "POST /api/auth/login");
         this.accessToken = getString(json, "accessToken");
         this.refreshToken = getString(json, "refreshToken");
@@ -481,11 +490,52 @@ public final class ApiHelper implements AutoCloseable {
      * @param status the target status (e.g. {@code ACTIVE})
      */
     public void updateProjectStatus(long id, String name, String status) {
+        if ("ACTIVE".equals(status)) {
+            // FOR-05-12: the generic PUT is gated by project readiness (409 "not ready"); the dedicated
+            // activation endpoint with force=true is the supported way to move a fixture to ACTIVE.
+            activateProject(id);
+            return;
+        }
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("name", name);
         body.put("status", status);
         APIResponse response = request.put("/api/projects/" + id, withAuth().setData(body));
         expectOk(response, "PUT /api/projects/" + id);
+    }
+
+    /**
+     * Link the project to a work executor via {@code PUT /api/projects/{id}/work-executor}
+     * (FOR-05-14 R1.4). Uses the first existing executor; creates a run-unique one when the
+     * directory is empty.
+     */
+    public void linkWorkExecutor(long projectId) {
+        long executorId;
+        try {
+            executorId = resolveFirstRowId("/api/work-executors");
+        } catch (RuntimeException none) {
+            Map<String, Object> body = new LinkedHashMap<>();
+            String suffix = String.valueOf(System.currentTimeMillis() % 100000);
+            body.put("legalName", "QA Wykonawca " + suffix);
+            body.put("displayName", "QA Wykonawca " + suffix);
+            body.put("nip", "5260250274");
+            APIResponse created = request.post("/api/work-executors", withAuth().setData(body));
+            expectOk(created, "POST /api/work-executors");
+            executorId = com.google.gson.JsonParser.parseString(created.text()).getAsJsonObject().get("id").getAsLong();
+        }
+        APIResponse response = request.put("/api/projects/" + projectId + "/work-executor",
+                withAuth().setData(Map.of("workExecutorId", executorId)));
+        expectOk(response, "PUT /api/projects/" + projectId + "/work-executor");
+    }
+
+    /**
+     * Move a pre-activation project to ACTIVE via {@code POST /api/projects/{id}/activate} with
+     * {@code force=true} (ADMIN/MANAGER override of the readiness gate, FOR-05-12). Test fixtures are
+     * not fully prepared (no signed offer, no full team), so the non-forced path would answer 409.
+     */
+    public void activateProject(long id) {
+        APIResponse response = request.post("/api/projects/" + id + "/activate",
+                withAuth().setData(Map.of("force", true)));
+        expectOk(response, "POST /api/projects/" + id + "/activate");
     }
 
     // ---- Roles (project-member role resolution, FOR-QA-AUTO-05) ----

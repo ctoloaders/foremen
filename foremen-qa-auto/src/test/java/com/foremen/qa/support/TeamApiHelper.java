@@ -68,6 +68,11 @@ public final class TeamApiHelper implements AutoCloseable {
         body.put("password", password);
         APIResponse response = request.post("/api/auth/login", RequestOptions.create().setData(body));
         if (!response.ok()) {
+            String otpToken = response.status() == 401 ? OtpLogin.tryLogin(request, email) : null;
+            if (otpToken != null) {
+                this.bearer = otpToken;
+                return bearer;
+            }
             throw new IllegalStateException(
                     "login failed: HTTP " + response.status() + " " + safeBody(response));
         }

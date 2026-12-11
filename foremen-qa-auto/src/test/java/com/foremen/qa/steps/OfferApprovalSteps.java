@@ -458,7 +458,7 @@ public class OfferApprovalSteps {
      */
     @When("the admin prepares the offer")
     public void theAdminPreparesTheOffer() {
-        estimateTab().clickPrepareOffer();
+        estimateTab().prepareOfferWithDefaults();
         // handlePrepareOffer navigates to /projects/{id}/pricing on success; wait for the offer tab.
         offerTab().waitUntilRendered();
     }
