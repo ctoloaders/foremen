@@ -113,6 +113,21 @@ public class AmendmentService
         this.workPriceDao = workPriceDao;
     }
 
+    /** FOR-05-04b (R3.3): whole-project lock of a Drive import; optional so unit tests may omit it. */
+    private com.foremen.service.gdriveimport.GdriveImportLockGuard importLockGuard;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setImportLockGuard(com.foremen.service.gdriveimport.GdriveImportLockGuard importLockGuard) {
+        this.importLockGuard = importLockGuard;
+    }
+
+    /** A manual write is refused while a Drive import runs; the import's own writes pass its scope. */
+    private void assertImportUnlocked(Long projectId) {
+        if (importLockGuard != null) {
+            importLockGuard.assertUnlocked(projectId);
+        }
+    }
+
     // --- CRUD plumbing (inherited via ProjectScopedService) ------------------------------------
 
     @Override
@@ -169,6 +184,7 @@ public class AmendmentService
      * @return the created amendment as a read-extended service model
      */
     public AmendmentServiceExtendedModel create(Long projectId, String note) {
+        assertImportUnlocked(projectId);
         assertEligible(projectId);
         if (amendmentDao.findByProjectIdAndStatus(projectId, AmendmentStatus.OPEN).isPresent()) {
             throw new ForemenApiException(HttpStatus.CONFLICT, OPEN_EXISTS);
@@ -258,6 +274,7 @@ public class AmendmentService
             throw new ForemenApiException(HttpStatus.BAD_REQUEST, VALIDATION_WORK_ITEM);
         }
 
+        assertImportUnlocked(projectId);
         EstimateAmendmentEntity amendment = resolveOrCreateOpen(projectId);
         assertOpen(amendment);
 
@@ -323,6 +340,7 @@ public class AmendmentService
     public AmendmentServiceExtendedModel deleteLine(Long amendmentId, Long lineId) {
         assertProjectAccess(amendmentId);
         EstimateAmendmentEntity amendment = loadAmendment(amendmentId);
+        assertImportUnlocked(amendment.getProject() == null ? null : amendment.getProject().getId());
         assertOpen(amendment);
 
         AmendmentLineEntity line = amendment.getLines().stream()
@@ -348,6 +366,7 @@ public class AmendmentService
     public void deleteAmendment(Long amendmentId) {
         assertProjectAccess(amendmentId);
         EstimateAmendmentEntity amendment = loadAmendment(amendmentId);
+        assertImportUnlocked(amendment.getProject() == null ? null : amendment.getProject().getId());
         assertOpen(amendment);
         saveAudit(amendment, null, "DELETE");
         amendmentDao.deleteById(amendmentId);

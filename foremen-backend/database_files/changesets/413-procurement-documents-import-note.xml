@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+        FOR-05-04b task 4.9 (Requirements 11.3, 11.5, 11.6): a purchase document created by the Google Drive
+        import may have no source file (a row without a Drive link, or a failed copy).
+          - procurement_documents.raw_object_key : becomes nullable.
+          - procurement_documents.note           : TEXT NULL; keeps the original link of a failed copy.
+        Idempotent: guarded with columnExists / sqlCheck and onFail="MARK_RAN".
+    -->
+    <changeSet id="413-procurement-documents-note" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="procurement_documents" columnName="note"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="procurement_documents">
+            <column name="note" type="TEXT"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="413-procurement-documents-raw-key-nullable" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="NO">SELECT is_nullable FROM information_schema.columns WHERE table_name = 'procurement_documents' AND column_name = 'raw_object_key' AND table_schema = current_schema()</sqlCheck>
+        </preConditions>
+        <dropNotNullConstraint tableName="procurement_documents" columnName="raw_object_key"
+                               columnDataType="VARCHAR(512)"/>
+    </changeSet>
+</databaseChangeLog>

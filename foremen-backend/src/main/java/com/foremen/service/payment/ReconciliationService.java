@@ -259,7 +259,50 @@ public class ReconciliationService {
     public PaymentScheduleView markTranchePaid(Long trancheId, ManualPayInput in) {
         PaymentTrancheEntity tranche = loadTranche(trancheId);
         PaymentScheduleEntity schedule = tranche.getSchedule();
+        assertImportUnlocked(projectIdOf(schedule));
+        return settleTranche(tranche, schedule, in, true);
+    }
 
+    /**
+     * Import-only (FOR-05-04b R12.2): settles one imported tranche through the same code as
+     * {@link #markTranchePaid} with the date of the workbook row, without the {@code tranchePaid}
+     * notification. Must run inside the import scope of the schedule's project.
+     *
+     * @throws ForemenApiException 409 {@code error.payment.schedule.locked} outside the import scope; 404 when
+     *                             the tranche is not on the schedule
+     */
+    public void settleTrancheForImport(Long scheduleId, Long trancheId, ManualPayInput in) {
+        PaymentScheduleEntity schedule = scheduleId == null ? null
+                : paymentScheduleDao.findById(scheduleId).orElse(null);
+        if (schedule == null) {
+            throw new ForemenApiException(HttpStatus.NOT_FOUND, ENTITY_NOT_FOUND_MESSAGE, scheduleId);
+        }
+        if (!com.foremen.service.gdriveimport.GdriveImportLockGuard.inImportScope(projectIdOf(schedule))) {
+            throw new ForemenApiException(HttpStatus.CONFLICT, "error.payment.schedule.locked");
+        }
+        PaymentTrancheEntity tranche = schedule.getTranches().stream()
+                .filter(t -> t.getId() != null && t.getId().equals(trancheId)).findFirst()
+                .orElseThrow(() -> new ForemenApiException(HttpStatus.NOT_FOUND, ENTITY_NOT_FOUND_MESSAGE,
+                        trancheId));
+        settleTranche(tranche, schedule, in, false);
+    }
+
+    /** FOR-05-04b (R3.3): whole-project lock of a Drive import; optional so unit tests may omit it. */
+    private com.foremen.service.gdriveimport.GdriveImportLockGuard importLockGuard;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setImportLockGuard(com.foremen.service.gdriveimport.GdriveImportLockGuard importLockGuard) {
+        this.importLockGuard = importLockGuard;
+    }
+
+    private void assertImportUnlocked(Long projectId) {
+        if (importLockGuard != null) {
+            importLockGuard.assertUnlocked(projectId);
+        }
+    }
+
+    private PaymentScheduleView settleTranche(PaymentTrancheEntity tranche, PaymentScheduleEntity schedule,
+                                              ManualPayInput in, boolean notify) {
         BigDecimal amountGross = scale(nz(tranche.getAmountGross()));
         BigDecimal paidGross = scale(nz(tranche.getPaidGross()));
         BigDecimal remaining = amountGross.subtract(paidGross);
@@ -291,8 +334,10 @@ public class ReconciliationService {
 
         // R5.12: a manual settlement triggers the same downstream notifications as any confirmed one —
         // the tranchePaid notification (R9.2 row 2), staged for the AFTER_COMMIT emitter (task 5.6).
-        eventPublisher.publishEvent(new TranchePaidEvent(
-                tranche.getId(), saved.getId(), projectIdOf(saved)));
+        if (notify) {
+            eventPublisher.publishEvent(new TranchePaidEvent(
+                    tranche.getId(), saved.getId(), projectIdOf(saved)));
+        }
         return toView(saved);
     }
 

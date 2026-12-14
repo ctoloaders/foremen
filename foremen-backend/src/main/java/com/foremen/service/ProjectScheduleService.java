@@ -241,6 +241,14 @@ public class ProjectScheduleService
         this.entityManager = entityManager;
     }
 
+    /** FOR-05-04b (R3.3): whole-project lock of a Drive import; optional so unit tests may omit it. */
+    private com.foremen.service.gdriveimport.GdriveImportLockGuard importLockGuard;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setImportLockGuard(com.foremen.service.gdriveimport.GdriveImportLockGuard importLockGuard) {
+        this.importLockGuard = importLockGuard;
+    }
+
     // --- CRUD plumbing (inherited from AdminService via ProjectScopedService) ---
 
     @Override
@@ -349,6 +357,14 @@ public class ProjectScheduleService
      *                             {@code Schedule_Locked_Status}
      */
     void assertEditable(ProjectEntity project) {
+        // FOR-05-04b (R3.3): a manual write is refused while a Drive import runs; the import's own writes pass
+        // and may also run while its offer section has already moved the project on (R9.4).
+        if (importLockGuard != null) {
+            importLockGuard.assertUnlocked(project.getId());
+            if (importLockGuard.isImporting(project.getId())) {
+                return;
+            }
+        }
         if (!EDITABLE_STATUSES.contains(project.getStatus())) {
             throw new ForemenApiException(HttpStatus.CONFLICT, SCHEDULE_LOCKED_MESSAGE);
         }

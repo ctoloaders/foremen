@@ -137,6 +137,26 @@ public class PurchaseRequestService implements ProjectScopedService<PurchaseRequ
                 : base;
     }
 
+    /** FOR-05-04b (R3.3): whole-project lock of a Drive import; optional so unit tests may omit it. */
+    private com.foremen.service.gdriveimport.GdriveImportLockGuard importLockGuard;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setImportLockGuard(com.foremen.service.gdriveimport.GdriveImportLockGuard importLockGuard) {
+        this.importLockGuard = importLockGuard;
+    }
+
+    private void assertImportUnlocked(Long projectId) {
+        if (importLockGuard != null) {
+            importLockGuard.assertUnlocked(projectId);
+        }
+    }
+
+    private void assertImportUnlockedForRequest(Long requestId) {
+        if (importLockGuard != null && requestId != null) {
+            dao.findById(requestId).ifPresent(r -> assertImportUnlocked(r.getProject().getId()));
+        }
+    }
+
     // --- CRUD plumbing ---
 
     @Override
@@ -210,6 +230,7 @@ public class PurchaseRequestService implements ProjectScopedService<PurchaseRequ
         if (projectId == null || !projectDao.existsById(projectId)) {
             throw new ForemenApiException(HttpStatus.NOT_FOUND, ENTITY_NOT_FOUND_MESSAGE, projectId);
         }
+        assertImportUnlocked(projectId);
         assertCallerMayUseProject(projectId);
         validateDeliveryCategory(model.getDeliveryCategoryId());
         validateBuyer(model.getAssignedBuyerId());
@@ -217,6 +238,9 @@ public class PurchaseRequestService implements ProjectScopedService<PurchaseRequ
 
     @Override
     public void validateUpdate(PurchaseRequestEntity existing, PurchaseRequestServiceExtendedModel model) {
+        if (existing.getProject() != null) {
+            assertImportUnlocked(existing.getProject().getId());
+        }
         validateDeliveryCategory(model.getDeliveryCategoryId());
         validateBuyer(model.getAssignedBuyerId());
     }
@@ -319,6 +343,7 @@ public class PurchaseRequestService implements ProjectScopedService<PurchaseRequ
     @Transactional
     public void deleteById(Long id) {
         assertProjectAccess(id);
+        assertImportUnlockedForRequest(id);
         requireNoLiveSupply(id);
         unlinkPositions(id);
         ProjectScopedService.super.deleteById(id);
@@ -328,6 +353,7 @@ public class PurchaseRequestService implements ProjectScopedService<PurchaseRequ
     @Transactional
     public void deleteAll(List<Long> ids) {
         ids.forEach(this::assertProjectAccess);
+        ids.forEach(this::assertImportUnlockedForRequest);
         ids.forEach(this::requireNoLiveSupply);
         ids.forEach(this::unlinkPositions);
         ProjectScopedService.super.deleteAll(ids);
@@ -364,6 +390,7 @@ public class PurchaseRequestService implements ProjectScopedService<PurchaseRequ
     @Transactional
     public PurchaseRequestServiceExtendedModel attachPositions(Long requestId, List<Long> positionIds) {
         assertProjectAccess(requestId);
+        assertImportUnlockedForRequest(requestId);
         PurchaseRequestEntity request = requireRequest(requestId);
         Long projectId = request.getProject().getId();
 
@@ -401,6 +428,7 @@ public class PurchaseRequestService implements ProjectScopedService<PurchaseRequ
     @Transactional
     public PurchaseRequestServiceExtendedModel detachPosition(Long requestId, Long positionId) {
         assertProjectAccess(requestId);
+        assertImportUnlockedForRequest(requestId);
         PurchaseRequestEntity request = requireRequest(requestId);
         PurchasePositionEntity position = positionDao.findById(positionId)
                 .filter(p -> p.getPurchaseRequest() != null && Objects.equals(p.getPurchaseRequest().getId(), requestId))

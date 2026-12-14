@@ -36,13 +36,30 @@ public class AiProjectLockGuard {
     private final RoomsImportJobDao jobDao;
 
     /**
+     * FOR-05-04b (Requirement 3.3): the whole-project lock of a Drive import; optional (setter-injected) so
+     * existing unit tests that build the guard with the DAO only keep working.
+     */
+    private com.foremen.service.gdriveimport.GdriveImportLockGuard gdriveLockGuard;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setGdriveLockGuard(com.foremen.service.gdriveimport.GdriveImportLockGuard gdriveLockGuard) {
+        this.gdriveLockGuard = gdriveLockGuard;
+    }
+
+    /**
      * Refuses the write when the project has an active {@code ESTIMATE} job.
      *
      * @param projectId the project being written; {@code null} is ignored
      * @throws ForemenApiException 409 {@code error.project.ai.locked} with params {@code jobId}, {@code stage}
      */
     public void assertUnlocked(Long projectId) {
-        if (projectId == null || projectId.equals(BYPASS_PROJECT.get())) {
+        if (projectId == null) {
+            return;
+        }
+        if (gdriveLockGuard != null) {
+            gdriveLockGuard.assertUnlocked(projectId);
+        }
+        if (projectId.equals(BYPASS_PROJECT.get())) {
             return;
         }
         jobDao.findActiveEstimateJob(projectId).ifPresent(job -> {
@@ -62,6 +79,9 @@ public class AiProjectLockGuard {
         }
         if (projectId == null) {
             return;
+        }
+        if (gdriveLockGuard != null) {
+            gdriveLockGuard.assertUnlocked(projectId);
         }
         jobDao.findActiveEstimateJob(projectId).ifPresent(job -> {
             if (!job.getId().equals(context.jobId()) || !projectId.equals(context.projectId())) {

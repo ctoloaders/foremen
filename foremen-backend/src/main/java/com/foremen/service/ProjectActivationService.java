@@ -146,6 +146,40 @@ public class ProjectActivationService {
         return projectServiceMapper.toServiceExtendedModel(saved);
     }
 
+    /**
+     * FOR-05-04b task 4.4 (Requirement 6.6; design D5, F2): activates the project of a Google Drive import.
+     * The import was authorized when it started and its data describes work already in progress, so only the
+     * readiness gate and the caller access/permission gates are skipped; the status rule and the
+     * {@link ProjectActivatedEvent} (estimate lock) stay as in {@link #activate(Long, boolean)}. No contract
+     * is signed here: the signing path ({@code ProjectActivationSignal}) is not involved.
+     *
+     * <p>Callable only inside the import bypass scope of the project; elsewhere it fails with the
+     * illegal-transition error, so the gated activation stays the only way for normal callers.
+     *
+     * @param projectId the project the import owns
+     * @return the project, now {@code ACTIVE} (unchanged when it already was)
+     * @throws ForemenApiException 409 {@code error.project.status.illegalTransition} outside the import scope
+     *                             or from a status that is not pre-activation; 404 when the project is missing
+     */
+    public ProjectServiceExtendedModel activateForImport(Long projectId) {
+        if (!com.foremen.service.gdriveimport.GdriveImportLockGuard.inImportScope(projectId)) {
+            throw new ForemenApiException(HttpStatus.CONFLICT, ILLEGAL_TRANSITION_MESSAGE);
+        }
+        ProjectEntity project = projectDao.findById(projectId).orElseThrow(() -> notFound(projectId));
+        if (project.getStatus() == ProjectStatus.ACTIVE) {
+            return projectServiceMapper.toServiceExtendedModel(project);
+        }
+        if (!project.getStatus().isPreActivation()) {
+            throw new ForemenApiException(HttpStatus.CONFLICT, ILLEGAL_TRANSITION_MESSAGE);
+        }
+        project.setStatus(ProjectStatus.ACTIVE);
+        ProjectEntity saved = projectDao.save(project);
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(new ProjectActivatedEvent(saved.getId()));
+        }
+        return projectServiceMapper.toServiceExtendedModel(saved);
+    }
+
     /** FOR-11-06: optional so the existing constructor (and tests) keep working. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setEventPublisher(org.springframework.context.ApplicationEventPublisher eventPublisher) {

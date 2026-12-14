@@ -22,6 +22,10 @@ public class EstimateSyncOnActivation {
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onProjectActivated(ProjectActivatedEvent event) {
+        if (com.foremen.service.gdriveimport.GdriveImportLockGuard.inImportScope(event.projectId())) {
+            // FOR-05-04b (D5): the import writes its own purchase requests; the estimate sync would duplicate them.
+            return;
+        }
         try {
             EstimateSyncSummary summary = syncService.syncInNewTransaction(event.projectId());
             log.info("Estimate sync after activation of project {}: {}", event.projectId(), summary);

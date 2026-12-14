@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+        FOR-05-04b (Requirements 3.2, 3.6, 8.3, 11.6, 18.1, 21.8; design B7): Google Drive project import.
+          - gdrive_import_jobs     : one job per import; a partial unique index allows ONE non-terminal
+                                     (QUEUED / RUNNING) job per project.
+          - gdrive_import_sections : one row per workbook section; UNIQUE (job_id, code).
+          - users.imported                  : marks a worker created by the import (sign-in stays blocked).
+          - procurement_documents.imported  : marks a document created by the import (skips OCR).
+        No resource seed: these are technical tables behind the existing PROJECTS permission (design D9).
+        Idempotent: tableExists / columnExists guards with onFail="MARK_RAN".
+        Registered LAST in changelog.xml, after 411.
+    -->
+    <changeSet id="412-create-gdrive-import-jobs" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="gdrive_import_jobs"/>
+            </not>
+        </preConditions>
+        <createTable tableName="gdrive_import_jobs">
+            <column name="id" type="BIGSERIAL" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="project_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_by_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="file_id" type="VARCHAR(128)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="file_name" type="VARCHAR(512)"/>
+            <!-- GdriveImportStatus persisted as its name. -->
+            <column name="status" type="VARCHAR(40)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="cancel_requested" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <!-- Job-level part of the report and the review, written at the end. -->
+            <column name="report" type="JSONB"/>
+            <column name="failure_code" type="VARCHAR(120)"/>
+            <column name="started_at" type="TIMESTAMP"/>
+            <column name="finished_at" type="TIMESTAMP"/>
+            <column name="created_date" type="TIMESTAMP" defaultValueComputed="NOW()">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_by" type="VARCHAR(255)"/>
+            <column name="updated_date" type="TIMESTAMP"/>
+            <column name="updated_by" type="VARCHAR(255)"/>
+        </createTable>
+        <addForeignKeyConstraint
+            constraintName="fk_gdrive_import_jobs_project"
+            baseTableName="gdrive_import_jobs"
+            baseColumnNames="project_id"
+            referencedTableName="projects"
+            referencedColumnNames="id"
+            onDelete="CASCADE"/>
+        <addForeignKeyConstraint
+            constraintName="fk_gdrive_import_jobs_created_by"
+            baseTableName="gdrive_import_jobs"
+            baseColumnNames="created_by_id"
+            referencedTableName="users"
+            referencedColumnNames="id"/>
+        <!-- One non-terminal job per project (the lock is derived from this row). -->
+        <sql dbms="postgresql">
+            CREATE UNIQUE INDEX uq_gdrive_import_jobs_active_project
+                ON gdrive_import_jobs (project_id)
+                WHERE status IN ('QUEUED', 'RUNNING')
+        </sql>
+        <createIndex tableName="gdrive_import_jobs" indexName="ix_gdrive_import_jobs_project">
+            <column name="project_id"/>
+        </createIndex>
+        <createIndex tableName="gdrive_import_jobs" indexName="ix_gdrive_import_jobs_status">
+            <column name="status"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="412-create-gdrive-import-sections" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="gdrive_import_sections"/>
+            </not>
+        </preConditions>
+        <createTable tableName="gdrive_import_sections">
+            <column name="id" type="BIGSERIAL" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="job_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="code" type="VARCHAR(40)">
+                <constraints nullable="false"/>
+            </column>
+            <!-- GdriveImportSectionStatus / GdriveImportSectionStage persisted as their names. -->
+            <column name="status" type="VARCHAR(40)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="stage" type="VARCHAR(40)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="total" type="INT"/>
+            <column name="done" type="INT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="succeeded" type="INT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="warned" type="INT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="skipped" type="INT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="failed" type="INT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="secondary_code" type="VARCHAR(40)"/>
+            <column name="secondary_done" type="INT"/>
+            <column name="secondary_total" type="INT"/>
+            <column name="parse_method" type="VARCHAR(10)"/>
+            <column name="failure_code" type="VARCHAR(120)"/>
+            <!-- The section part of the report (validators, checkpoints, lists). -->
+            <column name="part" type="JSONB"/>
+            <column name="started_at" type="TIMESTAMP"/>
+            <column name="finished_at" type="TIMESTAMP"/>
+            <column name="created_date" type="TIMESTAMP" defaultValueComputed="NOW()">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_by" type="VARCHAR(255)"/>
+            <column name="updated_date" type="TIMESTAMP"/>
+            <column name="updated_by" type="VARCHAR(255)"/>
+        </createTable>
+        <addForeignKeyConstraint
+            constraintName="fk_gdrive_import_sections_job"
+            baseTableName="gdrive_import_sections"
+            baseColumnNames="job_id"
+            referencedTableName="gdrive_import_jobs"
+            referencedColumnNames="id"
+            onDelete="CASCADE"/>
+        <addUniqueConstraint
+            tableName="gdrive_import_sections"
+            columnNames="job_id, code"
+            constraintName="uq_gdrive_import_sections_job_code"/>
+    </changeSet>
+
+    <changeSet id="412-users-imported" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="users" columnName="imported"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="users">
+            <column name="imported" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="412-procurement-documents-imported" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="procurement_documents" columnName="imported"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="procurement_documents">
+            <column name="imported" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

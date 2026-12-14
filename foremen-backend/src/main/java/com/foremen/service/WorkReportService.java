@@ -158,6 +158,20 @@ public class WorkReportService
         this.eventPublisher = eventPublisher;
     }
 
+    /** FOR-05-04b (R3.3): whole-project lock of a Drive import; optional so unit tests may omit it. */
+    private com.foremen.service.gdriveimport.GdriveImportLockGuard importLockGuard;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setImportLockGuard(com.foremen.service.gdriveimport.GdriveImportLockGuard importLockGuard) {
+        this.importLockGuard = importLockGuard;
+    }
+
+    private void assertImportUnlocked(Long projectId) {
+        if (importLockGuard != null) {
+            importLockGuard.assertUnlocked(projectId);
+        }
+    }
+
     // --- CRUD plumbing (inherited from AdminService via ProjectScopedService) ---
 
     @Override
@@ -251,6 +265,7 @@ public class WorkReportService
     public WorkReportServiceExtendedModel create(WorkReportServiceExtendedModel model) {
         UserEntity author = requireAuthor();
         Long projectId = model.getProjectId();
+        assertImportUnlocked(projectId);
         String authorRole = projectRoleCode(author.getId(), projectId);
 
         // R10.7 (amended, bug-report Round 6): a MANAGER may author a report for any covered worker of
@@ -293,6 +308,45 @@ public class WorkReportService
         if (!fastPath) {
             publishNotification(WorkReportNotificationEvent.Trigger.SUBMITTED, saved, null);
         }
+        return serviceMapper.toServiceExtendedModel(saved);
+    }
+
+    /**
+     * FOR-05-04b task 4.8 (Requirements 10.1 to 10.4) - creates one work report of a Google Drive import. Only
+     * the import's own thread may call it. The report is always {@code SUBMITTED} (never the foreman fast
+     * path, so it is not approved and produces no payroll), no notification is published (Requirement 8.6
+     * style: the import notifies nobody), the author is the importing user, the client price is the estimate
+     * line price (as in {@link #create}) and the payroll base is the price of the worker's sheet.
+     *
+     * @param payrollBasePrice the worker-sheet price; {@code null} keeps the work's internal price
+     * @param rows             absolute room rows (already split by the caller)
+     */
+    @Transactional
+    public WorkReportServiceExtendedModel createImported(Long projectId, Long workItemId, Long workerId,
+                                                         LocalDate performedFrom, LocalDate performedTo,
+                                                         BigDecimal payrollBasePrice, String note,
+                                                         List<WorkReportRoomModel> rows) {
+        if (!com.foremen.service.gdriveimport.GdriveImportLockGuard.inImportScope(projectId)) {
+            throw new ForemenApiException(HttpStatus.CONFLICT, STATUS_ILLEGAL_TRANSITION);
+        }
+        assertImportUnlocked(projectId);
+        UserEntity author = requireAuthor();
+        WorkReportEntity entity = new WorkReportEntity();
+        entity.setProject(reference(ProjectEntity.class, projectId));
+        entity.setWorkItem(reference(WorkItemEntity.class, workItemId));
+        entity.setWorker(reference(UserEntity.class, workerId));
+        entity.setAuthor(author);
+        entity.setPerformedFrom(performedFrom);
+        entity.setPerformedTo(performedTo);
+        entity.setNote(note);
+        assembleReport(entity, projectId, workItemId, workerId, rows);
+        if (payrollBasePrice != null) {
+            entity.setPayrollBasePrice(payrollBasePrice);
+        }
+        entity.setStatus(WorkReportStatus.SUBMITTED);
+        WorkReportEntity saved = workReportDao.save(entity);
+        entityManager.flush();
+        saveAudit(null, saved, "CREATE");
         return serviceMapper.toServiceExtendedModel(saved);
     }
 
@@ -461,6 +515,7 @@ public class WorkReportService
         assertProjectAccess(id);
         WorkReportEntity existing = workReportDao.findById(id)
                 .orElseThrow(() -> new ForemenApiException(HttpStatus.NOT_FOUND, NOT_FOUND_MESSAGE, id));
+        assertImportUnlocked(existing.getProject() == null ? null : existing.getProject().getId());
         String before = serializeEntity(existing);
         validateUpdate(existing, model);
 
@@ -507,6 +562,7 @@ public class WorkReportService
         WorkReportEntity existing = workReportDao.findById(id)
                 .orElseThrow(() -> new ForemenApiException(HttpStatus.NOT_FOUND, NOT_FOUND_MESSAGE, id));
         assertCallerOwnsIfWorker(existing);
+        assertImportUnlocked(existing.getProject() == null ? null : existing.getProject().getId());
         saveAudit(existing, null, "DELETE");
         workReportDao.deleteById(id);
         entityManager.flush();
@@ -1175,8 +1231,10 @@ public class WorkReportService
     /** Loads a report for a review transition, applying the project-scope access guard first (404). */
     private WorkReportEntity loadForReview(Long id) {
         assertProjectAccess(id);
-        return workReportDao.findById(id)
+        WorkReportEntity report = workReportDao.findById(id)
                 .orElseThrow(() -> new ForemenApiException(HttpStatus.NOT_FOUND, NOT_FOUND_MESSAGE, id));
+        assertImportUnlocked(report.getProject() == null ? null : report.getProject().getId());
+        return report;
     }
 
     /**

@@ -102,6 +102,68 @@ public class ManualSchedulerService {
         this.entityManager = entityManager;
     }
 
+    /** FOR-05-04b (R3.3): whole-project lock of a Drive import; optional so unit tests may omit it. */
+    private com.foremen.service.gdriveimport.GdriveImportLockGuard importLockGuard;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setImportLockGuard(com.foremen.service.gdriveimport.GdriveImportLockGuard importLockGuard) {
+        this.importLockGuard = importLockGuard;
+    }
+
+    private void assertImportUnlocked(PaymentScheduleEntity schedule) {
+        if (importLockGuard != null) {
+            importLockGuard.assertUnlocked(schedule.getProject() == null ? null : schedule.getProject().getId());
+        }
+    }
+
+    // --- Google Drive import (FOR-05-04b R12.1, R12.4) ---
+
+    /** Longest note the unified payment row holds. */
+    private static final int MAX_NOTE = 1000;
+
+    /**
+     * Import-only: appends one tranche of the workbook's payment list to the schedule and returns its id. The
+     * tranche takes the next {@code seqNo} (the sheet order), carries {@code note} (the percent of the plan and
+     * the sheet text) and has its status derived; {@code basisGross} and the schedule status are left to the
+     * import ({@link PaymentScheduleService#createForImport}, {@link PaymentScheduleService#publishForImport}).
+     *
+     * @throws ForemenApiException 409 {@code error.payment.schedule.locked} outside the import scope of the
+     *                             schedule's project; 422 {@code error.payment.tranche.invalid} on a bad amount
+     *                             or date
+     */
+    public Long addTrancheForImport(Long scheduleId, BigDecimal amountGross, LocalDate dueDate, String note) {
+        PaymentScheduleEntity schedule = scheduleId == null ? null
+                : paymentScheduleDao.findById(scheduleId).orElse(null);
+        if (schedule == null) {
+            throw notFound(scheduleId);
+        }
+        Long projectId = schedule.getProject() == null ? null : schedule.getProject().getId();
+        if (!com.foremen.service.gdriveimport.GdriveImportLockGuard.inImportScope(projectId)) {
+            throw new ForemenApiException(HttpStatus.CONFLICT, SCHEDULE_LOCKED_MESSAGE);
+        }
+        validate(new AddTrancheInput(amountGross, dueDate));
+
+        PaymentTrancheEntity tranche = newTranche(schedule, amountGross, dueDate);
+        int next = 1;
+        for (PaymentTrancheEntity t : schedule.getTranches()) {
+            next = Math.max(next, (t.getSeqNo() == null ? 0 : t.getSeqNo()) + 1);
+        }
+        tranche.setSeqNo(next);
+        if (note != null && !note.isBlank()) {
+            tranche.getPayment().setNote(note.length() <= MAX_NOTE ? note : note.substring(0, MAX_NOTE));
+        }
+        schedule.getTranches().add(tranche);
+        Instant now = Instant.now();
+        tranche.setStatus(trancheStatusDeriver.derive(BigDecimal.ZERO, scale(amountGross), dueDate, now));
+        PaymentScheduleEntity saved = paymentScheduleDao.save(schedule);
+        entityManager.flush();
+        // the saved aggregate may hold the managed copy of the new tranche: read the id from it by seqNo
+        final int seqNo = next;
+        return saved.getTranches().stream().filter(t -> t.getSeqNo() != null && t.getSeqNo() == seqNo)
+                .map(PaymentTrancheEntity::getId).filter(java.util.Objects::nonNull).findFirst()
+                .orElseThrow(() -> notFound(scheduleId));
+    }
+
     // --- DRAFT structural edits (Requirements 3.1, 3.2) ---
 
     /**
@@ -428,6 +490,7 @@ public class ManualSchedulerService {
         if (schedule == null) {
             throw notFound(scheduleId);
         }
+        assertImportUnlocked(schedule); // every caller of this gate is a write
         if (!isCallerAdmin()) {
             Long userId = callerUserId();
             Set<Long> allowed = userId == null ? null : projectAccessCache.get(userId);

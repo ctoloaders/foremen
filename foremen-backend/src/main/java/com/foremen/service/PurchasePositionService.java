@@ -155,6 +155,24 @@ public class PurchasePositionService implements ProjectScopedService<PurchasePos
         this.proformaLineDao = proformaLineDao;
     }
 
+    /** FOR-05-04b (R3.3): whole-project lock of a Drive import; optional so unit tests may omit it. */
+    private com.foremen.service.gdriveimport.GdriveImportLockGuard importLockGuard;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setImportLockGuard(com.foremen.service.gdriveimport.GdriveImportLockGuard importLockGuard) {
+        this.importLockGuard = importLockGuard;
+    }
+
+    private void assertImportUnlocked(Long projectId) {
+        if (importLockGuard != null) {
+            importLockGuard.assertUnlocked(projectId);
+        }
+    }
+
+    private boolean isImporting(Long projectId) {
+        return importLockGuard != null && importLockGuard.isImporting(projectId);
+    }
+
     // --- CRUD plumbing ---
 
     @Override
@@ -318,11 +336,13 @@ public class PurchasePositionService implements ProjectScopedService<PurchasePos
         if (projectId == null) {
             throw new ForemenApiException(HttpStatus.NOT_FOUND, ENTITY_NOT_FOUND, "projectId", null);
         }
+        assertImportUnlocked(projectId);
         requireProjectAccess(projectId);
         ProjectEntity project = projectDao.findById(projectId)
                 .orElseThrow(() -> new ForemenApiException(
                         HttpStatus.NOT_FOUND, ENTITY_NOT_FOUND, "projectId", projectId));
-        if (project.getStatus() != ProjectStatus.ACTIVE) {
+        // The Drive import writes the deliveries while the project is still DRAFT (FOR-05-04b task 4.11).
+        if (project.getStatus() != ProjectStatus.ACTIVE && !isImporting(projectId)) {
             throw new ForemenApiException(HttpStatus.CONFLICT, PROJECT_NOT_ACTIVE);
         }
         if (model.getKind() == null) {
@@ -392,6 +412,9 @@ public class PurchasePositionService implements ProjectScopedService<PurchasePos
 
     @Override
     public void validateUpdate(PurchasePositionEntity existing, PurchasePositionServiceExtendedModel model) {
+        if (existing.getProject() != null) {
+            assertImportUnlocked(existing.getProject().getId());
+        }
         rejectSuppliedSystemFields(model);
         Long existingProjectId = existing.getProject().getId();
         if (model.getProjectId() != null && !Objects.equals(model.getProjectId(), existingProjectId)) {
@@ -555,10 +578,43 @@ public class PurchasePositionService implements ProjectScopedService<PurchasePos
         assertProjectAccess(id);
         PurchasePositionEntity entity = dao.findById(id)
                 .orElseThrow(() -> new ForemenApiException(HttpStatus.NOT_FOUND, ENTITY_NOT_FOUND, id));
+        if (entity.getProject() != null) {
+            assertImportUnlocked(entity.getProject().getId());
+        }
         if (entity.getStatus() != PositionStatus.PLANNED && entity.getStatus() != PositionStatus.CANCELLED) {
             throw new ForemenApiException(HttpStatus.CONFLICT, DELETE_NOT_ALLOWED);
         }
         ProjectScopedService.super.deleteById(id);
+    }
+
+    /**
+     * FOR-05-04b task 4.11 (R13.3, R13.4, R13.6): the Drive import writes the state the workbook already
+     * records for a position it has just created: the request link, the stage and the quantities. This is the
+     * only place besides {@code PositionLifecycleService} that writes {@code status}; it is import-only (the
+     * caller must run inside the import's bypass scope), publishes no status event and creates no receipt,
+     * shipment or stock movement.
+     */
+    @Transactional
+    public void applyImportedState(Long positionId, com.foremen.dao.model.PurchaseRequestEntity request,
+                                   PositionStatus status, BigDecimal orderedQuantity,
+                                   BigDecimal acceptedQuantity) {
+        PurchasePositionEntity position = dao.findById(positionId)
+                .orElseThrow(() -> new ForemenApiException(HttpStatus.NOT_FOUND, NOT_FOUND));
+        Long projectId = position.getProject().getId();
+        if (!isImporting(projectId)) {
+            throw new ForemenApiException(HttpStatus.CONFLICT, ACCESS_DENIED);
+        }
+        String before = serializeEntity(position);
+        position.setStatus(status);
+        position.setOrderedQuantity(orderedQuantity == null ? BigDecimal.ZERO : orderedQuantity);
+        position.setAcceptedQuantity(acceptedQuantity == null ? BigDecimal.ZERO : acceptedQuantity);
+        if (request != null) {
+            position.setPurchaseRequest(request);
+            position.setPlannedDeliveryDate(request.getExpectedDeliveryDate());
+        }
+        PurchasePositionEntity saved = dao.save(position);
+        entityManager.flush();
+        saveAuditWithSnapshot(before, saved, "UPDATE");
     }
 
     /** Batch delete would skip the stage rule; route each id through {@link #deleteById}. */
@@ -572,6 +628,9 @@ public class PurchasePositionService implements ProjectScopedService<PurchasePos
     @Override
     @Transactional
     public void setPropertiesToNull(Long id, Set<String> propertyNames) {
+        if (importLockGuard != null) {
+            dao.findById(id).ifPresent(p -> assertImportUnlocked(p.getProject().getId()));
+        }
         for (String name : propertyNames) {
             if (!CLEARABLE_PROPERTIES.contains(name)) {
                 throw readOnly(name, HttpStatus.BAD_REQUEST);

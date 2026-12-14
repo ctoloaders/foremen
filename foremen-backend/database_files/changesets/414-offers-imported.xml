@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+        FOR-05-04b task 4.4 (Requirement 6.6; design D5, F2): offers.imported marks an offer that the Google
+        Drive import created and approved on its own (no client notification, no signing, no negotiation).
+        FALSE for every existing row. Idempotent: guarded with columnExists and onFail="MARK_RAN".
+    -->
+    <changeSet id="414-offers-imported" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="offers" columnName="imported"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="offers">
+            <column name="imported" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

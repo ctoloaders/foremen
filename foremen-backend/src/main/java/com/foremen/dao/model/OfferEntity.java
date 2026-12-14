@@ -83,6 +83,10 @@ public class OfferEntity extends BaseEntity {
     @Column(name = "ai_generated", nullable = false)
     private boolean aiGenerated = false;
 
+    /** FOR-05-04b (D5): {@code true} for an offer the Google Drive import created and approved itself. */
+    @Column(name = "imported", nullable = false)
+    private boolean imported = false;
+
     /** FOR-05-04: id of the {@code rooms_import_jobs} row that produced this offer; plain id, no FK. */
     @Column(name = "ai_job_id")
     private Long aiJobId;

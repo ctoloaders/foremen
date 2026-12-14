@@ -37,6 +37,13 @@ public class UserEntity extends BaseEntity {
     @Column(name = "identity_document", length = 128)
     private String identityDocument;
 
+    /**
+     * FOR-05-04b (Requirement 8.3) — worker created by a Google Drive import. Such a user has no
+     * credentials and cannot sign in. DB: {@code BOOLEAN NOT NULL DEFAULT false} (changeset 412).
+     */
+    @Column(name = "imported", nullable = false)
+    private boolean imported = false;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "role_id", nullable = false)
     private RoleEntity role;

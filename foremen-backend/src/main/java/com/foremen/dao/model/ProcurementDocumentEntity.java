@@ -60,13 +60,27 @@ public class ProcurementDocumentEntity extends BaseEntity {
     @JoinColumn(name = "expense_category_id")
     private UnplannedExpenseCategoryEntity expenseCategory;
 
+    /**
+     * FOR-05-04b (Requirement 11.6) — document created by a Google Drive import: OCR is skipped and the
+     * UI shows a badge. DB: {@code BOOLEAN NOT NULL DEFAULT false} (changeset 412).
+     */
+    @Column(name = "imported", nullable = false)
+    private boolean imported = false;
+
+    /**
+     * FOR-05-04b (Requirement 11.5) — free note; an imported purchase whose Drive file could not be copied
+     * keeps the original link here. DB: {@code TEXT NULL} (changeset 413).
+     */
+    @Column(name = "note", columnDefinition = "text")
+    private String note;
+
     /** Who uploaded the document (R2.1). */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "uploaded_by_id", nullable = false)
     private UserEntity uploadedBy;
 
     /** ImageStorage object key of the raw upload exactly as received (R2.1). */
-    @Column(name = "raw_object_key", nullable = false, length = 512)
+    @Column(name = "raw_object_key", length = 512)
     private String rawObjectKey;
 
     /** ImageStorage object key of the white-background rendition OCR runs on; null until cleanup runs (R3.0). */

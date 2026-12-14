@@ -119,6 +119,50 @@ public class AmendmentSigningService {
         this.entityManager = entityManager;
     }
 
+    /** FOR-05-04b (R3.3): whole-project lock of a Drive import; optional so unit tests may omit it. */
+    private com.foremen.service.gdriveimport.GdriveImportLockGuard importLockGuard;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setImportLockGuard(com.foremen.service.gdriveimport.GdriveImportLockGuard importLockGuard) {
+        this.importLockGuard = importLockGuard;
+    }
+
+    private void assertImportUnlocked(Long projectId) {
+        if (importLockGuard != null) {
+            importLockGuard.assertUnlocked(projectId);
+        }
+    }
+
+    // --- Import-only entry point (FOR-05-04b task 4.5, Requirement 6.7; design D5, F2) ----------
+
+    /**
+     * Makes an {@code OPEN} amendment {@code EFFECTIVE} on the given date without the signing ceremony.
+     * An imported annex describes work the client has already agreed to on paper, so no signable document
+     * is created, no signer is asked and no amendment notification is published; the amendment keeps its
+     * lines and gets the effective date. Runs only inside the import scope of the amendment's project
+     * ({@link com.foremen.service.gdriveimport.ImportContext#active}), otherwise it refuses with the same
+     * {@code 409 error.amendment.notOpen} as a send to a non-open amendment. The schedule delta of the
+     * normal {@code SIGNED → EFFECTIVE} edge is applied too (an import writes cost lines only, so it is
+     * zero in practice).
+     *
+     * @param amendmentId   the {@code OPEN} amendment with at least one line
+     * @param effectiveDate the date of the annex
+     */
+    public AmendmentServiceExtendedModel markEffectiveForImport(Long amendmentId, LocalDate effectiveDate) {
+        EstimateAmendmentEntity amendment = loadAmendment(amendmentId);
+        if (!com.foremen.service.gdriveimport.GdriveImportLockGuard.inImportScope(projectIdOf(amendment))) {
+            throw new ForemenApiException(HttpStatus.CONFLICT, NOT_OPEN);
+        }
+        assertOpen(amendment);
+        assertNonEmpty(amendment);
+        amendment.setEffectiveDate(java.util.Objects.requireNonNull(effectiveDate, "effectiveDate"));
+        amendment.setStatus(AmendmentStatus.EFFECTIVE);
+        applyScheduleDelta(amendment);
+        EstimateAmendmentEntity saved = amendmentDao.save(amendment);
+        entityManager.flush();
+        return serviceMapper.toServiceExtendedModel(saved);
+    }
+
     // --- Send for signing (Requirement 1) ------------------------------------------------------
 
     /**
@@ -144,6 +188,7 @@ public class AmendmentSigningService {
      */
     public AmendmentServiceExtendedModel sendForSigning(Long amendmentId, SendForSigningOptions options) {
         EstimateAmendmentEntity amendment = loadAmendment(amendmentId);
+        assertImportUnlocked(projectIdOf(amendment));
         assertOpen(amendment);
         assertNonEmpty(amendment);
 

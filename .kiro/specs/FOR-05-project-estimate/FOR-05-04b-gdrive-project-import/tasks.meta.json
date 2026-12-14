@@ -1,0 +1,516 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Liquibase changeset and entities": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266211987
+      },
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266218586
+      }
+    ],
+    "1.2 Dependencies, configuration and runtime image": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266212035
+      },
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266219385
+      }
+    ],
+    "1.3 AI feature registration": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266212084
+      },
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266220307
+      }
+    ],
+    "2.1 `DriveClient` and implementations": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266212131
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797269194292
+      }
+    ],
+    "2.2 `DriveBrowseController`": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266212354
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797269741006
+      }
+    ],
+    "3.1 Python parser foundation and the sheets `Wymiary`, `Suma`, `Oferta`": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266212386
+      },
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266220972
+      },
+      {
+        "executionId": "31e8bd9a-2c89-40a6-9ac9-5eb64eab8aaf",
+        "chatSessionId": "sess_113abb29-a055-4c62-a24c-7cfd31c41d60",
+        "timestamp": 1797268256455
+      },
+      {
+        "executionId": "31e8bd9a-2c89-40a6-9ac9-5eb64eab8aaf",
+        "chatSessionId": "sess_113abb29-a055-4c62-a24c-7cfd31c41d60",
+        "timestamp": 1797268256573
+      },
+      {
+        "executionId": "51ae109c-6457-4c65-bf99-264e3e6be92c",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797268278685
+      },
+      {
+        "executionId": "51ae109c-6457-4c65-bf99-264e3e6be92c",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797268316840
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797268893768
+      }
+    ],
+    "3.2 Parsers `Dodatkowe`, `Harmonogram prac`, workers": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266212420
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797269201255
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797270196573
+      }
+    ],
+    "3.3 Parsers `Mat.`, `Rozliczenie`, `Harmonogram dostaw`": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266212454
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797269207825
+      }
+    ],
+    "3.4 `ScriptRunner` and parse model": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266212488
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797269215252
+      }
+    ],
+    "3.5 Validators": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266212529
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797270296286
+      }
+    ],
+    "3.6 AI re-parse": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266212568
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797270303243
+      }
+    ],
+    "3.7 `SheetParseOrchestrator`": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266212608
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797271216495
+      }
+    ],
+    "4. Import job and section writers (backend)": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266212646
+      }
+    ],
+    "4.1a Section task framework: coordinator, progress and parse cache": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266212684
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797270320846
+      }
+    ],
+    "4.1 Job service, project lock, terminator and sweep": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266212717
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797269222145
+      }
+    ],
+    "4.2 Project and rooms writer": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266212750
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797271224499
+      }
+    ],
+    "4.3 Estimate writer": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266212787
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797272974969
+      }
+    ],
+    "4.4 Offer and import-mode lifecycle": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266212819
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797274423293
+      }
+    ],
+    "4.5 Annex writer": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266212854
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797275283913
+      }
+    ],
+    "4.6 Workers and team writer": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266212885
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797272982454
+      }
+    ],
+    "4.7 Schedule writer": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266212919
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797274430015
+      }
+    ],
+    "4.8 Work reports writer": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266212952
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797275291888
+      }
+    ],
+    "4.9 Materials writer and Drive file copy": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266212986
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797272989951
+      }
+    ],
+    "4.10 Payments writer": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266213017
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797275299810
+      }
+    ],
+    "4.11 Deliveries writer": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266213051
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797272996472
+      }
+    ],
+    "4.12 Report storage and notifications": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266213085
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797270311244
+      }
+    ],
+    "4.13 `GdriveImportController`": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266213118
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797273003359
+      }
+    ],
+    "4.14 Pipeline wiring and backend integration tests": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266213152
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797276919183
+      }
+    ],
+    "5. Frontend (`foremen-frontend`)": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266213188
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797283602161
+      }
+    ],
+    "5.1 i18n keys, types and API client": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266213217
+      },
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266221434
+      },
+      {
+        "executionId": "31e8bd9a-2c89-40a6-9ac9-5eb64eab8aaf",
+        "chatSessionId": "sess_113abb29-a055-4c62-a24c-7cfd31c41d60",
+        "timestamp": 1797268256519
+      },
+      {
+        "executionId": "31e8bd9a-2c89-40a6-9ac9-5eb64eab8aaf",
+        "chatSessionId": "sess_113abb29-a055-4c62-a24c-7cfd31c41d60",
+        "timestamp": 1797268256623
+      },
+      {
+        "executionId": "51ae109c-6457-4c65-bf99-264e3e6be92c",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797268279101
+      },
+      {
+        "executionId": "51ae109c-6457-4c65-bf99-264e3e6be92c",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797268317806
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797268898430
+      }
+    ],
+    "5.2 Create flow option and Drive file browser": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266213241
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797269727489
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797283414530
+      }
+    ],
+    "5.3 Per-section progress panel, banner and project lock in the UI": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266213291
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797269735425
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797283423940
+      }
+    ],
+    "5.4 Frontend flow tests": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266213332
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797271208632
+      }
+    ],
+    "6.1 Docker stack and operations notes": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266213358
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797279696317
+      }
+    ],
+    "7. Author test-cases.md": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266213397
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797279706102
+      }
+    ],
+    "8. Final checkpoint": [
+      {
+        "executionId": "08cfdd90-17aa-4899-9410-fee7c927e16f",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797266213437
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797280226035
+      },
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797283611470
+      }
+    ],
+    "5.3a Report dialog with the review": [
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797270326936
+      }
+    ],
+    "4.12a `ReviewBuilder`: checkpoints, score, verdict and numbered problems": [
+      {
+        "executionId": "4c8769d1-0b0a-4ddc-b458-0f4eae53fe46",
+        "chatSessionId": "sess_95919bc0-2177-4fbc-aa1b-60b0f10bfe7e",
+        "timestamp": 1797271232372
+      }
+    ]
+  }
+}

@@ -100,6 +100,14 @@ public class PaymentTransactionService {
         this.entityManager = entityManager;
     }
 
+    /** FOR-05-04b (R3.3): whole-project lock of a Drive import; optional so unit tests may omit it. */
+    private com.foremen.service.gdriveimport.GdriveImportLockGuard importLockGuard;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setImportLockGuard(com.foremen.service.gdriveimport.GdriveImportLockGuard importLockGuard) {
+        this.importLockGuard = importLockGuard;
+    }
+
     // --- Bank-transfer ingest (R8.3, R8.4, R5.8) ---
 
     /**
@@ -253,6 +261,9 @@ public class PaymentTransactionService {
     public PaymentTransactionDto recordManual(Long scheduleId, ManualTxnInput in) {
         PaymentScheduleEntity schedule = paymentScheduleDao.findById(scheduleId)
                 .orElseThrow(() -> notFound(scheduleId));
+        if (importLockGuard != null && schedule.getProject() != null) {
+            importLockGuard.assertUnlocked(schedule.getProject().getId());
+        }
 
         PaymentTransactionEntity manual = new PaymentTransactionEntity();
         manual.setSchedule(schedule);

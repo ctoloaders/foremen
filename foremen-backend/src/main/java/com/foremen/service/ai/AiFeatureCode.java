@@ -15,6 +15,7 @@ public final class AiFeatureCode {
     public static final String DASHBOARD_WIDGET = "DASHBOARD_WIDGET";
     public static final String TRANSLATION = "TRANSLATION";
     public static final String BANK_CLASSIFIER = "BANK_CLASSIFIER";
+    public static final String GDRIVE_IMPORT_REPARSE = "GDRIVE_IMPORT_REPARSE";
 
     private AiFeatureCode() {
     }

@@ -115,6 +115,22 @@ public class ProjectMemberService
     private final EntityManager entityManager;
     private final NotificationService notificationService;
 
+    /**
+     * FOR-05-04b (Requirement 3.3, task 4.6): the whole-project lock of a Drive import. {@code /api/project-members}
+     * names the project in the body, so the HTTP interceptor does not see it; the service refuses the write
+     * itself. Setter-injected so tests that build the service by constructor keep working.
+     */
+    private com.foremen.service.estimateai.AiProjectLockGuard aiLockGuard;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setAiLockGuard(com.foremen.service.estimateai.AiProjectLockGuard aiLockGuard) {
+        this.aiLockGuard = aiLockGuard;
+    }
+
+    private void assertImportUnlocked(Long projectId) {
+        com.foremen.service.estimateai.AiProjectLockGuard.assertUnlocked(aiLockGuard, projectId);
+    }
+
     public ProjectMemberService(ProjectMemberDao projectMemberDao,
                                 UserDao userDao,
                                 RoleDao roleDao,
@@ -645,6 +661,7 @@ public class ProjectMemberService
                                       Long projectRoleId,
                                       Long workerTypeId,
                                       List<String> submittedTags) {
+        assertImportUnlocked(projectId);
         UserHolder userHolder = new UserHolder();
         TagHolder tagHolder = new TagHolder();
 
@@ -969,6 +986,7 @@ public class ProjectMemberService
      *         (project out of scope); 404 {@code error.project.member.not.found} (no such pair).
      */
     public void remove(Long userId, Long projectId) {
+        assertImportUnlocked(projectId);
         MemberHolder holder = new MemberHolder();
 
         TeamRejectionContext checklist = TeamRejectionContext.builder()
@@ -1063,6 +1081,7 @@ public class ProjectMemberService
                                            Long workerTypeId,
                                            List<String> tags,
                                            List<Long> workCategoryIds) {
+        assertImportUnlocked(projectId);
         // Dispatch order (design §"Attribute_Update dispatch"): status first (Requirement 27).
         if (assignmentStatus != null) {
             return changeAssignmentStatus(userId, projectId, assignmentStatus);
@@ -1909,9 +1928,15 @@ public class ProjectMemberService
         if (isSelfOperation(recipientUserId)) {
             return; // R18.4: no notification for a self-operation.
         }
+        if (com.foremen.service.gdriveimport.GdriveImportLockGuard.inImportScope(projectId)) {
+            return; // FOR-05-04b R8.6: the import's own team writes notify nobody.
+        }
         try {
-            Locale locale = userDao.findById(recipientUserId)
-                    .map(UserEntity::getLocale).orElse(null);
+            UserEntity recipient = userDao.findById(recipientUserId).orElse(null);
+            if (recipient != null && recipient.isImported() && recipient.getPasswordHash() == null) {
+                return; // FOR-05-04b R8.6: an imported worker without credentials is never notified.
+            }
+            Locale locale = recipient == null ? null : recipient.getLocale();
             notificationService.create(recipientUserId, type,
                     teamParams(projectId, detail, locale), null, deepLink);
         } catch (Exception e) {

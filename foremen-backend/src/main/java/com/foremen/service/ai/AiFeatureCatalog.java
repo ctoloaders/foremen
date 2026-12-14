@@ -16,6 +16,7 @@ import com.foremen.service.bank.detect.BankAiProperties;
 import com.foremen.service.bank.detect.GeminiBankTransactionClassifier;
 import com.foremen.service.dashboard.ai.WidgetDraftPrompts;
 import com.foremen.service.estimateai.ai.EstimateAiPrompts;
+import com.foremen.service.gdriveimport.ai.GdriveImportPrompts;
 import com.foremen.service.ocr.OcrHelpers;
 import com.foremen.service.procurement.ProjectMaterialAiService;
 import com.foremen.service.roomsimport.ai.RoomsImportPrompts;
@@ -84,7 +85,13 @@ public class AiFeatureCatalog {
                         "Системная инструкция классификатора банковской проводки. Тест возвращает сырой ответ.",
                         "Instrukcja systemowa klasyfikatora operacji bankowej. Test zwraca surową odpowiedź.",
                         true, 80, bank::model, () -> GeminiBankTransactionClassifier.INSTRUCTIONS,
-                        endpoint(bank.apiKey(), bank.project(), bank.location(), null, bank.credentialsLocation())));
+                        endpoint(bank.apiKey(), bank.project(), bank.location(), null, bank.credentialsLocation())),
+                def(AiFeatureCode.GDRIVE_IMPORT_REPARSE, "Импорт из Google Drive: повторный разбор",
+                        "Import z Google Drive: ponowny odczyt",
+                        "Системная инструкция повторного разбора листа книги, если скрипт не прошёл проверки. Нужны данные листа, поэтому тест недоступен. Модель общая со сметой.",
+                        "Instrukcja systemowa ponownego odczytu arkusza, gdy skrypt nie przeszedł walidacji. Wymaga danych arkusza, więc test jest niedostępny. Model jest wspólny z kosztorysem.",
+                        false, 90, () -> estimate.llm().model(), GdriveImportPrompts::reparseSystem,
+                        endpoint(estimate)));
     }
 
     public List<Definition> definitions() {

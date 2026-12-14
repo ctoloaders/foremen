@@ -533,6 +533,11 @@ public class ProcurementDocumentService
             assertProjectActive(document.getProject().getId());
         }
 
+        // FOR-05-04b R11.6 — a document created by the Drive import is never OCR'd (it may have no file).
+        if (document.isImported()) {
+            throw new ForemenApiException(HttpStatus.CONFLICT, NOT_FOUND_MESSAGE, id);
+        }
+
         // R8.1 — only FAILED or PARSED documents are re-processable.
         if (document.getStatus() != ProcessingStatus.FAILED
                 && document.getStatus() != ProcessingStatus.PARSED) {

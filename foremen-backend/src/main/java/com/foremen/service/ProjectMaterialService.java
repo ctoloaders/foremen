@@ -90,6 +90,14 @@ public class ProjectMaterialService implements ProjectScopedService<ProjectMater
         this.imageStorage = imageStorage;
     }
 
+    /** FOR-05-04b (R3.3): whole-project lock of a Drive import; optional so unit tests may omit it. */
+    private com.foremen.service.gdriveimport.GdriveImportLockGuard importLockGuard;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setImportLockGuard(com.foremen.service.gdriveimport.GdriveImportLockGuard importLockGuard) {
+        this.importLockGuard = importLockGuard;
+    }
+
     // --- CRUD plumbing ---
 
     @Override
@@ -150,7 +158,12 @@ public class ProjectMaterialService implements ProjectScopedService<ProjectMater
         ProjectEntity project = projectDao.findById(projectId)
                 .orElseThrow(() -> new ForemenApiException(
                         HttpStatus.NOT_FOUND, ENTITY_NOT_FOUND_MESSAGE, "projectId", projectId));
-        if (project.getStatus() != ProjectStatus.ACTIVE) {
+        if (importLockGuard != null) {
+            importLockGuard.assertUnlocked(projectId);
+        }
+        // The Drive import writes the deliveries' materials while the project is still DRAFT (FOR-05-04b 4.11).
+        boolean importing = importLockGuard != null && importLockGuard.isImporting(projectId);
+        if (project.getStatus() != ProjectStatus.ACTIVE && !importing) {
             throw new ForemenApiException(HttpStatus.CONFLICT, PROJECT_NOT_ACTIVE_MESSAGE);
         }
         validateSeller(model);

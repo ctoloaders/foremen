@@ -151,6 +151,24 @@ public class PaymentScheduleService
         this.eventPublisher = eventPublisher;
     }
 
+    /** FOR-05-04b (R3.3): whole-project lock of a Drive import; optional so unit tests may omit it. */
+    private com.foremen.service.gdriveimport.GdriveImportLockGuard importLockGuard;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setImportLockGuard(com.foremen.service.gdriveimport.GdriveImportLockGuard importLockGuard) {
+        this.importLockGuard = importLockGuard;
+    }
+
+    private void assertImportUnlocked(Long projectId) {
+        if (importLockGuard != null) {
+            importLockGuard.assertUnlocked(projectId);
+        }
+    }
+
+    private void assertImportUnlocked(PaymentScheduleEntity schedule) {
+        assertImportUnlocked(schedule.getProject() == null ? null : schedule.getProject().getId());
+    }
+
     // --- CRUD plumbing (inherited from AdminService via ProjectScopedService) ---
 
     @Override
@@ -222,6 +240,7 @@ public class PaymentScheduleService
      */
     public PaymentScheduleView create(CreateScheduleRequest req) {
         Long projectId = req == null ? null : req.projectId();
+        assertImportUnlocked(projectId);
         ProjectEntity project = loadAccessibleProject(projectId);
 
         // R1.1: at most one schedule per project (UNIQUE project_id).
@@ -248,6 +267,59 @@ public class PaymentScheduleService
         return toView(saved);
     }
 
+    // --- Google Drive import (FOR-05-04b R12.1, R12.4) ---
+
+    /**
+     * Import-only: creates the project's {@code DRAFT} schedule with an explicit basis (the total gross of the
+     * workbook's {@code Rozliczenie}), not the approved-offer total, and returns its id. The import's own call
+     * does not go through the caller project-access gate: the job's user created the project.
+     *
+     * @throws ForemenApiException 409 {@code error.payment.schedule.locked} outside the import scope of the
+     *                             project; 409 {@code error.payment.schedule.exists} when one exists
+     */
+    public Long createForImport(Long projectId, BigDecimal basisGross) {
+        assertImportScope(projectId);
+        if (paymentScheduleDao.findByProjectId(projectId).isPresent()) {
+            throw new ForemenApiException(HttpStatus.CONFLICT, SCHEDULE_EXISTS_MESSAGE);
+        }
+        ProjectEntity project = projectDao.findById(projectId).orElseThrow(() -> notFound(projectId));
+        PaymentScheduleEntity schedule = new PaymentScheduleEntity();
+        schedule.setProject(project);
+        schedule.setCurrency(resolveCurrency(projectId));
+        schedule.setBasisGross(scale(basisGross == null || basisGross.signum() < 0 ? BigDecimal.ZERO : basisGross));
+        schedule.setSource(ScheduleSource.MANUAL);
+        schedule.setStatus(ScheduleStatus.DRAFT);
+        schedule.setUnallocatedCredit(BigDecimal.ZERO);
+        PaymentScheduleEntity saved = paymentScheduleDao.save(schedule);
+        entityManager.flush();
+        return saved.getId();
+    }
+
+    /**
+     * Import-only: moves the imported schedule to {@code PUBLISHED} and derives the tranche and schedule
+     * statuses ({@code SETTLED} when every tranche is paid). Unlike {@link #publish} it does not demand that the
+     * tranches add up to the basis (the workbook decides, the difference is reported by the import) and it
+     * raises no {@code SchedulePublishedEvent}, so the client is not notified. Idempotent.
+     */
+    public void publishForImport(Long scheduleId) {
+        PaymentScheduleEntity schedule = paymentScheduleDao.findById(scheduleId)
+                .orElseThrow(() -> notFound(scheduleId));
+        assertImportScope(schedule.getProject() == null ? null : schedule.getProject().getId());
+        if (schedule.getTranches().isEmpty()) {
+            return;
+        }
+        schedule.setStatus(ScheduleStatus.PUBLISHED);
+        rederiveStatuses(schedule);
+        paymentScheduleDao.save(schedule);
+        entityManager.flush();
+    }
+
+    private static void assertImportScope(Long projectId) {
+        if (!com.foremen.service.gdriveimport.GdriveImportLockGuard.inImportScope(projectId)) {
+            throw new ForemenApiException(HttpStatus.CONFLICT, SCHEDULE_LOCKED_MESSAGE);
+        }
+    }
+
     // --- Lifecycle: generate (R2, R2.6, R1.5) ---
 
     /**
@@ -267,6 +339,7 @@ public class PaymentScheduleService
      */
     public PaymentScheduleView generate(Long scheduleId, GenerateRequest in) {
         PaymentScheduleEntity schedule = resolveInScope(scheduleId);
+        assertImportUnlocked(schedule);
         // R1.5: the generator is a full structural edit — DRAFT only.
         if (schedule.getStatus() != ScheduleStatus.DRAFT) {
             throw new ForemenApiException(HttpStatus.CONFLICT, SCHEDULE_LOCKED_MESSAGE);
@@ -343,6 +416,7 @@ public class PaymentScheduleService
      */
     public PaymentScheduleView publish(Long scheduleId) {
         PaymentScheduleEntity schedule = resolveInScope(scheduleId);
+        assertImportUnlocked(schedule);
 
         // Idempotent: an already-published (or settled) schedule stays published.
         if (schedule.getStatus() != ScheduleStatus.DRAFT) {
@@ -390,6 +464,7 @@ public class PaymentScheduleService
      */
     public PaymentScheduleView rePlan(Long scheduleId, RePlanRequest in) {
         PaymentScheduleEntity schedule = resolveInScope(scheduleId);
+        assertImportUnlocked(schedule);
         // Re-plan is a PUBLISHED-stage operation; a DRAFT schedule is structurally edited instead.
         if (schedule.getStatus() == ScheduleStatus.DRAFT) {
             throw new ForemenApiException(HttpStatus.CONFLICT, SCHEDULE_LOCKED_MESSAGE);
@@ -601,6 +676,7 @@ public class PaymentScheduleService
      */
     @Transactional
     public PaymentScheduleView acceptOffer(Long projectId, Long offerId) {
+        assertImportUnlocked(projectId);
         loadAccessibleProject(projectId);
         BigDecimal total = offerTotal(offerId, projectId);
         offerService.acceptForSchedule(offerId);

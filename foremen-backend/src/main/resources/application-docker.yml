@@ -34,3 +34,9 @@ foremen:
   estimate-ai:
     llm:
       stub: ${FOREMEN_ESTIMATE_AI_LLM_STUB:${foremen.rooms-import.llm.stub:true}}
+  # FOR-05-04b: docker stack serves Drive fixtures and a stub AI client (no real Google calls).
+  gdrive-import:
+    drive-stub: ${FOREMEN_GDRIVE_IMPORT_DRIVE_STUB:true}
+    ai-stub: ${FOREMEN_GDRIVE_IMPORT_AI_STUB:true}
+    # Workbooks served by the stub Drive: the compose volume mounted at /gdrive-stub (docs/ by default).
+    drive-stub-pattern: ${FOREMEN_GDRIVE_IMPORT_DRIVE_STUB_PATTERN:file:/gdrive-stub/*.xlsx}

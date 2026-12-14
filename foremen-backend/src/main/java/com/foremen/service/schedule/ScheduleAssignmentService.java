@@ -79,6 +79,14 @@ public class ScheduleAssignmentService {
 
     private static final ObjectMapper AUDIT_JSON = new ObjectMapper();
 
+    /** FOR-05-04b (R3.3): whole-project lock of a Drive import; optional so unit tests may omit it. */
+    private com.foremen.service.gdriveimport.GdriveImportLockGuard importLockGuard;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setImportLockGuard(com.foremen.service.gdriveimport.GdriveImportLockGuard importLockGuard) {
+        this.importLockGuard = importLockGuard;
+    }
+
     /** A worker already stored on a room, or absent when that room has nobody. */
     public record AssignedWorker(Long projectMemberId, String name) {
     }
@@ -184,6 +192,10 @@ public class ScheduleAssignmentService {
      */
     @Transactional
     public void assign(AssignRoomsRequest request) {
+        // FOR-05-04b (R3.3): refused while a Drive import runs, except for the import's own write.
+        if (importLockGuard != null) {
+            importLockGuard.assertUnlocked(request.projectId());
+        }
         ProjectEntity project = projectScheduleService.loadAccessibleProject(request.projectId());
         ProjectScheduleEntity schedule = scheduleDao.findByProjectId(project.getId()).orElse(null);
         projectScheduleService.assertVersion(schedule, request.version());

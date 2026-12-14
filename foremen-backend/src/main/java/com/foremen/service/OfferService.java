@@ -853,6 +853,53 @@ public class OfferService
         return offer;
     }
 
+    /**
+     * FOR-05-04b task 4.4 (Requirement 6.6; design D5, F2): creates the offer of a Google Drive import and
+     * brings it to {@code APPROVED} in one transaction. The data describes work that was already agreed, so
+     * the normal path ({@code DRAFT → SENT} by an executor, {@code SENT → APPROVED} by the client) is not
+     * replayed: no send, no client decision, no negotiation, no event for the client notification, and the
+     * project goes {@code DRAFT → APPROVED} directly. The offer is flagged {@code imported}, takes its
+     * snapshot from the finished estimate (as {@link #prepareOffer(Long, String)} does) and records the
+     * agreed revision.
+     *
+     * <p>Only the import itself may call it: the thread must be inside the import bypass scope of the
+     * project, otherwise the call is refused with the illegal-transition error, so the normal flows are
+     * unchanged.
+     *
+     * @param projectId the project the import owns
+     * @param name      the offer name; blank gives the default "Offer N"
+     * @return the {@code APPROVED}, {@code imported} offer
+     * @throws ForemenApiException 409 {@code error.offer.illegal.transition} outside the import scope or when
+     *                             the project already holds an approved offer; 404 without an estimate
+     */
+    @Transactional
+    public OfferEntity prepareApprovedForImport(Long projectId, String name) {
+        if (!com.foremen.service.gdriveimport.GdriveImportLockGuard.inImportScope(projectId)) {
+            throw new ForemenApiException(HttpStatus.CONFLICT, ILLEGAL_TRANSITION_MESSAGE);
+        }
+        OfferEntity offer = prepareOffer(projectId, name);
+        assertNoOtherApproved(offer);
+        offer.setImported(true);
+        OfferStatus previous = offer.getStatus();
+        offer.setStatus(OfferStatus.APPROVED);
+        offer.setApprovedRevision(offer.getRevision());
+        ProjectEntity project = offer.getProject();
+        if (project != null && project.getStatus() != null && project.getStatus().isPreActivation()
+                && project.getStatus() != ProjectStatus.APPROVED) {
+            project.setStatus(ProjectStatus.APPROVED);
+        }
+        offerDao.save(offer);
+        entityManager.flush();
+        eventPublisher.publishEvent(new OfferStateChangeEvent(
+                offer.getId(),
+                project != null ? project.getId() : null,
+                offer.getEstimate() != null ? offer.getEstimate().getId() : null,
+                previous,
+                offer.getStatus(),
+                offer.getApprovedRevision()));
+        return offer;
+    }
+
     /** Audit operations of the manual inactive flag (FOR-05-07b Round 2, D2). */
     static final String AUDIT_DEACTIVATE = "DEACTIVATE";
     static final String AUDIT_ACTIVATE = "ACTIVATE";

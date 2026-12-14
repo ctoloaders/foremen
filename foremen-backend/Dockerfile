@@ -18,6 +18,10 @@ RUN gradle bootJar --no-daemon -x test
 
 # Stage 2: Run
 FROM eclipse-temurin:25-jre
+# FOR-05-04b: Python parsers of the Google Drive project import need python3 and openpyxl
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 python3-openpyxl \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 

@@ -74,6 +74,10 @@ dependencies {
     // Not managed by the Spring Boot BOM, so pin the version.
     implementation "com.google.api-client:google-api-client:${googleApiClientVersion}"
 
+    // Google Drive API v3 - project import from Google Drive (FOR-05-04b). Not managed by the
+    // Spring Boot BOM, so pin the version.
+    implementation "com.google.apis:google-api-services-drive:${googleApiServicesDriveVersion}"
+
     // Google Cloud Storage - backing store for the shared ImageStorage service (FOR-04-17).
     // Not managed by the Spring Boot BOM, so pin the version.
     implementation "com.google.cloud:google-cloud-storage:${googleCloudStorageVersion}"
