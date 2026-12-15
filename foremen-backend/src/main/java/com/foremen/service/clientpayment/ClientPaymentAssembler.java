@@ -115,7 +115,9 @@ public class ClientPaymentAssembler {
                     pf.getPdfObjectKey() != null && !pf.getPdfObjectKey().isBlank(),
                     accountHidden ? null : p.getBankAccountSnapshot(), lineDtos, payments == null ? List.of() : payments,
                     pf.getDeliveryNet(), pf.getDeliveryVatRate() == null ? null : pf.getDeliveryVatRate().getId(),
-                    List.of());
+                    List.of(),
+                    lines == null ? List.of() : lines.stream().filter(ClientProformaLineEntity::isActive)
+                            .map(l -> l.getPosition().getId()).filter(java.util.Objects::nonNull).toList());
         }
         return new ClientPaymentDto(p.getId(), p.getProject() == null ? null : p.getProject().getId(), kind,
                 display, p.getStatus(), overdue, p.getDueDate(), p.getCurrency(), amount, paid, remaining,

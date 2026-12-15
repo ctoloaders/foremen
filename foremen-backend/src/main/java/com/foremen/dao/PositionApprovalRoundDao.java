@@ -27,6 +27,12 @@ public interface PositionApprovalRoundDao extends AdminDao<PositionApprovalRound
     Optional<PositionApprovalRoundEntity> findOpenByPositionId(@Param("positionId") Long positionId,
                                                                @Param("status") ApprovalRoundStatus status);
 
+    /** FOR-11-02 Round 5: the open client suggestions of a position (at most one after the fix; older data may hold more). */
+    @Query("SELECT r FROM PositionApprovalRoundEntity r WHERE r.position.id = :positionId "
+            + "AND r.status = com.foremen.service.procurement.approval.ApprovalRoundStatus.OPEN "
+            + "AND r.kind = com.foremen.service.procurement.approval.ApprovalRoundKind.CLIENT_SUGGESTION")
+    java.util.List<PositionApprovalRoundEntity> findOpenSuggestions(@Param("positionId") Long positionId);
+
     /** Rounds of the given positions, ordered by position and round number. */
     @Query("SELECT r FROM PositionApprovalRoundEntity r WHERE r.position.id IN :positionIds "
             + "ORDER BY r.position.id, r.roundNo")

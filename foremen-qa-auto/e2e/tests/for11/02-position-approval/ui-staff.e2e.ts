@@ -100,8 +100,8 @@ describe('FOR-11-02 B6 manager', { tags: ['for-11-02', 'ui'] }, () => {
       await expect(inbox).toBeVisible();
       await expect(inbox).toContainText(link);
       await expect(inbox).toContainText('wolę ten');
-      await expect(screen.getByTestId('suggestion-propose')).toBeVisible();
-      await screen.getByTestId('suggestion-propose').tap();
+      await expect(screen.getByTestId('suggestion-accept')).toBeVisible();
+      await screen.getByTestId('suggestion-accept').tap();
       await expect(screen.getByTestId('propose-analog-dialog')).toBeVisible();
     } finally {
       await env.cleanup();

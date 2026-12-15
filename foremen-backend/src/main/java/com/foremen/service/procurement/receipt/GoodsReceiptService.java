@@ -198,6 +198,7 @@ public class GoodsReceiptService {
         List<GoodsReceiptEntity> discrepancies = new ArrayList<>();
         OffsetDateTime now = OffsetDateTime.now(clock);
 
+        Set<Long> hadShipmentLines = new HashSet<>();
         // Steps 3 to 5: validate, allocate and save each event in request order.
         for (GoodsReceiptEventRequest e : pending) {
             PurchasePositionEntity position = positions.get(e.positionId());
@@ -212,6 +213,9 @@ public class GoodsReceiptService {
             Ledger before = ledgerService.ledgers(List.of(position.getId())).get(position.getId());
 
             Allocation alloc = allocation(position.getId());
+            if (!alloc.shipments.isEmpty()) {
+                hadShipmentLines.add(position.getId());
+            }
             if (delegate) {
                 // R12.4: a Delegate only works on shipments delegated to him.
                 if (e.shipmentId() != null ? !delegated.contains(e.shipmentId())
@@ -250,6 +254,8 @@ public class GoodsReceiptService {
                 row.setKind(kind);
                 row.setQuantity(part.quantity);
                 row.setFromAccepted(fromAccepted);
+                // FOR-11-05 Round 4 (#1): a MISSING part on a shipment takes the units off that shipment's line.
+                row.setLineReduced(kind == ReceiptKind.MISSING && part.shipment != null);
                 row.setComment(comment);
                 row.setOccurredAt(now);
                 row.setReceivedBy(entityManager.getReference(UserEntity.class, userId));
@@ -263,6 +269,10 @@ public class GoodsReceiptService {
                 boolean firstUnderDelegation = newDelegationId != null
                         && !receiptDao.existsByDelegationId(newDelegationId);
                 GoodsReceiptEntity saved = receiptDao.save(row);
+                if (row.isLineReduced()) {
+                    entityManager.flush();
+                    shipmentService.reduceLineByMissing(part.shipment.getId(), position.getId(), part.quantity);
+                }
                 if (firstUnderDelegation) {
                     GoodsReceiptDelegationEntity d = delegationDao.findById(newDelegationId).orElse(null);
                     if (d != null) {
@@ -308,7 +318,7 @@ public class GoodsReceiptService {
         List<Long> redeliveries = new ArrayList<>();
         for (Map.Entry<Long, BigDecimal> r : released.entrySet()) {
             Long positionId = r.getKey();
-            if (receiptDao.findFifoLinesByPositionId(positionId).isEmpty()) {
+            if (!hadShipmentLines.contains(positionId) && receiptDao.findFifoLinesByPositionId(positionId).isEmpty()) {
                 continue;
             }
             Ledger after = ledgerService.ledgers(List.of(positionId)).get(positionId);
@@ -357,6 +367,10 @@ public class GoodsReceiptService {
         receipt.setVoidReason(reason.length() > MAX_VOID_REASON ? reason.substring(0, MAX_VOID_REASON) : reason);
         receiptDao.save(receipt);
         entityManager.flush();
+        if (receipt.isLineReduced() && receipt.getShipment() != null) {
+            shipmentService.restoreLineAfterMissing(receipt.getShipment().getId(), position.getId(),
+                    receipt.getQuantity());
+        }
 
         Ledger ledger = ledgerService.ledgers(List.of(position.getId())).get(position.getId());
         if (ledger.acceptedNet().signum() < 0) {
@@ -468,6 +482,11 @@ public class GoodsReceiptService {
                 lines.stream().map(l -> l.getShipment().getId()).collect(java.util.stream.Collectors.toSet()));
         Map<String, BigDecimal> resolved = resolvedByShipmentAndPosition(
                 lines.stream().map(l -> l.getShipment().getId()).collect(java.util.stream.Collectors.toSet()));
+        Map<String, BigDecimal> missingOnLine = new HashMap<>();
+        for (Object[] row : receiptDao.sumReducedMissingByShipment(
+                lines.stream().map(l -> l.getShipment().getId()).collect(java.util.stream.Collectors.toSet()))) {
+            missingOnLine.put(key(((Number) row[0]).longValue(), ((Number) row[1]).longValue()), (BigDecimal) row[2]);
+        }
         Map<Long, Map<Long, ToReceiveDto.Shipment>> byPosition = new HashMap<>();
         for (ShipmentLineEntity l : lines) {
             ShipmentEntity s = l.getShipment();
@@ -482,7 +501,8 @@ public class GoodsReceiptService {
             byPosition.get(positionId).put(s.getId(), new ToReceiveDto.Shipment(
                     s.getId(), s.getStatus(), s.getEtaDate(), s.getCarrierCode(), quantity, unresolved,
                     d == null || d.getAssignee() == null ? null : d.getAssignee().getName(),
-                    d == null ? null : d.getId()));
+                    d == null ? null : d.getId(),
+                    missingOnLine.getOrDefault(key(s.getId(), positionId), BigDecimal.ZERO)));
         }
         Comparator<ToReceiveDto.Shipment> shipmentOrder = Comparator
                 .comparing((ToReceiveDto.Shipment s) -> s.status() == ShipmentStatus.DELIVERED ? 0 : 1)

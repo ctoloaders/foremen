@@ -17,9 +17,12 @@ public record ToReceiveDto(
         LedgerDto ledger,
         List<Shipment> shipments) {
 
-    /** A non-cancelled shipment line of the position; {@code unresolvedQuantity} is not yet received. */
+    /**
+     * A non-cancelled shipment line of the position; {@code unresolvedQuantity} is not yet received.
+     * {@code missingQuantity} is what a "missing" receipt already took off this line (was = quantity + missing).
+     */
     public record Shipment(Long shipmentId, ShipmentStatus status, LocalDate etaDate, String carrierCode,
                            BigDecimal quantity, BigDecimal unresolvedQuantity, String delegatedTo,
-                           Long delegationId) {
+                           Long delegationId, BigDecimal missingQuantity) {
     }
 }

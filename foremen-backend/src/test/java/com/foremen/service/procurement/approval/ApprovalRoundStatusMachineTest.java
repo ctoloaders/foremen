@@ -17,7 +17,7 @@ class ApprovalRoundStatusMachineTest {
     @Test
     void everyPairMatchesTheTable() {
         Set<ApprovalRoundStatus> decisionExits = EnumSet.of(ACCEPTED, REJECTED, SUPERSEDED, WITHDRAWN);
-        Set<ApprovalRoundStatus> suggestionExits = EnumSet.of(RESOLVED, DECLINED);
+        Set<ApprovalRoundStatus> suggestionExits = EnumSet.of(RESOLVED, DECLINED, SUPERSEDED);
         for (ApprovalRoundKind kind : ApprovalRoundKind.values()) {
             for (ApprovalRoundStatus from : ApprovalRoundStatus.values()) {
                 for (ApprovalRoundStatus to : ApprovalRoundStatus.values()) {
@@ -45,6 +45,6 @@ class ApprovalRoundStatusMachineTest {
         assertThat(ApprovalRoundStatusMachine.exits(ApprovalRoundKind.ANALOG, OPEN))
                 .containsExactlyInAnyOrder(ACCEPTED, REJECTED, SUPERSEDED, WITHDRAWN);
         assertThat(ApprovalRoundStatusMachine.exits(ApprovalRoundKind.CLIENT_SUGGESTION, OPEN))
-                .containsExactlyInAnyOrder(RESOLVED, DECLINED);
+                .containsExactlyInAnyOrder(RESOLVED, DECLINED, SUPERSEDED);
     }
 }

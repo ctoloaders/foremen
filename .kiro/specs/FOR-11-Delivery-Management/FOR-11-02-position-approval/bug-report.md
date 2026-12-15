@@ -164,3 +164,51 @@ Decisions: keep one last page of results per position in a JSON column; find out
 - 4: `purchase_positions.analog_search_last` (jsonb, migration 394) stores the last non-empty result page per position; the search dialog loads it on open (`GET /api/project-materials/ai/last-search`).
 - Slowness: the page checks ran in parallel but `ExecutorService.close()` waited for every slow page (up to four redirects of six seconds each) after the answer was assembled. Now one shared 6 second deadline, `shutdownNow`, and 12 results instead of 20. The Gemini call itself (web search) was not measured.
 - V4 stays open (no client login locally).
+
+## Round 5 (2026-12-15)
+
+Screen URL: https://dev.foremen.eu/projects/32/positionApprovals (also `?position=42`). Reported from the DevTools browser; item numbers are the session item numbers.
+
+- [x] 1. No duplicate client suggestions: when the client proposes a new analog, the old one is removed (item 1)
+  - Triage: observed, `suggestion-29` and `suggestion-30` (two links) are both open for one position in `SuggestionsInbox`. Expected, a new client suggestion for a position supersedes the previous open one (old round closed/deleted). Layer: backend (+ inbox refresh). Suspect: the service that creates the `SUGGESTION` round (position-approval client suggest), `PositionApprovalRoundDao`, `SuggestionsInbox.tsx`. Open question: delete the old round or mark it SUPERSEDED (history); default is to close it as superseded and hide it.
+  - _Requirements: FOR-11-02 R19.6_
+  - _Depends on: none_
+- [x] 2. Suggestion action is "Accept", and accepting moves the client's analog to "ready for proforma" (item 2)
+  - Triage: observed, button "Zaproponuj analog z tego linku" (`suggestion-propose`) opens the propose-analog flow. Expected, an "Accept" action: the analog the client suggested becomes the position's accepted variant and the position goes to status ready-for-proforma, with no new round sent to the client. Layer: both. Suspect: `SuggestionsInbox.tsx`, `ProposeAnalogDialog.tsx`, the staff accept-on-behalf endpoint (`DecideOnBehalf`), position status transition. Needs a decision: a link-only suggestion has no price, so the accept dialog must collect model/price (shop gross) before the transition. PL + RU keys.
+  - _Requirements: FOR-11-02 R19.6_
+  - _Depends on: 1_
+- [x] 3. Client price = shop gross minus 23% VAT, plus 8% VAT (item 3)
+  - Triage: observed, column "Cena dla klienta" shows the shop gross. Expected, `net = gross / 1.23`, `client = net * 1.08`; example gross 499,95 -> net 406,46 -> client 438,98 (round net to 2 places first, then the client price). Layer: both: the factor is in `SlotCatalog.SHOP_VAT_FACTOR` (gross / 1.08, i.e. the shop gross is shown), plus the frontend analog preview (`positionApproval...analog.clientGross` text "brutto sklepu z VAT 8%") and the table column. Changes the pricing rule of FOR-11-02, so the old texts and tests must be updated; check that the purchase-price side (23%) is unchanged. Open question: does this also apply to already sent rounds (snapshots) or only to new ones; default is new ones only.
+  - _Requirements: FOR-11-02 (client price)_
+  - _Depends on: none_
+- [x] 4. Product link in the proposals, opens in a new tab (item 4)
+  - Triage: observed, the round card (`approval-round-29`, "Link klienta ... Wysłano") shows no clickable product link for the options. Expected, each option / client link is an `<a target="_blank" rel="noopener noreferrer">`. Layer: frontend. Suspect: `delivery-chain/components/MaterialCard/ApprovalHistory.tsx`, `RoundHistoryDrawer.tsx`, `ClientOptionCompare.tsx`.
+  - _Requirements: FOR-11-02 R19_
+  - _Depends on: none_
+- [x] 5. Make the final accepted variant explicit in the "decision saved by manager" dialog (item 5)
+  - Triage: observed, `DecideOnBehalfDialog` ("Decyzja klienta zapisana przez menedżera. Zaakceptowano...") does not clearly show which variant is the final one. Expected, the dialog shows the chosen variant (model, producer, price, link) as the final result, highlighted. Layer: frontend. Suspect: `DecideOnBehalfDialog.tsx`.
+  - _Requirements: FOR-11-02 R19_
+  - _Depends on: none_
+- [x] 6. Already approved client suggestions disappear from the inbox (item 6)
+  - Triage: observed, `suggestion-29` ("Oltens Ribe miska WC...") stays in the inbox after the position was approved. Expected, `openSuggestions` excludes suggestions of positions that are already decided/accepted (and those accepted via item 2). Layer: backend (+ frontend filter). Suspect: the `openSuggestions` mapper in the staff approvals query, `collectSuggestions`.
+  - _Requirements: FOR-11-02 R19.6_
+  - _Depends on: 1_
+- [x] V5. Validate Round 5 in the browser
+  - As manager on `/projects/32/positionApprovals`: two client suggestions for one position leave one; Accept moves the position to ready for proforma and the suggestion disappears; price column follows 499,95 -> 438,98; round link opens a new tab; decide-on-behalf dialog shows the final variant.
+  - _Depends on: 1, 2, 3, 4, 5, 6_
+
+## Parallel execution plan (waves) - Round 5
+
+- **Wave 1 (parallel):** 1, 3, 4, 5 - different files.
+- **Wave 2 (parallel):** 2, 6 - both depend on the suggestion flow of 1.
+- **Wave 3:** V5.
+
+## Round 5 - fixes and validation results (2026-12-15)
+
+- #1: a new client suggestion (`suggest`, `suggestMaterial`) and every accept close the open older suggestions as `SUPERSEDED` (status machine extended). Changeset 423 closes existing duplicates and suggestions that a later accepted round made moot. Unit tests: status machine, supersede.
+- #2: "Akceptuj" replaces "propose analog from this link" (`suggestion-accept`). The dialog collects material, shop gross and a comment, then `POST /api/position-approvals/staff/suggestions/{id}/accept` proposes and accepts on behalf in one transaction, with no "analog proposed" notification. Local check on project 1096 (position 900001): suggestion 3256 -> RESOLVED, 3255 -> SUPERSEDED, ANALOG round 3257 ACCEPTED on behalf, position ACCEPTED; the inbox is empty in the browser. The accept dialog was opened in the browser (title, "Akceptuj" button, no deadline field).
+- #3: shop net = gross / 1.23, client price = net x 1.08 (499,95 -> 406,46 -> 438,98; `shop-price.test.ts`). `SlotCatalog.indicativeNet` uses 1.23. The "Cena dla klienta" column shows stored net x 1.08 (browser: net 100,00 -> 108,00). Existing positions keep their stored net.
+- #6: covered by #1 (accept supersedes open suggestions).
+- #4 (link in a new tab in `ApprovalHistory`) and #5 ("Wariant końcowy" block in `DecideOnBehalfDialog`): implemented, type-checked, vitest green. Not checked in the browser: no local position has an open round with options.
+
+Browser follow-up (local, project 1096): after an analog round was proposed and accepted on behalf, the "Decyzja klienta zapisana przez menedżera" dialog showed the "Wariant końcowy" block (model, producer, price 100,00, link). The material card history (`?position=900002`) lists the product link of each round (`Otwórz link: ...`), rendered as `<a target="_blank" rel="noopener noreferrer">`.

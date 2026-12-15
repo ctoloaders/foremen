@@ -1140,4 +1140,8 @@
     <include file="database_files/changesets/421-import-provenance-columns.xml"/>
     <!-- FOR-05-04c task 18.1 (R24.6-24.8, R27.6-27.7): gdrive_import_decisions, job status columns, lock index. -->
     <include file="database_files/changesets/422-gdrive-import-decisions.xml"/>
+    <!-- FOR-11-02 bug-report Round 5 (#1, #6): close stale / duplicate open client suggestions. -->
+    <include file="database_files/changesets/423-supersede-stale-client-suggestions.xml"/>
+    <!-- FOR-11-05 bug-report Round 4 (#1): goods_receipts.line_reduced. -->
+    <include file="database_files/changesets/424-goods-receipts-line-reduced.xml"/>
 </databaseChangeLog>

@@ -297,8 +297,24 @@ class PositionApprovalServiceSendTest {
         ArgumentCaptor<PositionApprovalOptionEntity> option = ArgumentCaptor.forClass(PositionApprovalOptionEntity.class);
         verify(optionDao).save(option.capture());
         assertThat(option.getValue().getMaterial()).isSameAs(m);
-        // Shop gross 123.00 less our 8 % VAT (FOR-11-07b R7 #27): 123 / 1.08 = 113.89.
-        assertThat(option.getValue().getUnitSalePrice()).isEqualByComparingTo("113.89");
+        // FOR-11-02 Round 5 #3: shop gross 123.00 less the shop 23 % VAT = 100.00 net (the client sees it plus 8 %).
+        assertThat(option.getValue().getUnitSalePrice()).isEqualByComparingTo("100.00");
+    }
+
+    @Test
+    void aNewSuggestionSupersedesTheOpenOlderOne() {
+        // FOR-11-02 Round 5 #1: one open suggestion per position; the old one is closed as SUPERSEDED.
+        PurchasePositionEntity slot = slotWithModelChoice(20L);
+        catalogMaterial(58L, 20L, "123.00");
+        PositionApprovalRoundEntity old = new PositionApprovalRoundEntity();
+        old.setPosition(slot);
+        old.setKind(ApprovalRoundKind.CLIENT_SUGGESTION);
+        old.setStatus(ApprovalRoundStatus.OPEN);
+        when(roundDao.findOpenSuggestions(1L)).thenReturn(List.of(old));
+
+        service.suggestMaterial(1L, 58L, null, PositionApprovalService.Decider.staffOnBehalf(9L));
+
+        assertThat(old.getStatus()).isEqualTo(ApprovalRoundStatus.SUPERSEDED);
     }
 
     @Test

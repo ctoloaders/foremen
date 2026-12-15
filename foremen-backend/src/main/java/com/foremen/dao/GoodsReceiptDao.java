@@ -34,8 +34,26 @@ public interface GoodsReceiptDao extends AdminDao<GoodsReceiptEntity, Long> {
      */
     @Query("SELECT g.shipment.id, g.position.id, g.kind, SUM(g.quantity) FROM GoodsReceiptEntity g "
             + "WHERE g.shipment.id IN :shipmentIds AND g.voidedAt IS NULL AND g.fromAccepted = false "
+            + "AND g.lineReduced = false "
             + "GROUP BY g.shipment.id, g.position.id, g.kind")
     List<Object[]> sumsByShipmentAndPosition(@Param("shipmentIds") Collection<Long> shipmentIds);
+
+    /**
+     * FOR-11-05 Round 4: MISSING units that already reduced their shipment line, per position, on shipments other
+     * than {@code excludeShipmentId} ({@code -1} for none). Rows of {@code [positionId, sumQuantity]}.
+     */
+    @Query("SELECT g.position.id, SUM(g.quantity) FROM GoodsReceiptEntity g "
+            + "WHERE g.position.id IN :positionIds AND g.voidedAt IS NULL AND g.lineReduced = true "
+            + "AND g.shipment.id <> :excludeShipmentId "
+            + "GROUP BY g.position.id")
+    List<Object[]> sumReducedMissingByPosition(@Param("positionIds") Collection<Long> positionIds,
+                                               @Param("excludeShipmentId") Long excludeShipmentId);
+
+    /** Reduced MISSING units per {@code [shipmentId, positionId]} of the given shipments (the "was" quantity). */
+    @Query("SELECT g.shipment.id, g.position.id, SUM(g.quantity) FROM GoodsReceiptEntity g "
+            + "WHERE g.shipment.id IN :shipmentIds AND g.voidedAt IS NULL AND g.lineReduced = true "
+            + "GROUP BY g.shipment.id, g.position.id")
+    List<Object[]> sumReducedMissingByShipment(@Param("shipmentIds") Collection<Long> shipmentIds);
 
     /**
      * Units released (MISSING plus door RETURNED) per position on non-cancelled shipments of one external order:

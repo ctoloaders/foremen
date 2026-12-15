@@ -49,6 +49,7 @@ import com.foremen.dao.ShipmentLineDao;
 import com.foremen.dao.model.DeliveryMethod;
 import com.foremen.dao.model.EtaSource;
 import com.foremen.dao.model.ExternalOrderEntity;
+import com.foremen.dao.model.GoodsReceiptEntity;
 import com.foremen.dao.model.ExternalOrderLineEntity;
 import com.foremen.dao.model.FinishingMaterialEntity;
 import com.foremen.dao.model.PositionStatus;
@@ -444,6 +445,13 @@ public class ShipmentService {
                 orders.put(o.getId(), o);
             }
         }
+        if (orders.isEmpty() && !anyWithoutOrder && originReceiptId != null) {
+            // FOR-11-05 Round 4: the line the units went missing from is already gone; use its order.
+            GoodsReceiptEntity origin = entityManager.find(GoodsReceiptEntity.class, originReceiptId);
+            if (origin != null && origin.getShipment() != null && origin.getShipment().getExternalOrder() != null) {
+                orders.put(origin.getShipment().getExternalOrder().getId(), origin.getShipment().getExternalOrder());
+            }
+        }
         ExternalOrderEntity order = !anyWithoutOrder && orders.size() == 1
                 ? orders.values().iterator().next() : null;
 
@@ -471,6 +479,60 @@ public class ShipmentService {
         propagate(saved, positions.values(), currentUserId());
         saveAudit(null, snapshot(saved, lines), saved, "CREATE");
         return saved.getId();
+    }
+
+    /**
+     * FOR-11-05 Round 4 (#1): a MISSING receipt takes {@code quantity} off the line of {@code positionId} on the
+     * shipment; a line that reaches zero is removed, and a shipment left without lines is closed. The reverse is
+     * {@link #restoreLineAfterMissing}.
+     */
+    @Transactional
+    public void reduceLineByMissing(Long shipmentId, Long positionId, BigDecimal quantity) {
+        ShipmentEntity shipment = load(shipmentId);
+        String before = snapshot(shipment, currentLines(shipment));
+        BigDecimal left = quantity;
+        for (ShipmentLineEntity l : lineDao.findByShipmentId(shipmentId)) {
+            if (left.signum() <= 0) {
+                break;
+            }
+            if (!l.getPosition().getId().equals(positionId)) {
+                continue;
+            }
+            BigDecimal take = left.min(l.getQuantity());
+            left = left.subtract(take);
+            BigDecimal rest = l.getQuantity().subtract(take);
+            if (rest.signum() > 0) {
+                l.setQuantity(rest);
+                lineDao.save(l);
+            } else {
+                lineDao.delete(l);
+            }
+        }
+        entityManager.flush();
+        saveAudit(before, snapshot(shipment, currentLines(shipment)), shipment, "UPDATE");
+        if (lineDao.findByShipmentId(shipmentId).isEmpty() && !shipment.getStatus().isTerminal()) {
+            closeByReceipt(shipmentId);
+        }
+    }
+
+    /** Undo of {@link #reduceLineByMissing} (the MISSING receipt was voided); the line is recreated if it was removed. */
+    @Transactional
+    public void restoreLineAfterMissing(Long shipmentId, Long positionId, BigDecimal quantity) {
+        ShipmentEntity shipment = load(shipmentId);
+        String before = snapshot(shipment, currentLines(shipment));
+        ShipmentLineEntity line = lineDao.findByShipmentId(shipmentId).stream()
+                .filter(l -> l.getPosition().getId().equals(positionId)).findFirst().orElse(null);
+        if (line == null) {
+            line = new ShipmentLineEntity();
+            line.setShipment(shipment);
+            line.setPosition(entityManager.getReference(PurchasePositionEntity.class, positionId));
+            line.setQuantity(quantity);
+        } else {
+            line.setQuantity(line.getQuantity().add(quantity));
+        }
+        lineDao.save(line);
+        entityManager.flush();
+        saveAudit(before, snapshot(shipment, currentLines(shipment)), shipment, "UPDATE");
     }
 
     /**

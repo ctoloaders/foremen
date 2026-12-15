@@ -378,6 +378,7 @@ public class PositionApprovalService implements ProjectScopedService<PositionApp
         closeRound(round, ApprovalRoundStatus.ACCEPTED, decider, comment);
         round.setChosenOption(option);
         saveRoundChange(round);
+        supersedeOpenSuggestions(position);
         clearDeadline(position);
         events.publishEvent(new PositionDecisionEvent(position.getProject().getId(), position.getId(),
                 PositionDecisionEvent.Outcome.ACCEPTED, decider.onBehalf(), decider.userId()));
@@ -422,6 +423,7 @@ public class PositionApprovalService implements ProjectScopedService<PositionApp
         assertClientMayStillAct(position, decider, ERROR_SEND_NOT_ELIGIBLE);
         assertStage(position, ApprovalOperation.SUGGEST);
 
+        supersedeOpenSuggestions(position);
         PositionApprovalRoundEntity round = newRound(position, ApprovalRoundKind.CLIENT_SUGGESTION, null, null);
         round.setBaseUnitSalePrice(null);
         round.setSuggestionLink(link);
@@ -462,6 +464,7 @@ public class PositionApprovalService implements ProjectScopedService<PositionApp
                 && !Objects.equals(material.getProject().getId(), position.getProject().getId())) {
             throw new ForemenApiException(HttpStatus.BAD_REQUEST, ERROR_MATERIAL_PROJECT_MISMATCH);
         }
+        supersedeOpenSuggestions(position);
         PositionApprovalRoundEntity round = newRound(position, ApprovalRoundKind.CLIENT_SUGGESTION, null, null);
         round.setBaseUnitSalePrice(null);
         String link = material.getLink() == null ? "" : material.getLink().trim();
@@ -476,6 +479,15 @@ public class PositionApprovalService implements ProjectScopedService<PositionApp
         optionDao.save(option);
         events.publishEvent(new PositionSuggestionEvent(position.getProject().getId(), position.getId()));
         return round.getId();
+    }
+
+    /** FOR-11-02 Round 5 (#1, #6): a new suggestion or an accepted decision closes the open older suggestions. */
+    private void supersedeOpenSuggestions(PurchasePositionEntity position) {
+        for (PositionApprovalRoundEntity old : roundDao.findOpenSuggestions(position.getId())) {
+            old.setStatus(ApprovalRoundStatus.SUPERSEDED);
+            old.setDecidedAt(LocalDateTime.now(clock));
+            saveRoundChange(old);
+        }
     }
 
     // --- Client own (R11, R12) ---
@@ -531,6 +543,28 @@ public class PositionApprovalService implements ProjectScopedService<PositionApp
      */
     @Transactional
     public Long proposeAnalog(Long positionId, AnalogCommand cmd) {
+        return proposeAnalog(positionId, cmd, true);
+    }
+
+    /**
+     * FOR-11-02 Round 5 (#2): staff accepts a client suggestion. The analog built from it (material + prices) is
+     * accepted on behalf of the client in the same transaction, so the position goes straight to ACCEPTED
+     * (ready for proforma). The client is not asked again: no "analog proposed" notification is sent.
+     */
+    @Transactional
+    public Long acceptSuggestion(Long suggestionId, AnalogCommand cmd, String comment, Decider decider) {
+        PositionApprovalRoundEntity suggestion = roundDao.findByIdForUpdate(suggestionId)
+                .orElseThrow(() -> new ForemenApiException(HttpStatus.NOT_FOUND, ERROR_ROUND_NOT_FOUND));
+        if (suggestion.getKind() != ApprovalRoundKind.CLIENT_SUGGESTION) {
+            throw new ForemenApiException(HttpStatus.NOT_FOUND, ERROR_ROUND_NOT_FOUND);
+        }
+        Long roundId = proposeAnalog(suggestion.getPosition().getId(), new AnalogCommand(cmd.materialId(),
+                cmd.unitSalePrice(), cmd.internalUnitPurchasePrice(), null, cmd.managerNote(), suggestionId), false);
+        accept(roundId, new AcceptCommand(null, cmd.unitSalePrice(), comment), decider);
+        return roundId;
+    }
+
+    private Long proposeAnalog(Long positionId, AnalogCommand cmd, boolean notify) {
         if (cmd == null || cmd.materialId() == null) {
             throw new ForemenApiException(HttpStatus.BAD_REQUEST, "error.invalid.field.name", "materialId");
         }
@@ -615,7 +649,9 @@ public class PositionApprovalService implements ProjectScopedService<PositionApp
             lifecycleService.transition(position.getId(), PositionStatus.PROPOSED, Actor.SYSTEM);
         }
         setDeadline(position, cmd.decisionDeadline());
-        events.publishEvent(new PositionAnalogProposedEvent(position.getProject().getId(), position.getId()));
+        if (notify) {
+            events.publishEvent(new PositionAnalogProposedEvent(position.getProject().getId(), position.getId()));
+        }
         return round.getId();
     }
 

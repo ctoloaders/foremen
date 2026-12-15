@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+        FOR-11-02 bug-report Round 5 (#1, #6): data fix. An open client suggestion is closed as SUPERSEDED when
+        a newer round of the same position exists that makes it moot: a newer open client suggestion, or a later
+        accepted decision round. New suggestions and accepts do this in code (PositionApprovalService).
+        Idempotent: it only touches OPEN suggestion rows.
+    -->
+    <changeSet id="423-supersede-stale-client-suggestions" author="foremen">
+        <sql>
+            UPDATE position_approval_rounds s
+               SET status = 'SUPERSEDED'
+             WHERE s.kind = 'CLIENT_SUGGESTION'
+               AND s.status = 'OPEN'
+               AND EXISTS (
+                   SELECT 1 FROM position_approval_rounds n
+                    WHERE n.position_id = s.position_id
+                      AND n.round_no &gt; s.round_no
+                      AND ((n.kind = 'CLIENT_SUGGESTION' AND n.status = 'OPEN')
+                           OR (n.kind &lt;&gt; 'CLIENT_SUGGESTION' AND n.status = 'ACCEPTED'))
+               )
+        </sql>
+    </changeSet>
+</databaseChangeLog>

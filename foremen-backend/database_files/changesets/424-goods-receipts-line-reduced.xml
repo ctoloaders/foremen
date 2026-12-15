@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+        FOR-11-05 bug-report Round 4 (#1): a MISSING receipt row now reduces the shipment line it was recorded on
+        (the line is removed when it reaches zero). `line_reduced` marks the rows that did it, so the ledger adds
+        those units back to the shipped total (they are already subtracted as "missing") and the per line
+        "resolved" sums do not count them twice. Rows written before this change stay false.
+        Idempotent: columnExists guard with onFail="MARK_RAN".
+    -->
+    <changeSet id="424-goods-receipts-line-reduced" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="goods_receipts" columnName="line_reduced"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="goods_receipts">
+            <column name="line_reduced" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

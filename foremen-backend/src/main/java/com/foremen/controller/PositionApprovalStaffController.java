@@ -169,6 +169,17 @@ public class PositionApprovalStaffController {
                 request.decisionDeadline(), request.managerNote(), request.sourceSuggestionId())));
     }
 
+    /** FOR-11-02 Round 5 (#2): accept a client suggestion; the analog goes straight to ready-for-proforma. */
+    @PostMapping("/suggestions/{roundId}/accept")
+    @RequiresPermission(resource = RESOURCE, operation = APPROVE)
+    @Operation(summary = "Accept an open client suggestion on behalf of the client")
+    public ResponseEntity<Long> acceptSuggestion(@PathVariable Long roundId,
+                                                 @Valid @RequestBody AcceptSuggestionRequest request) {
+        return ResponseEntity.ok(approvalService.acceptSuggestion(roundId, new AnalogCommand(
+                request.materialId(), request.unitSalePrice(), request.internalUnitPurchasePrice(), null,
+                request.managerNote(), roundId), request.comment(), onBehalfDecider()));
+    }
+
     @PostMapping("/rounds/{roundId}/withdraw")
     @RequiresPermission(resource = RESOURCE, operation = UPDATE)
     @Operation(summary = "Withdraw an open round")
@@ -258,6 +269,12 @@ public class PositionApprovalStaffController {
     public record ProposeAnalogRequest(@NotNull Long materialId, @NotNull BigDecimal unitSalePrice,
                                        BigDecimal internalUnitPurchasePrice, LocalDate decisionDeadline,
                                        @Size(max = 1000) String managerNote, Long sourceSuggestionId) {
+    }
+
+    public record AcceptSuggestionRequest(@NotNull Long materialId, @NotNull BigDecimal unitSalePrice,
+                                          BigDecimal internalUnitPurchasePrice,
+                                          @Size(max = 1000) String managerNote,
+                                          @NotBlank @Size(max = 1000) String comment) {
     }
 
     public record DeadlineRequest(@NotNull LocalDate decisionDeadline) {

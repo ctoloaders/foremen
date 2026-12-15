@@ -71,3 +71,34 @@ Screen URL: `http://localhost:3000/deliveries/proformas?project=32` ("Wystaw pro
   work executor with its bank account (FOR-11-06b). The seller block now comes from the project's work executor
   (legal name, address, NIP), the company profile fills only what the executor lacks; the payee account is the
   project's account as before. `ProformaPdfTest`, `ProformaBankAccountTest` green. Not browser-checked yet.
+
+## Round 3 (2026-12-15)
+
+Screen URL: https://dev.foremen.eu/projects/32/positionApprovals?payment=8 (item 7) and https://dev.foremen.eu/deliveries/board (item 8).
+
+- [x] 1. "Do proformy" offers to add to an existing proforma draft or create a new one (item 7)
+  - Triage: observed, the row action `row-action-42` ("Do proformy", `RowActionButton` kind `addToProforma`) goes straight to one flow. Expected, a choice dialog: add to an existing draft proforma of the project (list of drafts) or create a new one; with no draft, only "create new". Layer: both if the backend lacks "add positions to a draft proforma" (check `ClientPaymentController`), otherwise frontend. Suspect: `delivery-chain/components/RowActionButton.tsx`, `CardActions.tsx`, `PurchasesTab.tsx` (`dialog type 'proforma'`). PL + RU keys.
+  - _Requirements: FOR-11-03 R4_
+  - _Depends on: none_
+- [~] 2. "Pay supply" shows the remaining unpaid amount, and several payment documents can be selected (item 8)
+  - Triage: observed, `pay-supply-summary` shows `payableGross` (13 898,29) although two bank lines are already linked; the line picker (`pay-supply-lines`) is a single-choice radio list. Expected, the amount is the payable gross minus already linked payments; the lines are checkboxes, several can be linked in one action, with a running total and a warning when it exceeds the remainder. Layer: both: the order needs an "already paid" figure and a multi-link endpoint (or repeated link calls). Suspect: `external-orders/components/dialogs/PaySupplyDialog.tsx`, the external order DTO, the bank-ledger link service (FOR-07-04). The two recorded API calls (`POST /api/client-payments/7/issue` -> 401, `POST /api/bank/transactions/cash` -> 400 `accountRequired`) belong to other screens and are not part of this item; see the note below.
+  - _Requirements: FOR-11-03 (external orders payment)_
+  - _Depends on: none_
+- [ ] V2. Validate Round 3 in the browser
+  - _Depends on: 1, 2_
+
+## Parallel execution plan (waves) - Round 3
+
+- **Wave 1 (parallel):** 1, 2 - different files.
+- **Wave 2:** V2.
+
+Note: the recorded `401` on `client-payments/7/issue` (expired token) and the `400` on cash income without an account (the form sent `accountId: null`) look like session expiry and a missing "choose cash register" validation in the cash dialog. They were not reported as bugs; tell me if you want them added.
+
+## Round 3 - fixes (2026-12-15)
+
+- #1: `ProformaCreateDialog` lists the project's DRAFT proformas; choosing one sends `PUT /api/client-payments/{id}` with the draft's current positions plus the new ones. New proforma stays the default. Vitest covers both paths. Not browser-checked: the local project has no draft proforma.
+- #2: `PaySupplyDialog` shows the remaining amount (payable gross minus `ledgerPaidGross`) and, when something is paid, "paid / total"; the bank lines are checkboxes, linked one after another; selected total is shown. Vitest green. Not browser-checked (no supply awaiting payment locally).
+- V2 stays open.
+
+Browser follow-up for #1 (local, project 1096): the "Do proformy" dialog offered "Dodaj do wersji roboczej #1387". It exposed a defect in my first version: the by-id payment read had no position ids, so adding to a draft replaced its lines. The staff proforma block now carries `positionIds` (`ClientPaymentDto.ProformaBlock`; the client view is unchanged) and the dialog sends the draft's positions plus the new ones. After the fix the draft held [900001, 900002] and no second proforma was created.
+#2 and V2 stay open: no supply awaiting payment or unlinked outgoing bank line exists locally.

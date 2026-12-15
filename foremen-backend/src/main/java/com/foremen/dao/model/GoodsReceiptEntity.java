@@ -44,6 +44,13 @@ public class GoodsReceiptEntity extends BaseEntity {
     @Column(name = "from_accepted", nullable = false, updatable = false)
     private boolean fromAccepted;
 
+    /**
+     * FOR-11-05 Round 4: a MISSING row that already reduced its shipment line. The ledger adds these units back to
+     * the shipped total and the per line "resolved" sums skip them.
+     */
+    @Column(name = "line_reduced", nullable = false)
+    private boolean lineReduced;
+
     @Column(length = 2000, updatable = false)
     private String comment;
 

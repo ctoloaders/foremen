@@ -59,7 +59,8 @@ public record ClientPaymentDto(
             List<PaymentSummary> payments,
             BigDecimal deliveryNet,
             Long deliveryVatRateId,
-            List<com.foremen.service.clientpayment.ProformaCashPaymentService.CashPaymentView> cashPayments) {
+            List<com.foremen.service.clientpayment.ProformaCashPaymentService.CashPaymentView> cashPayments,
+            List<Long> positionIds) {
     }
 
     /**

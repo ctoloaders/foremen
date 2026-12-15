@@ -101,3 +101,25 @@ Screen URL: `http://localhost:3000/deliveries/upcoming` → "Przyjmij dostawę" 
   #1139 · Utworzona · ETA 13.12.2026 · Przewoźnik: DPD · 3 poz." with 3 positions; "Przyjmij wszystko" opened the
   dialog listing all 3 lines (Geberit Duofix, Hagser Beno, wfrew); cancelled without accepting.
 - ✅ `/deliveries/receipt?project=2`: groups s977 (1), s978 (1), s1137 (2), s1138 (2), s1139 (3), s1140 (1).
+
+## Round 4 (2026-12-15)
+
+Screen URL: https://dev.foremen.eu/deliveries/receipt?position=47&project=32&shipment=1
+
+- [x] 1. Receiving with "Brak" (missing) must reduce and close the source shipment line, and show was/remaining (item 9)
+  - Triage: observed, choosing "Brak" creates the new (replacement) delivery correctly, but the original shipment keeps the same quantity and stays open. Expected, the original line's quantity is reduced by the missing amount and, when nothing is left to receive, the original shipment is closed; only the new delivery stays open. The "was / remaining" figures on `receipt-card-47` are updated accordingly. Layer: both. Suspect: the `MISSING` handling in the goods-receipt service (`GoodsReceiptController` -> accept), shipment line quantities, `PositionReceiptCard.tsx` was/remaining display. Open question: a partly received shipment line: keep it open with the remaining reduced, or close it with the received part only; default is to close the original with the received quantity.
+  - _Requirements: FOR-11-05 R10_
+  - _Depends on: none_
+- [x] V4. Validate Round 4 in the browser
+  - _Depends on: 1_
+
+## Parallel execution plan (waves) - Round 4
+
+- **Wave 1:** 1.
+- **Wave 2:** V4.
+
+## Round 4 - fixes (2026-12-15)
+
+- #1: a MISSING receipt on a shipment now reduces that shipment line (removed at zero, shipment closed when it has no lines or all lines are resolved). Changeset 424 adds `goods_receipts.line_reduced`; the ledger adds reduced units back to the shipped total so its numbers do not change, and per-line "resolved" sums skip them. Void restores the line. `to-receive` returns `missingQuantity`; the card shows "Było X, zostało Y". Re-delivery keeps the order of the origin shipment.
+- API check on local data (project 2, shipment 1138): MISSING 1 of 2 -> line 2 -> 1, re-delivery created, ledger unchanged; MISSING of the rest -> line removed; void -> line back, re-delivery cancelled, ledger consistent. Backend tests for receipts, shipments and approvals green. Browser (`/deliveries/receipt?project=2&shipment=1138`): the card of the reduced line shows "W tej dostawie: 1 szt." and "Było: 2 szt., zostało: 1 szt."; the re-delivery #1141 is a separate group.
+- A shipment closed because its last line was resolved stays closed after a void (as before).

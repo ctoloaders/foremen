@@ -145,7 +145,8 @@ public class ClientPaymentController {
             ClientPaymentDto.ProformaBlock withCash = new ClientPaymentDto.ProformaBlock(b.proformaId(), b.number(),
                     b.issueDate(), b.totalNet(), b.totalVat(), b.releasedAt(), b.cancelledAt(), b.cancelReason(),
                     b.pdfLanguage(), b.hasPdf(), b.bankAccountSnapshot(), b.lines(), b.payments(),
-                    b.deliveryNet(), b.deliveryVatRateId(), cashPaymentService.listByProformaId(b.proformaId()));
+                    b.deliveryNet(), b.deliveryVatRateId(), cashPaymentService.listByProformaId(b.proformaId()),
+                    b.positionIds());
             view = new ClientPaymentDto(dto.id(), dto.projectId(), dto.kind(), dto.status(), dto.storedStatus(),
                     dto.overdue(), dto.dueDate(), dto.currency(), dto.amountGross(), dto.paidGross(),
                     dto.remainingGross(), dto.note(), dto.effectiveBankAccount(), dto.works(), withCash);

@@ -90,10 +90,21 @@ public class GoodsReceiptLedgerService {
             shipped.put(((Number) row[0]).longValue(), (BigDecimal) row[1]);
         }
 
+        // FOR-11-05 Round 4: a MISSING row that reduced its line is already out of the lines; add it back so the
+        // ledger (which subtracts every MISSING) is unchanged.
+        Map<Long, BigDecimal> reducedMissing = new HashMap<>();
+        for (Object[] row : receiptDao.sumReducedMissingByPosition(positionIds, excludeShipmentId)) {
+            reducedMissing.put(((Number) row[0]).longValue(), (BigDecimal) row[1]);
+        }
+
         for (PurchasePositionEntity p : positions) {
             BigDecimal cap = ShipmentRules.capFor(p.getSourcingPath(), p.getOrderedQuantity(), p.getQuantity());
             Map<String, BigDecimal> e = events.getOrDefault(p.getId(), Map.of());
             BigDecimal shippedGross = shipped.get(p.getId());
+            BigDecimal reduced = reducedMissing.get(p.getId());
+            if (reduced != null) {
+                shippedGross = (shippedGross == null ? BigDecimal.ZERO : shippedGross).add(reduced);
+            }
             result.put(p.getId(), GoodsReceiptRules.ledger(new Inputs(
                     cap == null ? BigDecimal.ZERO : cap,
                     shippedGross != null,
