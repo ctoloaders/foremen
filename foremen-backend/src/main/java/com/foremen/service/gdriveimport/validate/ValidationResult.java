@@ -41,6 +41,41 @@ public record ValidationResult(
         return new ValidationResult(code, onMismatch, "mismatch", mismatches);
     }
 
+    /** {@code messageCode} of a result whose every mismatch lies within the minor band (Requirement 23.2). */
+    public static final String MINOR_DEVIATION = "minorDeviation";
+
+    /**
+     * FOR-05-04c (Requirement 23.2, 23.3): no mismatches is PASS; every mismatch within the minor band of the
+     * unit is {@code WARN} with {@code minorDeviation}; any mismatch above the band is {@code FAIL}.
+     */
+    public static ValidationResult banded(String code, List<Mismatch> mismatches, Tolerances tolerances,
+                                          Tolerances.Unit unit) {
+        if (mismatches.isEmpty()) {
+            return pass(code);
+        }
+        boolean major = mismatches.stream()
+                .anyMatch(m -> tolerances.band(m.difference(), unit) == Tolerances.Band.MAJOR);
+        return major
+                ? new ValidationResult(code, ValidationStatus.FAIL, "mismatch", mismatches)
+                : new ValidationResult(code, ValidationStatus.WARN, MINOR_DEVIATION, mismatches);
+    }
+
+    /** {@code messageCode} of a category-split FAIL accepted because the total ties out (Requirement 23.6). */
+    public static final String CATEGORY_ONLY = "categoryOnly";
+
+    /** The same mismatches as a {@code WARN} with {@code categoryOnly} (Requirement 23.6). */
+    public ValidationResult asCategoryOnly() {
+        return new ValidationResult(code, ValidationStatus.WARN, CATEGORY_ONLY, mismatches);
+    }
+
+    public boolean categoryOnly() {
+        return status == ValidationStatus.WARN && CATEGORY_ONLY.equals(messageCode);
+    }
+
+    public boolean minorDeviation() {
+        return status == ValidationStatus.WARN && (MINOR_DEVIATION.equals(messageCode) || CATEGORY_ONLY.equals(messageCode));
+    }
+
     public boolean failed() {
         return status == ValidationStatus.FAIL;
     }

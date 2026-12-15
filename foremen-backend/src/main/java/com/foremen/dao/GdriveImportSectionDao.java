@@ -48,6 +48,28 @@ public interface GdriveImportSectionDao extends JpaRepository<GdriveImportSectio
                    @Param("stage") GdriveImportSectionStage stage,
                    @Param("failureCode") String failureCode, @Param("now") LocalDateTime now);
 
+    /**
+     * FOR-05-04c (Requirement 25.4): a section paused for a decision goes back to {@code WAITING}
+     * (stage {@code WAITING}) so the coordinator runs it again; 1 when it was awaiting a decision.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE GdriveImportSectionEntity s SET s.status = com.foremen.dao.model.GdriveImportSectionStatus.WAITING, "
+            + "s.stage = com.foremen.dao.model.GdriveImportSectionStage.WAITING "
+            + "WHERE s.jobId = :jobId AND s.code = :code "
+            + "AND s.status = com.foremen.dao.model.GdriveImportSectionStatus.AWAITING_DECISION")
+    int resetAwaitingDecision(@Param("jobId") Long jobId, @Param("code") String code);
+    /**
+     * FOR-05-04c (Requirement 24.2): a running section that raised a decision pauses
+     * ({@code RUNNING} to {@code AWAITING_DECISION}, stage {@code AWAITING_DECISION}); counters stay as they are.
+     * 1 when it was running.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE GdriveImportSectionEntity s SET s.status = com.foremen.dao.model.GdriveImportSectionStatus.AWAITING_DECISION, "
+            + "s.stage = com.foremen.dao.model.GdriveImportSectionStage.AWAITING_DECISION "
+            + "WHERE s.jobId = :jobId AND s.code = :code "
+            + "AND s.status = com.foremen.dao.model.GdriveImportSectionStatus.RUNNING")
+    int markAwaitingDecision(@Param("jobId") Long jobId, @Param("code") String code);
+
     /** WAITING to RUNNING with the given stage; 1 when the section was waiting. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE GdriveImportSectionEntity s SET s.status = :running, s.stage = :stage, s.startedAt = :now "
@@ -78,6 +100,25 @@ public interface GdriveImportSectionDao extends JpaRepository<GdriveImportSectio
                        @Param("secondaryCode") String secondaryCode,
                        @Param("secondaryDone") Integer secondaryDone,
                        @Param("secondaryTotal") Integer secondaryTotal);
+
+    /**
+     * FOR-05-04c (Requirement 14.3): the distinct section codes of the project that have a row in one of
+     * {@code statuses} in any of the project's import jobs.
+     */
+    @Query("SELECT DISTINCT s.code FROM GdriveImportSectionEntity s, GdriveImportJobEntity j "
+            + "WHERE s.jobId = j.id AND j.projectId = :projectId AND s.status IN :statuses")
+    List<String> findCodesByProjectIdAndStatusIn(@Param("projectId") Long projectId,
+                                                 @Param("statuses") java.util.Collection<GdriveImportSectionStatus> statuses);
+
+    /** FOR-05-04c: writes the script version columns of a running section. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE GdriveImportSectionEntity s SET s.scriptVersionId = :versionId, "
+            + "s.attemptsTried = :attemptsTried, s.generatedVersionId = :generatedVersionId "
+            + "WHERE s.jobId = :jobId AND s.code = :code AND s.status = :running")
+    int updateScriptVersion(@Param("jobId") Long jobId, @Param("code") String code,
+                            @Param("running") GdriveImportSectionStatus running,
+                            @Param("versionId") Long versionId, @Param("attemptsTried") Integer attemptsTried,
+                            @Param("generatedVersionId") Long generatedVersionId);
 
     /** Ends a running section; 1 when it was running. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)

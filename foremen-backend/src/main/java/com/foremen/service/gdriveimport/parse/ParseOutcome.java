@@ -3,6 +3,7 @@ package com.foremen.service.gdriveimport.parse;
 import com.foremen.service.gdriveimport.validate.ValidationResult;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * FOR-05-04b (Requirements 4.3, 4.4) - an accepted parse of one group.
@@ -15,6 +16,8 @@ import java.util.List;
  *                         the script result was accepted at once
  * @param acceptedWithWarning true when a non-essential group was accepted although a validator still FAILs
  * @param aiFailureCode    why the AI re-parse did not deliver an accepted result, or {@code null}
+ * @param decision         FOR-05-04c: a question for the user (money-total or floor-area conflict) instead of
+ *                         a failure; empty otherwise
  */
 public record ParseOutcome(
         ParseResult result,
@@ -22,12 +25,20 @@ public record ParseOutcome(
         List<ValidationResult> validators,
         List<String> fallbackMessages,
         boolean acceptedWithWarning,
-        String aiFailureCode) {
+        String aiFailureCode,
+        Optional<DecisionRequest> decision) {
 
     public static final String SCRIPT = "SCRIPT";
     public static final String AI = "AI";
 
+    /** An outcome without a decision request (every construction before FOR-05-04c). */
+    public ParseOutcome(ParseResult result, String parseMethod, List<ValidationResult> validators,
+                        List<String> fallbackMessages, boolean acceptedWithWarning, String aiFailureCode) {
+        this(result, parseMethod, validators, fallbackMessages, acceptedWithWarning, aiFailureCode, Optional.empty());
+    }
+
     public ParseOutcome {
+        decision = decision == null ? Optional.empty() : decision;
         validators = validators == null ? List.of() : List.copyOf(validators);
         fallbackMessages = fallbackMessages == null ? List.of() : List.copyOf(fallbackMessages);
     }

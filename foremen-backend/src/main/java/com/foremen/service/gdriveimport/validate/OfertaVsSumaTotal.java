@@ -59,11 +59,11 @@ public class OfertaVsSumaTotal implements Validator {
         if (!ctx.tolerances().moneyEqual(expected, linesSum)) {
             mismatches.add(new ValidationResult.Mismatch("linesSum", expected, linesSum, null));
         }
-        return ValidationResult.of(CODE, ValidationStatus.FAIL, mismatches);
+        return ValidationResult.banded(CODE, mismatches, ctx.tolerances(), Tolerances.Unit.MONEY);
     }
 
     /** Sum of the annexes with a TRUE checkbox: declared sum, else the sum of the lines. */
-    static BigDecimal activeAnnexSum(DodatkoweData data) {
+    public static BigDecimal activeAnnexSum(DodatkoweData data) {
         BigDecimal total = BigDecimal.ZERO;
         for (Annex a : data.annexes()) {
             if (Boolean.TRUE.equals(a.active())) {

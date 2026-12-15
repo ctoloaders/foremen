@@ -1,0 +1,238 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+        FOR-05-04c task 7.1 (Requirement 12.1; design C4/A9): import provenance columns
+        import_job_id bigint NULL + import_section_code varchar(40) NULL on every table a SectionWriter
+        creates rows in. Plain nullable columns, no FK cascade on the business table. The design names
+        amendments, schedule_bars, schedule_assignments, project_materials; the physical tables are
+        estimate_amendments, project_schedule_bars, project_schedule_assignments, finishing_materials.
+    -->
+    <changeSet id="421-rooms-import_job_id" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="rooms" columnName="import_job_id"/></not>
+        </preConditions>
+        <addColumn tableName="rooms">
+            <column name="import_job_id" type="BIGINT"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="421-rooms-import_section_code" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="rooms" columnName="import_section_code"/></not>
+        </preConditions>
+        <addColumn tableName="rooms">
+            <column name="import_section_code" type="VARCHAR(40)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="421-offers-import_job_id" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="offers" columnName="import_job_id"/></not>
+        </preConditions>
+        <addColumn tableName="offers">
+            <column name="import_job_id" type="BIGINT"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="421-offers-import_section_code" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="offers" columnName="import_section_code"/></not>
+        </preConditions>
+        <addColumn tableName="offers">
+            <column name="import_section_code" type="VARCHAR(40)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="421-procurement_documents-import_job_id" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="procurement_documents" columnName="import_job_id"/></not>
+        </preConditions>
+        <addColumn tableName="procurement_documents">
+            <column name="import_job_id" type="BIGINT"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="421-procurement_documents-import_section_code" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="procurement_documents" columnName="import_section_code"/></not>
+        </preConditions>
+        <addColumn tableName="procurement_documents">
+            <column name="import_section_code" type="VARCHAR(40)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="421-estimate_amendments-import_job_id" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="estimate_amendments" columnName="import_job_id"/></not>
+        </preConditions>
+        <addColumn tableName="estimate_amendments">
+            <column name="import_job_id" type="BIGINT"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="421-estimate_amendments-import_section_code" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="estimate_amendments" columnName="import_section_code"/></not>
+        </preConditions>
+        <addColumn tableName="estimate_amendments">
+            <column name="import_section_code" type="VARCHAR(40)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="421-amendment_lines-import_job_id" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="amendment_lines" columnName="import_job_id"/></not>
+        </preConditions>
+        <addColumn tableName="amendment_lines">
+            <column name="import_job_id" type="BIGINT"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="421-amendment_lines-import_section_code" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="amendment_lines" columnName="import_section_code"/></not>
+        </preConditions>
+        <addColumn tableName="amendment_lines">
+            <column name="import_section_code" type="VARCHAR(40)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="421-work_reports-import_job_id" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="work_reports" columnName="import_job_id"/></not>
+        </preConditions>
+        <addColumn tableName="work_reports">
+            <column name="import_job_id" type="BIGINT"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="421-work_reports-import_section_code" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="work_reports" columnName="import_section_code"/></not>
+        </preConditions>
+        <addColumn tableName="work_reports">
+            <column name="import_section_code" type="VARCHAR(40)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="421-project_schedule_bars-import_job_id" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="project_schedule_bars" columnName="import_job_id"/></not>
+        </preConditions>
+        <addColumn tableName="project_schedule_bars">
+            <column name="import_job_id" type="BIGINT"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="421-project_schedule_bars-import_section_code" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="project_schedule_bars" columnName="import_section_code"/></not>
+        </preConditions>
+        <addColumn tableName="project_schedule_bars">
+            <column name="import_section_code" type="VARCHAR(40)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="421-project_schedule_assignments-import_job_id" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="project_schedule_assignments" columnName="import_job_id"/></not>
+        </preConditions>
+        <addColumn tableName="project_schedule_assignments">
+            <column name="import_job_id" type="BIGINT"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="421-project_schedule_assignments-import_section_code" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="project_schedule_assignments" columnName="import_section_code"/></not>
+        </preConditions>
+        <addColumn tableName="project_schedule_assignments">
+            <column name="import_section_code" type="VARCHAR(40)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="421-project_members-import_job_id" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="project_members" columnName="import_job_id"/></not>
+        </preConditions>
+        <addColumn tableName="project_members">
+            <column name="import_job_id" type="BIGINT"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="421-project_members-import_section_code" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="project_members" columnName="import_section_code"/></not>
+        </preConditions>
+        <addColumn tableName="project_members">
+            <column name="import_section_code" type="VARCHAR(40)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="421-payment_tranches-import_job_id" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="payment_tranches" columnName="import_job_id"/></not>
+        </preConditions>
+        <addColumn tableName="payment_tranches">
+            <column name="import_job_id" type="BIGINT"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="421-payment_tranches-import_section_code" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="payment_tranches" columnName="import_section_code"/></not>
+        </preConditions>
+        <addColumn tableName="payment_tranches">
+            <column name="import_section_code" type="VARCHAR(40)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="421-client_payments-import_job_id" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="client_payments" columnName="import_job_id"/></not>
+        </preConditions>
+        <addColumn tableName="client_payments">
+            <column name="import_job_id" type="BIGINT"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="421-client_payments-import_section_code" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="client_payments" columnName="import_section_code"/></not>
+        </preConditions>
+        <addColumn tableName="client_payments">
+            <column name="import_section_code" type="VARCHAR(40)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="421-purchase_requests-import_job_id" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="purchase_requests" columnName="import_job_id"/></not>
+        </preConditions>
+        <addColumn tableName="purchase_requests">
+            <column name="import_job_id" type="BIGINT"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="421-purchase_requests-import_section_code" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="purchase_requests" columnName="import_section_code"/></not>
+        </preConditions>
+        <addColumn tableName="purchase_requests">
+            <column name="import_section_code" type="VARCHAR(40)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="421-purchase_positions-import_job_id" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="purchase_positions" columnName="import_job_id"/></not>
+        </preConditions>
+        <addColumn tableName="purchase_positions">
+            <column name="import_job_id" type="BIGINT"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="421-purchase_positions-import_section_code" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="purchase_positions" columnName="import_section_code"/></not>
+        </preConditions>
+        <addColumn tableName="purchase_positions">
+            <column name="import_section_code" type="VARCHAR(40)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="421-finishing_materials-import_job_id" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="finishing_materials" columnName="import_job_id"/></not>
+        </preConditions>
+        <addColumn tableName="finishing_materials">
+            <column name="import_job_id" type="BIGINT"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="421-finishing_materials-import_section_code" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="finishing_materials" columnName="import_section_code"/></not>
+        </preConditions>
+        <addColumn tableName="finishing_materials">
+            <column name="import_section_code" type="VARCHAR(40)"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

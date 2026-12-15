@@ -9,6 +9,20 @@ import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.springframework.transaction.PlatformTransactionManager;
+
+import com.foremen.dao.EstimateAmendmentDao;
+import com.foremen.dao.GdriveImportJobDao;
+import com.foremen.dao.model.AmendmentStatus;
+import com.foremen.dao.model.EstimateAmendmentEntity;
+import com.foremen.dao.model.GdriveImportJobEntity;
+import com.foremen.service.execution.amendment.AmendmentService;
+import com.foremen.service.gdriveimport.section.DeletePlan;
+import com.foremen.service.gdriveimport.section.SectionContext;
+import com.foremen.service.gdriveimport.section.UnitOutcome;
+import java.time.LocalDateTime;
+import java.util.Optional;
 
 import com.foremen.dao.model.ChangeType;
 import com.foremen.service.gdriveimport.parse.ParseModel.Annex;
@@ -106,5 +120,91 @@ class AnnexSectionWriterTest {
         Placement none = AnnexSectionWriter.place(d("-1"), Map.of(), 1L);
         assertThat(none.parts()).isEmpty();
         assertThat(none.unplaced()).isEqualByComparingTo("1");
+    }
+
+    // ------------------------------------------------------------------ FOR-05-04c task 10.4
+
+    private static final LocalDateTime FINISHED = LocalDateTime.of(2026, 3, 1, 12, 0);
+
+    private static EstimateAmendmentEntity amendment(long id, Long jobId, String section, LocalDateTime updated,
+                                                     AmendmentStatus status) {
+        EstimateAmendmentEntity a = new EstimateAmendmentEntity();
+        a.setId(id);
+        a.setImportJobId(jobId);
+        a.setImportSectionCode(section);
+        a.setUpdatedDate(updated);
+        a.setStatus(status);
+        a.setEffectiveDate(LocalDate.of(2026, 2, 1));
+        return a;
+    }
+
+    private static SectionContext context() {
+        SectionContext context = Mockito.mock(SectionContext.class);
+        Mockito.when(context.projectId()).thenReturn(7L);
+        Mockito.when(context.jobId()).thenReturn(99L);
+        return context;
+    }
+
+    @Test
+    void deleteRemovesUneditedTaggedAnnexesAndKeepsEditedOnes() {
+        EstimateAmendmentDao amendmentDao = Mockito.mock(EstimateAmendmentDao.class);
+        GdriveImportJobDao jobDao = Mockito.mock(GdriveImportJobDao.class);
+        AmendmentService amendmentService = Mockito.mock(AmendmentService.class);
+        GdriveImportJobEntity job = Mockito.mock(GdriveImportJobEntity.class);
+        Mockito.when(job.getFinishedAt()).thenReturn(FINISHED);
+        Mockito.when(jobDao.findById(5L)).thenReturn(Optional.of(job));
+        EstimateAmendmentEntity unedited = amendment(1, 5L, "ANNEXES", FINISHED.minusMinutes(1),
+                AmendmentStatus.EFFECTIVE);
+        EstimateAmendmentEntity edited = amendment(2, 5L, "ANNEXES", FINISHED.plusMinutes(1),
+                AmendmentStatus.EFFECTIVE);
+        EstimateAmendmentEntity manual = amendment(3, null, null, FINISHED.minusDays(1), AmendmentStatus.EFFECTIVE);
+        EstimateAmendmentEntity otherSection = amendment(4, 5L, "ROOMS", FINISHED.minusDays(1),
+                AmendmentStatus.EFFECTIVE);
+        Mockito.when(amendmentDao.findByProjectIdOrderBySeqNoAsc(7L))
+                .thenReturn(List.of(unedited, edited, manual, otherSection));
+        Mockito.when(amendmentDao.findById(1L)).thenReturn(Optional.of(unedited));
+
+        AnnexSectionWriter writer = new AnnexSectionWriter(amendmentService, null, null, null, null, null,
+                amendmentDao, jobDao, null, null,
+                Mockito.mock(PlatformTransactionManager.class));
+        DeletePlan plan = writer.delete(context());
+
+        assertThat(plan.toDelete()).isEqualTo(1);
+        assertThat(plan.kept()).isEqualTo(1);
+        assertThat(plan.keptRecords()).singleElement().satisfies(k -> {
+            assertThat(k.code()).isEqualTo(DeletePlan.EDITED_AFTER_IMPORT);
+            assertThat(k.params().get("entityType")).isEqualTo(AnnexSectionWriter.ENTITY_TYPE);
+            assertThat(k.params().get("id")).isEqualTo(2L);
+        });
+        Mockito.verifyNoInteractions(amendmentService);
+
+        assertThat(plan.deleteUnit().apply(0)).isEqualTo(UnitOutcome.SUCCEEDED);
+        // An imported annex is EFFECTIVE: it is reopened, then deleted through AmendmentService.
+        assertThat(unedited.getStatus()).isEqualTo(AmendmentStatus.OPEN);
+        assertThat(unedited.getEffectiveDate()).isNull();
+        Mockito.verify(amendmentService).deleteAmendment(1L);
+        Mockito.verifyNoMoreInteractions(amendmentService);
+    }
+
+    @Test
+    void deleteOfATaggedAnnexWhoseJobHasNoFinishTimeKeepsIt() {
+        EstimateAmendmentDao amendmentDao = Mockito.mock(EstimateAmendmentDao.class);
+        GdriveImportJobDao jobDao = Mockito.mock(GdriveImportJobDao.class);
+        Mockito.when(jobDao.findById(5L)).thenReturn(Optional.empty());
+        Mockito.when(amendmentDao.findByProjectIdOrderBySeqNoAsc(7L)).thenReturn(
+                List.of(amendment(1, 5L, "ANNEXES", FINISHED.minusDays(1), AmendmentStatus.EFFECTIVE)));
+        AnnexSectionWriter writer = new AnnexSectionWriter(Mockito.mock(AmendmentService.class), null, null, null,
+                null, null, amendmentDao, jobDao, null, null,
+                Mockito.mock(PlatformTransactionManager.class));
+        DeletePlan plan = writer.delete(context());
+        assertThat(plan.toDelete()).isZero();
+        assertThat(plan.kept()).isEqualTo(1);
+    }
+
+    @Test
+    void naturalKeyIndexMatchesTheAnnexNumberOfAnImportedNote() {
+        var index = new NaturalKeyIndexes.Annexes(List.of("Dodatkowe: annex 2"));
+        assertThat(index.exists(new Annex(2, null, true, null, List.of()))).isTrue();
+        assertThat(index.exists(new Annex(3, null, true, null, List.of()))).isFalse();
     }
 }

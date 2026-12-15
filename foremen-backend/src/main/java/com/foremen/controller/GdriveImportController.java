@@ -50,14 +50,18 @@ public class GdriveImportController {
     private final ProjectAccessCache projectAccessCache;
 
     /** Body of {@code POST /api/projects/import/gdrive}. */
-    public record StartRequest(String fileId, String projectName, String address) {
+    public record StartRequest(String fileId, String projectName, String address, String projectStatus) {
+
+        public StartRequest(String fileId, String projectName, String address) {
+            this(fileId, projectName, address, null);
+        }
     }
 
     @PostMapping("/import/gdrive")
     @RequiresPermission(resource = "PROJECTS", operation = "CREATE")
     public StartResult start(@RequestBody StartRequest request) {
         return service.start(CallerContext.currentUserId(), request.fileId(), request.projectName(),
-                request.address());
+                request.address(), request.projectStatus());
     }
 
     /** The project's latest job; 404 {@code error.gdriveImport.notFound} when it has none. */

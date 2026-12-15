@@ -17,7 +17,10 @@ import org.springframework.test.context.TestPropertySource;
  *
  * <p>Validates: Requirements 3.3, 3.7, 4.3, 7.5, 14.1, 21.2, 22.1
  */
-@TestPropertySource(properties = "foremen.gdrive-import.tolerance-money=100000000")
+@TestPropertySource(properties = {
+        "foremen.gdrive-import.tolerance-money=100000000",
+        "foremen.gdrive-import.tolerance-money-minor=100000000"
+})
 class GdriveImportPipelineFullIT extends GdriveImportPipelineItBase {
 
     private static final Set<String> VERDICTS = Set.of("PARTIAL");

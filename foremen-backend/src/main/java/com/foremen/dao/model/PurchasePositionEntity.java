@@ -14,7 +14,7 @@ import java.time.LocalDate;
 @Getter
 @Setter
 @NoArgsConstructor
-public class PurchasePositionEntity extends BaseEntity {
+public class PurchasePositionEntity extends BaseEntity implements com.foremen.service.gdriveimport.section.ImportTagged {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "project_id", nullable = false)
@@ -134,4 +134,12 @@ public class PurchasePositionEntity extends BaseEntity {
     @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
     @Column(name = "analog_search_last", columnDefinition = "jsonb")
     private AnalogSearchSnapshot analogSearchLast;
+
+    /** FOR-05-04c (design A9): the gdrive import job that created this record; plain id, no FK. */
+    @jakarta.persistence.Column(name = "import_job_id", updatable = false)
+    private Long importJobId;
+
+    /** FOR-05-04c (design A9): the import section code that created this record. */
+    @jakarta.persistence.Column(name = "import_section_code", length = 40, updatable = false)
+    private String importSectionCode;
 }

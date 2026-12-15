@@ -64,6 +64,6 @@ public class HarmonogramVsSuma implements Validator {
                 mismatches.add(new ValidationResult.Mismatch("category:" + sc.no(), suc.netto(), contract, null));
             }
         }
-        return ValidationResult.of(CODE, ValidationStatus.FAIL, mismatches);
+        return ValidationResult.banded(CODE, mismatches, ctx.tolerances(), Tolerances.Unit.MONEY);
     }
 }

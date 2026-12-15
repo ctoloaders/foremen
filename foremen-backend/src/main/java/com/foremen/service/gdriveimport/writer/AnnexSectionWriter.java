@@ -3,41 +3,61 @@ package com.foremen.service.gdriveimport.writer;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.foremen.config.gdrive.GdriveImportProperties;
 import com.foremen.controller.model.AddLineRequest;
+import com.foremen.dao.EstimateAmendmentDao;
 import com.foremen.dao.EstimateDao;
+import com.foremen.dao.GdriveImportJobDao;
 import com.foremen.dao.ProjectDao;
 import com.foremen.dao.RoomDao;
 import com.foremen.dao.WorkItemDao;
 import com.foremen.dao.model.ChangeType;
+import com.foremen.dao.model.AmendmentStatus;
+import com.foremen.dao.model.EstimateAmendmentEntity;
 import com.foremen.dao.model.EstimateEntity;
+import com.foremen.dao.model.GdriveImportJobEntity;
 import com.foremen.dao.model.EstimateLineEntity;
 import com.foremen.dao.model.EstimateLineRoomQtyEntity;
 import com.foremen.service.execution.amendment.AmendmentService;
 import com.foremen.service.execution.amendment.MergeResolution;
 import com.foremen.service.gdriveimport.GdriveImportSectionCode;
 import com.foremen.service.gdriveimport.ImportLifecycleService;
+import com.foremen.service.gdriveimport.decision.DecisionCandidates;
+import com.foremen.service.gdriveimport.decision.GdriveImportDecisionService;
+import com.foremen.service.gdriveimport.decision.ReferenceTotal;
 import com.foremen.service.gdriveimport.parse.ParseGroup;
 import com.foremen.service.gdriveimport.parse.ParseModel.Annex;
 import com.foremen.service.gdriveimport.parse.ParseModel.AnnexLine;
 import com.foremen.service.gdriveimport.parse.ParseModel.DodatkoweData;
 import com.foremen.service.gdriveimport.parse.ParseModel.SumaData;
 import com.foremen.service.gdriveimport.report.ReportCodes;
+import com.foremen.service.gdriveimport.section.DeletePlan;
+import com.foremen.service.gdriveimport.section.DeletePlan.KeptRecord;
+import com.foremen.service.gdriveimport.section.EditedAfterImportPartitioner;
+import com.foremen.service.gdriveimport.section.EditedAfterImportPartitioner.Partition;
 import com.foremen.service.gdriveimport.section.SectionContext;
 import com.foremen.service.gdriveimport.section.SectionFailedException;
 import com.foremen.service.gdriveimport.section.SectionWriter;
 import com.foremen.service.gdriveimport.section.UnitOutcome;
+import com.foremen.service.gdriveimport.status.ImportProjectStatus;
+import com.foremen.service.gdriveimport.status.ImportProjectStatusResolver;
 import com.foremen.service.gdriveimport.writer.WorkMatcher.CatalogWork;
 import com.foremen.service.gdriveimport.writer.WorkMatcher.Match;
 import com.foremen.service.model.AmendmentServiceExtendedModel;
@@ -88,6 +108,12 @@ public class AnnexSectionWriter implements SectionWriter<AnnexSectionWriter.Plan
     public static final String REASON_EXCEEDS_ESTIMATE = "exceedsEstimate";
     public static final String REASON_NO_PRICE = "noPrice";
 
+    /** Report code of an annex skipped because the project already holds that annex number (Requirement 17.2). */
+    public static final String ALREADY_PRESENT = "alreadyPresent";
+    public static final String CHECKPOINT_ALREADY_PRESENT = "annexesAlreadyPresent";
+    /** {@link KeptRecord} entity type of a kept annex. */
+    public static final String ENTITY_TYPE = "ESTIMATE_AMENDMENT";
+
     private static final int QTY_SCALE = 4;
     private static final BigDecimal QTY_EPSILON = new BigDecimal("0.0001");
 
@@ -120,6 +146,10 @@ public class AnnexSectionWriter implements SectionWriter<AnnexSectionWriter.Plan
         final BigDecimal sumaNetto;
         final int inactiveBlocks;
         final int inactiveWithAmounts;
+        /** Numbers of the annexes skipped because the project already holds them (natural key). */
+        final List<Integer> alreadyPresent;
+        /** FOR-05-04c (Requirement 28.3): the import project status is {@code DRAFT}; no annex is created. */
+        boolean draft;
         int created;
         int sumsMatched;
         BigDecimal createdValue = BigDecimal.ZERO;
@@ -127,6 +157,13 @@ public class AnnexSectionWriter implements SectionWriter<AnnexSectionWriter.Plan
         Plan(List<AnnexUnit> units, WorkMatcher matcher, Map<Long, String> rooms,
              Map<Long, Map<Long, BigDecimal>> baseline, BigDecimal sumaNetto, int inactiveBlocks,
              int inactiveWithAmounts) {
+            this(units, matcher, rooms, baseline, sumaNetto, inactiveBlocks, inactiveWithAmounts, List.of());
+        }
+
+        Plan(List<AnnexUnit> units, WorkMatcher matcher, Map<Long, String> rooms,
+             Map<Long, Map<Long, BigDecimal>> baseline, BigDecimal sumaNetto, int inactiveBlocks,
+             int inactiveWithAmounts, List<Integer> alreadyPresent) {
+            this.alreadyPresent = alreadyPresent;
             this.units = units;
             this.matcher = matcher;
             this.rooms = rooms;
@@ -139,6 +176,10 @@ public class AnnexSectionWriter implements SectionWriter<AnnexSectionWriter.Plan
         public List<AnnexUnit> units() {
             return units;
         }
+
+        public List<Integer> alreadyPresent() {
+            return alreadyPresent;
+        }
     }
 
     private final AmendmentService amendmentService;
@@ -147,19 +188,43 @@ public class AnnexSectionWriter implements SectionWriter<AnnexSectionWriter.Plan
     private final RoomDao roomDao;
     private final WorkItemDao workItemDao;
     private final ProjectDao projectDao;
+    private final EstimateAmendmentDao amendmentDao;
+    private final GdriveImportJobDao jobDao;
     private final GdriveImportProperties properties;
+    private final ImportProjectStatusResolver statusResolver;
     private final TransactionTemplate tx;
+
+    @PersistenceContext
+    private EntityManager entityManager;
+
+    private final GdriveImportDecisionService decisionService;
 
     public AnnexSectionWriter(AmendmentService amendmentService, ImportLifecycleService lifecycle,
                               EstimateDao estimateDao, RoomDao roomDao, WorkItemDao workItemDao,
-                              ProjectDao projectDao, GdriveImportProperties properties,
+                              ProjectDao projectDao, EstimateAmendmentDao amendmentDao, GdriveImportJobDao jobDao,
+                              GdriveImportProperties properties, ImportProjectStatusResolver statusResolver,
                               PlatformTransactionManager transactionManager) {
+        this(amendmentService, lifecycle, estimateDao, roomDao, workItemDao, projectDao, amendmentDao, jobDao,
+                properties, statusResolver, transactionManager, null);
+    }
+
+    @Autowired
+    public AnnexSectionWriter(AmendmentService amendmentService, ImportLifecycleService lifecycle,
+                              EstimateDao estimateDao, RoomDao roomDao, WorkItemDao workItemDao,
+                              ProjectDao projectDao, EstimateAmendmentDao amendmentDao, GdriveImportJobDao jobDao,
+                              GdriveImportProperties properties, ImportProjectStatusResolver statusResolver,
+                              PlatformTransactionManager transactionManager,
+                              GdriveImportDecisionService decisionService) {
+        this.decisionService = decisionService;
+        this.statusResolver = statusResolver;
         this.amendmentService = amendmentService;
         this.lifecycle = lifecycle;
         this.estimateDao = estimateDao;
         this.roomDao = roomDao;
         this.workItemDao = workItemDao;
         this.projectDao = projectDao;
+        this.amendmentDao = amendmentDao;
+        this.jobDao = jobDao;
         this.properties = properties;
         this.tx = new TransactionTemplate(transactionManager);
     }
@@ -177,6 +242,13 @@ public class AnnexSectionWriter implements SectionWriter<AnnexSectionWriter.Plan
         }
         DodatkoweData data = result.dataAs(DodatkoweData.class);
 
+        // FOR-05-04c (Requirement 17.3): the annexes the project already holds, by annex number. Empty on an
+        // initial import and after a delete step, so those modes keep their behaviour.
+        NaturalKeyIndexes.Annexes existing = tx.execute(s -> NaturalKeyIndexes.Annexes.load(amendmentDao,
+                context.projectId()));
+        boolean draft = context.jobId() != null
+                && statusResolver.forJob(context.jobId()) == ImportProjectStatus.DRAFT;
+        List<Integer> alreadyPresent = new ArrayList<>();
         List<AnnexUnit> units = new ArrayList<>();
         int inactiveBlocks = 0;
         int inactiveWithAmounts = 0;
@@ -184,8 +256,18 @@ public class AnnexSectionWriter implements SectionWriter<AnnexSectionWriter.Plan
             List<AnnexLine> nonZero = nonZeroLines(annex);
             int row = firstRow(annex);
             if (Boolean.TRUE.equals(annex.active())) {
-                if (nonZero.isEmpty()) {
+                if (draft) {
+                    // Requirement 28.3: an annex needs an ACTIVE project with a SIGNED baseline; the data left
+                    // behind is listed with its sum
+                    Map<String, Object> params = new LinkedHashMap<>();
+                    params.put("no", annex.no());
+                    params.put("sum", amountOf(annex, nonZero));
+                    context.report().entry(ReportCodes.ANNEX_SKIPPED_DRAFT_PROJECT, SHEET, row, params);
+                } else if (nonZero.isEmpty()) {
                     context.report().entry(ReportCodes.ANNEX_EMPTY, SHEET, row, Map.of("no", annex.no()));
+                } else if (existing.exists(annex)) {
+                    alreadyPresent.add(annex.no());
+                    reportAlreadyPresent(context, annex, row);
                 } else {
                     units.add(new AnnexUnit(annex, nonZero));
                 }
@@ -244,8 +326,10 @@ public class AnnexSectionWriter implements SectionWriter<AnnexSectionWriter.Plan
         if (!units.isEmpty() && rooms.isEmpty()) {
             throw new SectionFailedException("error.gdriveImport.noRooms");
         }
-        return new Plan(List.copyOf(units), new WorkMatcher(catalog), rooms, baseline, sumaNetto, inactiveBlocks,
-                inactiveWithAmounts);
+        Plan plan = new Plan(List.copyOf(units), new WorkMatcher(catalog), rooms, baseline, sumaNetto,
+                inactiveBlocks, inactiveWithAmounts, List.copyOf(alreadyPresent));
+        plan.draft = draft;
+        return plan;
     }
 
     @Override
@@ -325,6 +409,7 @@ public class AnnexSectionWriter implements SectionWriter<AnnexSectionWriter.Plan
         tx.executeWithoutResult(status -> {
             AmendmentServiceExtendedModel created = amendmentService.create(context.projectId(), note);
             amendmentService.addLines(context.projectId(), requests);
+            tagCreated(context, created.getId());
             lifecycle.markAnnexEffective(created.getId(), effective);
         });
 
@@ -339,18 +424,34 @@ public class AnnexSectionWriter implements SectionWriter<AnnexSectionWriter.Plan
     @Override
     public List<Checkpoint> checkpoints(SectionContext context, Plan plan) {
         List<Checkpoint> out = new ArrayList<>();
+        if (plan.draft) {
+            // Requirement 28.6: the checkpoints that only make sense for created annexes
+            out.add(new Checkpoint(CHECKPOINT_CREATED, "NOT_APPLICABLE", 0, 0, Map.of()));
+            out.add(new Checkpoint(CHECKPOINT_SUMS, "NOT_APPLICABLE", 0, 0, Map.of()));
+            out.add(new Checkpoint(CHECKPOINT_INACTIVE, plan.inactiveWithAmounts == 0 ? "PASSED" : "WARNED",
+                    plan.inactiveWithAmounts, plan.inactiveBlocks, Map.of("count", plan.inactiveWithAmounts)));
+            out.add(new Checkpoint(CHECKPOINT_TOTAL, "NOT_APPLICABLE", 0, 0, Map.of()));
+            return out;
+        }
         out.add(new Checkpoint(CHECKPOINT_CREATED, plan.created >= plan.units.size() ? "PASSED" : "FAILED",
                 plan.created, plan.units.size(), Map.of()));
         out.add(new Checkpoint(CHECKPOINT_SUMS, plan.sumsMatched >= plan.created ? "PASSED" : "WARNED",
                 plan.sumsMatched, plan.created, Map.of()));
         out.add(new Checkpoint(CHECKPOINT_INACTIVE, plan.inactiveWithAmounts == 0 ? "PASSED" : "WARNED",
                 plan.inactiveWithAmounts, plan.inactiveBlocks, Map.of("count", plan.inactiveWithAmounts)));
-        if (plan.sumaNetto != null) {
+        if (!plan.alreadyPresent.isEmpty()) {
+            out.add(new Checkpoint(CHECKPOINT_ALREADY_PRESENT, "PASSED", plan.alreadyPresent.size(),
+                    plan.alreadyPresent.size(), Map.of("count", plan.alreadyPresent.size())));
+        }
+        // FOR-05-04c (Requirement 25.5e): the chosen total replaces the Suma figure; nothing is rescaled.
+        BigDecimal reference = referenceTotal(context);
+        BigDecimal target = reference != null ? reference : plan.sumaNetto;
+        if (target != null) {
             BigDecimal estimateTotal = tx.execute(s -> estimateDao.findByProjectId(context.projectId())
                     .map(e -> e.getLines().stream().map(EstimateLineEntity::effectiveValueNet)
                             .reduce(BigDecimal.ZERO, BigDecimal::add))
                     .orElse(BigDecimal.ZERO));
-            BigDecimal expected = plan.sumaNetto.setScale(2, RoundingMode.HALF_UP);
+            BigDecimal expected = target.setScale(2, RoundingMode.HALF_UP);
             BigDecimal actual = estimateTotal.add(plan.createdValue).setScale(2, RoundingMode.HALF_UP);
             boolean ok = actual.subtract(expected).abs().compareTo(properties.toleranceMoney()) <= 0;
             Map<String, Object> money = new LinkedHashMap<>();
@@ -359,12 +460,95 @@ public class AnnexSectionWriter implements SectionWriter<AnnexSectionWriter.Plan
             money.put("difference", actual.subtract(expected));
             money.put("estimate", estimateTotal.setScale(2, RoundingMode.HALF_UP));
             money.put("annexes", plan.createdValue.setScale(2, RoundingMode.HALF_UP));
+            if (reference != null) {
+                money.put("referenceTotal", reference.setScale(2, RoundingMode.HALF_UP));
+            }
             out.add(new Checkpoint(CHECKPOINT_TOTAL, ok ? "PASSED" : "FAILED", ok ? 1 : 0, 1, money));
         }
         return out;
     }
 
+    // ------------------------------------------------------------------ delete (FOR-05-04c)
+
+    /**
+     * Plans the delete step of {@code ANNEXES}: the amendments tagged {@code ANNEXES} are split by
+     * {@link EditedAfterImportPartitioner}; an amendment edited after the job that created it finished is kept
+     * and listed. One unit deletes one amendment (its lines go with it) through
+     * {@link AmendmentService#deleteAmendment}. An annex created by an import is {@code EFFECTIVE}, which that
+     * call refuses, so the unit first reopens it (status {@code OPEN}, no effective date) in the same transaction.
+     */
+    @Override
+    public DeletePlan delete(SectionContext context) {
+        Partition<EstimateAmendmentEntity> parts = tx.execute(s -> {
+            List<EstimateAmendmentEntity> tagged = amendmentDao.findByProjectIdOrderBySeqNoAsc(context.projectId())
+                    .stream().filter(a -> code().name().equals(a.getImportSectionCode())).toList();
+            Map<Long, LocalDateTime> finished = new HashMap<>();
+            for (EstimateAmendmentEntity a : tagged) {
+                finished.computeIfAbsent(a.getImportJobId(), id -> jobDao.findById(id)
+                        .map(GdriveImportJobEntity::getFinishedAt).orElse(null));
+            }
+            return EditedAfterImportPartitioner.partition(tagged, EstimateAmendmentEntity::getImportJobId,
+                    EstimateAmendmentEntity::getUpdatedDate, finished::get);
+        });
+        List<Long> ids = parts.toDelete().stream().map(EstimateAmendmentEntity::getId).toList();
+        List<KeptRecord> kept = parts.kept().stream()
+                .map(a -> KeptRecord.editedAfterImport(ENTITY_TYPE, a.getId())).toList();
+        return DeletePlan.of(ids.size(), kept, i -> deleteUnit(ids.get(i)));
+    }
+
+    private UnitOutcome deleteUnit(Long amendmentId) {
+        Boolean deleted = tx.execute(status -> {
+            EstimateAmendmentEntity amendment = amendmentDao.findById(amendmentId).orElse(null);
+            if (amendment == null) {
+                return false;
+            }
+            if (amendment.getStatus() != AmendmentStatus.OPEN) {
+                amendment.setStatus(AmendmentStatus.OPEN);
+                amendment.setEffectiveDate(null);
+                amendmentDao.save(amendment);
+            }
+            amendmentService.deleteAmendment(amendmentId);
+            return true;
+        });
+        return Boolean.TRUE.equals(deleted) ? UnitOutcome.SUCCEEDED : UnitOutcome.SKIPPED;
+    }
+
     // ------------------------------------------------------------------ helpers
+
+    /**
+     * Tags the amendment and its lines with the job and {@code ANNEXES} (Requirement 12.1). {@link #tag} sets the
+     * write-once pair on the loaded amendment; the columns are {@code updatable = false}, so the values are
+     * persisted with an update statement in the same transaction as the create.
+     */
+    private void tagCreated(SectionContext context, Long amendmentId) {
+        EstimateAmendmentEntity amendment = amendmentDao.findById(amendmentId).orElseThrow();
+        tag(amendment, context);
+        entityManager.createNativeQuery("UPDATE estimate_amendments SET import_job_id = :job, "
+                        + "import_section_code = :code WHERE id = :id")
+                .setParameter("job", amendment.getImportJobId())
+                .setParameter("code", amendment.getImportSectionCode())
+                .setParameter("id", amendmentId).executeUpdate();
+        entityManager.createNativeQuery("UPDATE amendment_lines SET import_job_id = :job, "
+                        + "import_section_code = :code WHERE amendment_id = :id")
+                .setParameter("job", amendment.getImportJobId())
+                .setParameter("code", amendment.getImportSectionCode())
+                .setParameter("id", amendmentId).executeUpdate();
+    }
+
+    static void reportAlreadyPresent(SectionContext context, Annex annex, int row) {
+        if (ReportCodes.isKnown(ALREADY_PRESENT)) {
+            context.report().entry(ALREADY_PRESENT, SHEET, row, Map.of("no", annex.no()));
+        }
+    }
+
+    /** The total the user chose in the {@code ESTIMATE_TOTAL} decision, or {@code null} when the job has none. */
+    private BigDecimal referenceTotal(SectionContext context) {
+        if (decisionService == null) {
+            return null;
+        }
+        return decisionService.resolvedFor(context.jobId(), DecisionCandidates.ESTIMATE_TOTAL)
+                .map(ReferenceTotal::of).orElse(null);
+    }
 
     private BigDecimal readSumaNetto(SectionContext context) {
         try {

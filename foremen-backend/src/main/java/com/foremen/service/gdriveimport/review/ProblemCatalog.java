@@ -17,7 +17,18 @@ public final class ProblemCatalog {
     public static final String MONEY_CHECK_FAILED = "moneyCheckFailed";
     public static final String VALIDATOR_FAILED = "validatorFailed";
     public static final String MORE_PROBLEMS = "moreProblems";
+    /** FOR-05-04c (Requirement 8.2): a script version was generated and activated during the job. */
+    public static final String SCRIPT_VERSION_GENERATED = "scriptVersionGenerated";
 
+    /** FOR-05-04c (Requirements 25.6, 25.10): a resolved decision, listed so a later reader sees it. */
+    public static final String MONEY_DECISION_APPLIED = "moneyDecisionApplied";
+    public static final String AREA_DECISION_APPLIED = "areaDecisionApplied";
+    /** Decision codes of {@code gdrive_import_decisions.decision_code}. */
+    public static final String DECISION_ESTIMATE_TOTAL = "ESTIMATE_TOTAL";
+    public static final String DECISION_FLOOR_AREA = "FLOOR_AREA";
+    private static final Set<String> INFOS = Set.of(
+            SCRIPT_VERSION_GENERATED, ReportCodes.ROOM_TYPE_DETECTED, ReportCodes.WORK_REPORTS_NOT_CREATED_DRAFT,
+            ReportCodes.WORK_REPORT_DEFERRED_STAGE, MONEY_DECISION_APPLIED, AREA_DECISION_APPLIED);
     private static final Set<String> ERRORS = Set.of(
             ReportCodes.UNMATCHED_WORKS, ReportCodes.ESTIMATE_TOTAL_MISMATCH, ReportCodes.SECTION_FAILED,
             ReportCodes.DEPENDENCY_FAILED, ReportCodes.PAYMENT_ROW_SKIPPED, ReportCodes.PURCHASE_FILE_COPY_FAILED,
@@ -54,12 +65,31 @@ public final class ProblemCatalog {
             Map.entry(ReportCodes.SECTION_FAILED, "retryImport"),
             Map.entry(VALIDATOR_FAILED, "reviewTotals"),
             Map.entry(MONEY_CHECK_FAILED, "reviewTotals"),
+            Map.entry(SCRIPT_VERSION_GENERATED, "reviewWorkbookStructure"),
+            Map.entry(ReportCodes.ROOM_TYPE_DETECTED, "reviewRoomData"),
+            Map.entry(ReportCodes.VALIDATOR_MINOR_DEVIATION, "reviewTotals"),
+            Map.entry(ReportCodes.ESTIMATE_TOTAL_DECIDED, "reviewTotals"),
+            Map.entry(ReportCodes.FLOOR_AREA_DECIDED, "reviewRoomData"),
+            Map.entry(ReportCodes.PROJECT_STATUS_AMBIGUOUS, "reviewWorkbookStructure"),
+            Map.entry(ReportCodes.PROJECT_STATUS_UNDETECTED, "reviewWorkbookStructure"),
+            Map.entry(ReportCodes.ANNEX_SKIPPED_DRAFT_PROJECT, "reviewAnnex"),
+            Map.entry(ReportCodes.PAYMENT_SKIPPED_DRAFT_PROJECT, "reviewPayments"),
+            Map.entry(ReportCodes.WORKER_LINE_FUZZY_MATCHED, "reviewWorkerLine"),
+            Map.entry(ReportCodes.WORKER_LINE_STAGE_CONFLICT, "reviewWorkerLine"),
+            Map.entry(ReportCodes.WORKER_LINE_OVER_ASSIGNED, "reviewWorkerLine"),
+            Map.entry(ReportCodes.WORK_REPORTS_NOT_CREATED_DRAFT, "reviewWorkerLine"),
+            Map.entry(ReportCodes.WORK_REPORT_DEFERRED_STAGE, "reviewWorkerLine"),
+            Map.entry(MONEY_DECISION_APPLIED, "reviewTotals"),
+            Map.entry(AREA_DECISION_APPLIED, "reviewTotals"),
             Map.entry(MORE_PROBLEMS, "showAllProblems"));
 
     private ProblemCatalog() {
     }
 
     public static Problem.Severity severity(String code) {
+        if (INFOS.contains(code)) {
+            return Problem.Severity.INFO;
+        }
         return ERRORS.contains(code) ? Problem.Severity.ERROR : Problem.Severity.WARNING;
     }
 

@@ -52,7 +52,7 @@ public class WorkerSheetTotals implements Validator {
                 mismatches.add(new ValidationResult.Mismatch("worker:" + w.name(), w.total(), lines, null));
             }
         }
-        return ValidationResult.of(CODE, ValidationStatus.FAIL, mismatches);
+        return ValidationResult.banded(CODE, mismatches, ctx.tolerances(), Tolerances.Unit.MONEY);
     }
 
     static BigDecimal lineSum(WorkerLine l) {

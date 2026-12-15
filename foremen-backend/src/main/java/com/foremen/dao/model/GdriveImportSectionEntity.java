@@ -86,4 +86,26 @@ public class GdriveImportSectionEntity extends BaseEntity {
 
     @Column(name = "finished_at")
     private LocalDateTime finishedAt;
+
+    /** FOR-05-04c (changeset 415): the script version that produced the parse. */
+    @Column(name = "script_version_id")
+    private Long scriptVersionId;
+
+    @Column(name = "attempts_tried")
+    private Integer attemptsTried;
+
+    /** The version generated during this section's run, when every stored version failed. */
+    @Column(name = "generated_version_id")
+    private Long generatedVersionId;
+
+    /** The effective mode of this section when it differs from the job's. */
+    @Column(name = "mode_override", length = 40)
+    private String modeOverride;
+
+    /** The section's effective mode: its override when set, otherwise the given job mode. */
+    public GdriveImportMode effectiveMode(GdriveImportMode jobMode) {
+        return modeOverride == null || modeOverride.isBlank()
+                ? (jobMode == null ? GdriveImportMode.INITIAL_IMPORT : jobMode)
+                : GdriveImportMode.valueOf(modeOverride.trim());
+    }
 }

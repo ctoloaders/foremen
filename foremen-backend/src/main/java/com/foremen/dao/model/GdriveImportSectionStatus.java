@@ -7,6 +7,8 @@ package com.foremen.dao.model;
 public enum GdriveImportSectionStatus {
     WAITING,
     RUNNING,
+    /** FOR-05-04c (design G1): paused for a user decision; non-terminal. */
+    AWAITING_DECISION,
     COMPLETED,
     COMPLETED_WITH_WARNINGS,
     FAILED,
@@ -16,6 +18,6 @@ public enum GdriveImportSectionStatus {
 
     /** @return {@code true} once the section can no longer change */
     public boolean isTerminal() {
-        return this != WAITING && this != RUNNING;
+        return this != WAITING && this != RUNNING && this != AWAITING_DECISION;
     }
 }

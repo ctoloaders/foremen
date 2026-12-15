@@ -1,24 +1,33 @@
 package com.foremen.service.gdriveimport;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import com.foremen.config.gdrive.GdriveImportProperties;
 import com.foremen.controller.model.CreateProjectRequest;
+import com.foremen.dao.DecisionDao;
 import com.foremen.dao.GdriveImportJobDao;
 import com.foremen.dao.GdriveImportSectionDao;
+import com.foremen.dao.ProjectDao;
+import com.foremen.dao.model.DecisionEntity;
 import com.foremen.dao.model.GdriveImportJobEntity;
 import com.foremen.dao.model.GdriveImportSectionEntity;
 import com.foremen.dao.model.GdriveImportStatus;
 import com.foremen.dao.model.ProjectStatus;
 import com.foremen.exception.ForemenApiException;
 import com.foremen.service.ProjectService;
+import com.foremen.service.gdriveimport.status.ImportProjectStatus;
+import com.foremen.service.gdriveimport.status.ProjectStatusDetector;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -41,29 +50,58 @@ public class GdriveImportService {
 
     private final DriveClient driveClient;
     private final ProjectService projectService;
+    private final ProjectDao projectDao;
     private final GdriveImportJobDao jobDao;
     private final GdriveImportSectionDao sectionDao;
     private final GdriveImportJobTerminator terminator;
     private final ObjectProvider<GdriveImportDispatcher> dispatcher;
+    private final DecisionDao decisionDao;
+    private final ZoneId zone;
 
-    public GdriveImportService(DriveClient driveClient, ProjectService projectService,
+    /** Uses the default reference-date zone {@code Europe/Warsaw}. */
+    public GdriveImportService(DriveClient driveClient, ProjectService projectService, ProjectDao projectDao,
                                GdriveImportJobDao jobDao, GdriveImportSectionDao sectionDao,
                                GdriveImportJobTerminator terminator,
                                ObjectProvider<GdriveImportDispatcher> dispatcher) {
+        this(driveClient, projectService, projectDao, jobDao, sectionDao, terminator, dispatcher, null, null);
+    }
+
+    @Autowired
+    public GdriveImportService(DriveClient driveClient, ProjectService projectService, ProjectDao projectDao,
+                               GdriveImportJobDao jobDao, GdriveImportSectionDao sectionDao,
+                               GdriveImportJobTerminator terminator,
+                               ObjectProvider<GdriveImportDispatcher> dispatcher,
+                               GdriveImportProperties properties, DecisionDao decisionDao) {
+        String zoneId = properties == null ? null : properties.zone();
+        this.zone = ZoneId.of(zoneId == null || zoneId.isBlank() ? GdriveImportProperties.DEFAULT_ZONE : zoneId);
         this.driveClient = driveClient;
         this.projectService = projectService;
+        this.projectDao = projectDao;
         this.jobDao = jobDao;
         this.sectionDao = sectionDao;
         this.terminator = terminator;
         this.dispatcher = dispatcher;
+        this.decisionDao = decisionDao;
     }
 
     /** Result of {@link #start}. */
     public record StartResult(Long projectId, Long jobId) {
     }
 
-    /** A job with its section rows, for the DTO mapping of task 4.13. */
-    public record JobSnapshot(GdriveImportJobEntity job, List<GdriveImportSectionEntity> sections) {
+    /**
+     * A job with its section rows and decisions (FOR-05-04c, Requirement 25.1), for the DTO mapping of
+     * task 4.13.
+     */
+    public record JobSnapshot(GdriveImportJobEntity job, List<GdriveImportSectionEntity> sections,
+                              List<DecisionEntity> decisions) {
+
+        public JobSnapshot {
+            decisions = decisions == null ? List.of() : decisions;
+        }
+
+        public JobSnapshot(GdriveImportJobEntity job, List<GdriveImportSectionEntity> sections) {
+            this(job, sections, List.of());
+        }
     }
 
     /**
@@ -78,6 +116,20 @@ public class GdriveImportService {
      */
     @Transactional
     public StartResult start(Long userId, String fileId, String projectName, String address) {
+        return start(userId, fileId, projectName, address, null);
+    }
+
+    /**
+     * As {@link #start(Long, String, String, String)} with the user's project status choice (Requirement 27.2).
+     *
+     * @param projectStatus {@code AUTO} or {@code null} (the {@code PROJECT} section detects the status),
+     *                      {@code DRAFT} or {@code ACTIVE} (stored as the user's override)
+     * @throws ForemenApiException 400 {@code error.gdriveImport.invalidProjectStatus} for any other value
+     */
+    @Transactional
+    public StartResult start(Long userId, String fileId, String projectName, String address,
+                             String projectStatus) {
+        ImportProjectStatus override = parseOverride(projectStatus);
         if (fileId == null || fileId.isBlank()) {
             throw new ForemenApiException(HttpStatus.BAD_REQUEST, "error.gdriveImport.fileRequired");
         }
@@ -89,6 +141,8 @@ public class GdriveImportService {
                 blankToNull(truncate(address, MAX_ADDRESS)), null, null, null, null, null, null, null,
                 ProjectStatus.DRAFT, null, null, null));
         Long projectId = created.id();
+        // FOR-05-04c (Requirement 11.1): remember the source workbook for later section actions.
+        projectDao.updateSourceFile(projectId, id, truncate(meta.name(), 512));
 
         GdriveImportJobEntity job = new GdriveImportJobEntity();
         job.setProjectId(projectId);
@@ -96,6 +150,11 @@ public class GdriveImportService {
         job.setFileId(id);
         job.setFileName(truncate(meta.name(), 512));
         job.setStatus(GdriveImportStatus.QUEUED);
+        job.setImportReferenceDate(LocalDate.now(zone));
+        if (override != null) {
+            job.setImportProjectStatus(override.name());
+            job.setProjectStatusSource(ProjectStatusDetector.Source.USER.name());
+        }
         job = jobDao.save(job);
         for (GdriveImportSectionCode code : GdriveImportSectionCode.ordered()) {
             GdriveImportSectionEntity section = new GdriveImportSectionEntity();
@@ -108,11 +167,23 @@ public class GdriveImportService {
         return new StartResult(projectId, jobId);
     }
 
+    private static ImportProjectStatus parseOverride(String value) {
+        if (value == null || value.isBlank() || "AUTO".equalsIgnoreCase(value.trim())) {
+            return null;
+        }
+        try {
+            return ImportProjectStatus.valueOf(value.trim().toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new ForemenApiException(HttpStatus.BAD_REQUEST, "error.gdriveImport.invalidProjectStatus");
+        }
+    }
+
     /** The project's latest job with its sections (any status), or empty when the project has none. */
     @Transactional(readOnly = true)
     public Optional<JobSnapshot> current(Long projectId) {
         return jobDao.findFirstByProjectIdOrderByIdDesc(projectId)
-                .map(job -> new JobSnapshot(job, sectionDao.findByJobIdOrderByIdAsc(job.getId())));
+                .map(job -> new JobSnapshot(job, sectionDao.findByJobIdOrderByIdAsc(job.getId()),
+                        decisionDao == null ? List.of() : decisionDao.findByJobIdOrderByIdAsc(job.getId())));
     }
 
     /**

@@ -21,6 +21,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.stereotype.Component;
 
 import com.foremen.config.gdrive.GdriveImportProperties;
+import com.foremen.dao.model.GdriveImportMode;
 import com.foremen.dao.model.GdriveImportSectionStatus;
 import com.foremen.service.gdriveimport.DriveClient;
 import com.foremen.service.gdriveimport.GdriveImportDispatcher;
@@ -30,6 +31,7 @@ import com.foremen.service.gdriveimport.GdriveImportLockGuard;
 import com.foremen.service.gdriveimport.GdriveImportSectionCode;
 import com.foremen.service.gdriveimport.GdriveImportTempFiles;
 import com.foremen.service.gdriveimport.ImportContext;
+import com.foremen.service.gdriveimport.decision.GdriveImportDecisionService;
 import com.foremen.service.gdriveimport.parse.SheetParseOrchestrator;
 
 import lombok.extern.slf4j.Slf4j;
@@ -63,6 +65,8 @@ public class GdriveImportCoordinator implements GdriveImportDispatcher {
     private final Map<GdriveImportSectionCode, SectionWriter<?>> writers =
             new EnumMap<>(GdriveImportSectionCode.class);
     private final int flushUnits;
+    /** FOR-05-04c: raises the decisions of paused sections; absent in plain unit wiring. */
+    private GdriveImportDecisionService decisions;
 
     @Autowired
     public GdriveImportCoordinator(GdriveImportSectionStore store, DriveClient driveClient,
@@ -75,6 +79,11 @@ public class GdriveImportCoordinator implements GdriveImportDispatcher {
         this(store, driveClient, tempFiles, terminator, taskExecutor, sectionExecutor, lockGuard::bypass,
                 orchestrator::newCache, props.counterFlushUnits(),
                 sectionWriters.orderedStream().collect(Collectors.toList()));
+    }
+
+    @Autowired(required = false)
+    void setDecisions(GdriveImportDecisionService decisions) {
+        this.decisions = decisions;
     }
 
     /** Wiring constructor, also used by tests. */
@@ -119,16 +128,20 @@ public class GdriveImportCoordinator implements GdriveImportDispatcher {
                 return;
             }
             store.markJobRunning(jobId);
-            Path workbook = tempFiles.dir(jobId).resolve(WORKBOOK_FILE);
-            try {
-                driveClient.fetchWorkbook(job.fileId(), workbook);
-            } catch (RuntimeException e) {
-                log.warn("Gdrive import {}: workbook download failed: {}", jobId, e.toString());
-                failQuietly(jobId, DOWNLOAD_FAILED);
-                return;
+            Path workbook = null;
+            ParseCache parseCache = null;
+            if (job.mode() != GdriveImportMode.DELETE_IMPORTED) { // FOR-05-04c 11.4: deletion needs no file
+                workbook = tempFiles.dir(jobId).resolve(WORKBOOK_FILE);
+                try {
+                    driveClient.fetchWorkbook(job.fileId(), workbook);
+                } catch (RuntimeException e) {
+                    log.warn("Gdrive import {}: workbook download failed: {}", jobId, e.toString());
+                    failQuietly(jobId, DOWNLOAD_FAILED);
+                    return;
+                }
+                parseCache = parserFactory.apply(workbook);
             }
-            JobRun run = new JobRun(job, workbook, parserFactory.apply(workbook),
-                    authentication(job));
+            JobRun run = new JobRun(job, workbook, parseCache, authentication(job));
             advance(run);
         } catch (RuntimeException e) {
             log.error("Gdrive import {}: coordinator failed", jobId, e);
@@ -141,11 +154,22 @@ public class GdriveImportCoordinator implements GdriveImportDispatcher {
         synchronized (run) {
             try {
                 schedule(run);
-                terminator.finish(run.job.jobId());
+                if (terminator.finish(run.job.jobId()) == 0) {
+                    pauseQuietly(run.job.jobId());
+                }
             } catch (RuntimeException e) {
                 log.error("Gdrive import {}: scheduling failed", run.job.jobId(), e);
                 failQuietly(run.job.jobId(), GdriveImportErrors.INTERRUPTED);
             }
+        }
+    }
+
+    /** FOR-05-04c (Requirement 24.5): best effort, a failed pause check never fails the job. */
+    private void pauseQuietly(Long jobId) {
+        try {
+            terminator.pauseIfAwaitingDecision(jobId);
+        } catch (RuntimeException e) {
+            log.warn("Gdrive import {}: pause check failed: {}", jobId, e.getMessage());
         }
     }
 
@@ -157,7 +181,11 @@ public class GdriveImportCoordinator implements GdriveImportDispatcher {
             Map<String, GdriveImportSectionStatus> status = new HashMap<>();
             store.sections(jobId).forEach(s -> status.put(s.code(), s.status()));
             boolean cancelled = store.isCancelRequested(jobId);
+            List<String> targets = run.job.targetSections();
             for (GdriveImportSectionCode code : GdriveImportSectionCode.ordered()) {
+                if (targets != null && !targets.contains(code.name())) {
+                    continue; // FOR-05-04c design C5: only the job's target sections
+                }
                 if (status.get(code.name()) != GdriveImportSectionStatus.WAITING
                         || run.submitted.contains(code)) {
                     continue;
@@ -165,6 +193,9 @@ public class GdriveImportCoordinator implements GdriveImportDispatcher {
                 String failedDependency = null;
                 boolean ready = true;
                 for (GdriveImportSectionCode dep : code.dependsOn()) {
+                    if (targets != null && !targets.contains(dep.name())) {
+                        continue; // not part of this job; upstream presence is checked at start
+                    }
                     GdriveImportSectionStatus ds = status.get(dep.name());
                     if (ds == null || !ds.isTerminal()) {
                         ready = false;
@@ -194,7 +225,7 @@ public class GdriveImportCoordinator implements GdriveImportDispatcher {
         }
         run.submitted.add(code);
         SectionTask task = new SectionTask(store, writer, run.job, run.workbook, run.parseCache,
-                run.authentication, scopeOpener, flushUnits, () -> advance(run));
+                run.authentication, scopeOpener, flushUnits, () -> onSectionEnded(run, code), decisions);
         try {
             sectionExecutor.execute(task);
             return false;
@@ -202,6 +233,18 @@ public class GdriveImportCoordinator implements GdriveImportDispatcher {
             log.warn("Gdrive import {}: section {} rejected by the executor", jobId, code);
             return failWithoutTask(jobId, code, GdriveImportErrors.INTERRUPTED);
         }
+    }
+
+    /**
+     * A task that ended is no longer in flight. A section it left {@code WAITING} (a decision answered while
+     * the task was pausing) must be submittable again; terminal and {@code AWAITING_DECISION} sections are
+     * not {@code WAITING}, so forgetting the task changes nothing for them.
+     */
+    private void onSectionEnded(JobRun run, GdriveImportSectionCode code) {
+        synchronized (run) {
+            run.submitted.remove(code);
+        }
+        advance(run);
     }
 
     private boolean failWithoutTask(Long jobId, GdriveImportSectionCode code, String failureCode) {

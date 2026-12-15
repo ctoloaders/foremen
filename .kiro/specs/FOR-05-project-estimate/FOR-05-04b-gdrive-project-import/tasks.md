@@ -195,7 +195,7 @@ Git: backend, specs, docs go to the root repo; frontend files go to the nested `
   - _Requirements: 20_
   - _Depends on: 4.14, 5.4_
 
-- [-] 8. Final checkpoint
+- [x] 8. Final checkpoint
   - Run the affected backend test classes, the parser `pytest` directory and the affected Vitest files; confirm that `git status` in both repos shows only the intended changes; update the checkboxes of finished leaves.
   - _Requirements: all_
   - _Depends on: 6.1, 7_

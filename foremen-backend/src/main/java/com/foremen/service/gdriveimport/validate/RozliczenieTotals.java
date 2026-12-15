@@ -45,7 +45,8 @@ public class RozliczenieTotals implements Validator {
         if (ctx.tolerances().moneyEqual(declared, actual)) {
             return ValidationResult.pass(CODE);
         }
-        return ValidationResult.of(CODE, ValidationStatus.FAIL,
-                List.of(new ValidationResult.Mismatch("total", declared, actual, null)));
+        return ValidationResult.banded(CODE,
+                List.of(new ValidationResult.Mismatch("total", declared, actual, null)),
+                ctx.tolerances(), Tolerances.Unit.MONEY);
     }
 }

@@ -50,6 +50,6 @@ public class AnnexSums implements Validator {
                 mismatches.add(new ValidationResult.Mismatch("annex:" + a.no(), a.declaredSum(), lines, null));
             }
         }
-        return ValidationResult.of(CODE, ValidationStatus.FAIL, mismatches);
+        return ValidationResult.banded(CODE, mismatches, ctx.tolerances(), Tolerances.Unit.MONEY);
     }
 }

@@ -32,7 +32,7 @@ public class JpaGdriveImportSectionStore implements GdriveImportSectionStore {
     public JobInfo job(Long jobId) {
         return jobDao.findById(jobId).map(j -> new JobInfo(j.getId(), j.getProjectId(), j.getCreatedById(),
                 userDao.findRoleCodeById(j.getCreatedById()).orElse(null), j.getFileId(),
-                j.isCancelRequested())).orElse(null);
+                j.isCancelRequested(), j.effectiveMode(), j.targetSectionsOrAll())).orElse(null);
     }
 
     @Override
@@ -81,6 +81,28 @@ public class JpaGdriveImportSectionStore implements GdriveImportSectionStore {
         sectionDao.updateCounters(jobId, code, GdriveImportSectionStatus.RUNNING, s.total(), s.done(),
                 s.succeeded(), s.warned(), s.skipped(), s.failed(), s.secondaryCode(), s.secondaryDone(),
                 s.secondaryTotal());
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void scriptVersion(Long jobId, String code, Long versionId, Integer attemptsTried,
+                              Long generatedVersionId) {
+        sectionDao.updateScriptVersion(jobId, code, GdriveImportSectionStatus.RUNNING, versionId, attemptsTried,
+                generatedVersionId);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean awaitDecision(Long jobId, String code) {
+        return sectionDao.markAwaitingDecision(jobId, code) == 1;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean resumeDecision(Long jobId, String code) {
+        boolean reset = sectionDao.resetAwaitingDecision(jobId, code) == 1;
+        jobDao.resumeFromDecision(jobId);
+        return reset;
     }
 
     @Override

@@ -56,10 +56,12 @@ public class ReviewBuilder {
         for (SectionResult s : sections) {
             raw.addAll(listProblems(s));
             raw.addAll(sectionProblems(s));
+            raw.addAll(scriptVersionProblems(s));
         }
         for (Checkpoint c : checkpoints) {
             checkpointProblem(c).ifPresent(raw::add);
         }
+        raw.addAll(decisionProblems(input.decisions()));
         List<Problem> problems = ProblemGrouper.group(raw);
 
         String verdict = verdict(input.jobStatus(), sections, checkpoints, score, problems);
@@ -84,7 +86,8 @@ public class ReviewBuilder {
                 if (d.code().equals(c.get("code"))) {
                     found = true;
                     out.add(CheckpointCatalog.evaluate(d, intOf(c.get("passed")), intOf(c.get("total")),
-                            params(c.get("params")), tolerances));
+                            params(c.get("params")), tolerances,
+                            c.get("result") == null ? null : c.get("result").toString()));
                 }
             }
             if (!found && !completed) {
@@ -107,10 +110,13 @@ public class ReviewBuilder {
             skipped += s.skipped();
             failed += s.failed();
         }
+        // NOT_APPLICABLE checkpoints (Requirement 28.6) stay outside the total.
+        int applicable = (int) checkpoints.stream().filter(c -> c.result() != Checkpoint.Result.NOT_APPLICABLE)
+                .count();
         int passed = count(checkpoints, Checkpoint.Result.PASSED);
         int cpWarned = count(checkpoints, Checkpoint.Result.WARNED);
         int cpFailed = count(checkpoints, Checkpoint.Result.FAILED);
-        return new Review.Score(total, succeeded, warned, skipped, failed, checkpoints.size(), passed, cpWarned,
+        return new Review.Score(total, succeeded, warned, skipped, failed, applicable, passed, cpWarned,
                 cpFailed);
     }
 
@@ -191,6 +197,46 @@ public class ReviewBuilder {
         return null;
     }
 
+    /** Requirement 8.2: one informational entry when a version was generated and activated in the job. */
+    private static List<RawProblem> scriptVersionProblems(SectionResult s) {
+        if (s.part() == null) {
+            return List.of();
+        }
+        Map<String, Object> sv = params(s.part().get("scriptVersion"));
+        if (sv.get("generatedVersionId") == null || !"ACTIVATED".equals(sv.get("generationOutcome"))) {
+            return List.of();
+        }
+        Map<String, Object> p = new LinkedHashMap<>();
+        if (sv.get("group") != null) {
+            p.put("group", sv.get("group"));
+        }
+        if (sv.get("generatedVersionNo") != null) {
+            p.put("versionNo", sv.get("generatedVersionNo"));
+        }
+        return List.of(new RawProblem(ProblemCatalog.SCRIPT_VERSION_GENERATED, s.code(), Problem.Severity.INFO,
+                null, p, List.of(), null, null));
+    }
+
+    /** Requirements 25.6 and 25.10: one informational problem per resolved decision. */
+    private static List<RawProblem> decisionProblems(List<ReviewInput.ResolvedDecision> decisions) {
+        List<RawProblem> out = new ArrayList<>();
+        for (ReviewInput.ResolvedDecision d : decisions) {
+            boolean money = ProblemCatalog.DECISION_ESTIMATE_TOTAL.equals(d.decisionCode());
+            if (!money && !ProblemCatalog.DECISION_FLOOR_AREA.equals(d.decisionCode())) {
+                continue;
+            }
+            Map<String, Object> p = new LinkedHashMap<>();
+            p.put("chosenCode", d.chosenCode());
+            p.put(money ? "chosenAmount" : "chosenValue", d.chosenValue());
+            p.put("recommendedCode", d.recommendedCode());
+            p.put("recommended", d.chosenCode() != null && d.chosenCode().equals(d.recommendedCode()));
+            out.add(new RawProblem(money ? ProblemCatalog.MONEY_DECISION_APPLIED : ProblemCatalog.AREA_DECISION_APPLIED,
+                    money ? GdriveImportSectionCode.ESTIMATE : GdriveImportSectionCode.ROOMS, Problem.Severity.INFO,
+                    null, p, List.of(), null, null));
+        }
+        return out;
+    }
+
     private static List<RawProblem> sectionProblems(SectionResult s) {
         if (s.status() == GdriveImportSectionStatus.FAILED) {
             Map<String, Object> p = new LinkedHashMap<>();
@@ -264,7 +310,8 @@ public class ReviewBuilder {
             return Review.PARTIAL;
         }
         boolean warnings = score.checkpointsWarned() > 0 || score.itemsWarned() > 0 || score.itemsSkipped() > 0
-                || score.itemsFailed() > 0 || !problems.isEmpty()
+                || score.itemsFailed() > 0
+                || problems.stream().anyMatch(p -> p.severity() != Problem.Severity.INFO)
                 || sections.stream().anyMatch(s -> s.status() == GdriveImportSectionStatus.COMPLETED_WITH_WARNINGS);
         return warnings ? Review.SUCCESS_WITH_WARNINGS : Review.SUCCESS;
     }

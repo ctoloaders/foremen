@@ -46,6 +46,7 @@ public class ScriptRunner {
 
     private static final int MAX_STDERR_BYTES = 4096;
     private static final String ENTRY_SCRIPT = "run.py";
+    private static final String CHECK_SCRIPT = "check.py";
 
     private final GdriveImportProperties props;
     private final long maxStdoutBytes;
@@ -82,6 +83,21 @@ public class ScriptRunner {
 
     /** Runs the parser and returns the complete stdout (exit 0 and within the cap). */
     public String runRaw(ParseGroup group, Path workbook) {
+        return runRaw(group, workbook, null);
+    }
+
+    /**
+     * FOR-05-04c (design A1/A2) - runs the parser of {@code group} with {@code moduleSource} as the
+     * group's module: the shared scripts are copied into the run directory, the group's module file
+     * ({@code <group>.py}) is overwritten with the source, and {@code run.py} is started from there.
+     * A {@code null} source runs the shipped script unchanged.
+     */
+    public ParseResult run(ParseGroup group, Path workbook, String moduleSource) {
+        return ParseResultReader.read(group, runRaw(group, workbook, moduleSource));
+    }
+
+    /** Raw stdout variant of {@link #run(ParseGroup, Path, String)}. */
+    public String runRaw(ParseGroup group, Path workbook, String moduleSource) {
         Path scripts = scriptsDir();
         Path runDir;
         try {
@@ -90,18 +106,72 @@ public class ScriptRunner {
             throw new ScriptRunException(Code.START_FAILED, "Cannot create the run directory: " + e.getMessage(), e);
         }
         try {
+            if (moduleSource != null) {
+                scripts = overlayScripts(scripts, runDir, group, moduleSource);
+            }
             return execute(group, workbook.toAbsolutePath(), scripts, runDir);
         } finally {
             deleteQuietly(runDir);
         }
     }
 
+    /** Copies the shared scripts into {@code runDir/scripts} and writes the group's module over them. */
+    private static Path overlayScripts(Path scripts, Path runDir, ParseGroup group, String moduleSource) {
+        Path overlay = runDir.resolve("scripts");
+        try {
+            Files.createDirectory(overlay);
+            try (Stream<Path> files = Files.list(scripts)) {
+                for (Path file : (Iterable<Path>) files.filter(p -> p.getFileName().toString().endsWith(".py"))::iterator) {
+                    Files.copy(file, overlay.resolve(file.getFileName().toString()));
+                }
+            }
+            Files.writeString(overlay.resolve(group.code().toLowerCase(java.util.Locale.ROOT) + ".py"),
+                    moduleSource, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new ScriptRunException(Code.START_FAILED,
+                    "Cannot prepare the run directory: " + e.getMessage(), e);
+        }
+        return overlay;
+    }
+
+    /**
+     * FOR-05-04c (design A6) - runs {@code check.py} on {@code source} in the same sandbox (own run
+     * directory, minimal environment, {@code script-timeout}) and returns its complete stdout.
+     */
+    public String runCheckRaw(String source) {
+        Path scripts = scriptsDir();
+        Path runDir;
+        try {
+            runDir = Files.createTempDirectory("gdrive-check-");
+        } catch (IOException e) {
+            throw new ScriptRunException(Code.START_FAILED, "Cannot create the run directory: " + e.getMessage(), e);
+        }
+        try {
+            Path candidate = runDir.resolve("candidate.py");
+            try {
+                Files.writeString(candidate, source);
+            } catch (IOException e) {
+                throw new ScriptRunException(Code.START_FAILED,
+                        "Cannot write the candidate script: " + e.getMessage(), e);
+            }
+            return execute("static check",
+                    java.util.List.of(props.python(), scripts.resolve(CHECK_SCRIPT).toString(),
+                            "--source", candidate.toString()),
+                    runDir);
+        } finally {
+            deleteQuietly(runDir);
+        }
+    }
+
     private String execute(ParseGroup group, Path workbook, Path scripts, Path runDir) {
-        ProcessBuilder pb = new ProcessBuilder(
-                props.python(),
-                scripts.resolve(ENTRY_SCRIPT).toString(),
-                "--group", group.code(),
-                "--workbook", workbook.toString());
+        return execute(group + " parser",
+                java.util.List.of(props.python(), scripts.resolve(ENTRY_SCRIPT).toString(),
+                        "--group", group.code(), "--workbook", workbook.toString()),
+                runDir);
+    }
+
+    private String execute(String label, java.util.List<String> command, Path runDir) {
+        ProcessBuilder pb = new ProcessBuilder(command);
         pb.directory(runDir.toFile());
         applyEnvironment(pb.environment(), runDir);
 
@@ -130,7 +200,7 @@ public class ScriptRunner {
         } catch (InterruptedException e) {
             killTree(process);
             Thread.currentThread().interrupt();
-            throw new ScriptRunException(Code.CRASH, "Interrupted while running the " + group + " parser", e);
+            throw new ScriptRunException(Code.CRASH, "Interrupted while running the " + label, e);
         }
         if (!finished) {
             killTree(process);
@@ -141,16 +211,16 @@ public class ScriptRunner {
         if (out.overflow()) {
             killTree(process);
             throw new ScriptRunException(Code.OUTPUT_TOO_LARGE,
-                    group + " parser printed more than " + maxStdoutBytes + " bytes");
+                    label + " printed more than " + maxStdoutBytes + " bytes");
         }
         if (!finished) {
             throw new ScriptRunException(Code.TIMEOUT,
-                    group + " parser did not finish within " + timeout.toMillis() + " ms");
+                    label + " did not finish within " + timeout.toMillis() + " ms");
         }
         int exit = process.exitValue();
         if (exit != 0) {
             throw new ScriptRunException(Code.CRASH,
-                    group + " parser exited with code " + exit + ": " + err.text().strip());
+                    label + " exited with code " + exit + ": " + err.text().strip());
         }
         return out.text();
     }

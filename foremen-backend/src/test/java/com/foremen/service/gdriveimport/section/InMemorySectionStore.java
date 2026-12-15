@@ -94,6 +94,37 @@ class InMemorySectionStore implements GdriveImportSectionStore {
     }
 
     @Override
+    public boolean awaitDecision(Long jobId, String code) {
+        synchronized (rows) {
+            Row r = rows.get(code);
+            if (r.status != GdriveImportSectionStatus.RUNNING) {
+                return false;
+            }
+            r.status = GdriveImportSectionStatus.AWAITING_DECISION;
+            r.stage = GdriveImportSectionStage.AWAITING_DECISION;
+            return true;
+        }
+    }
+
+    @Override
+    public boolean resumeDecision(Long jobId, String code) {
+        return answer(GdriveImportSectionCode.valueOf(code));
+    }
+
+    /** What the decision endpoint does: the paused section goes back to WAITING. */
+    boolean answer(GdriveImportSectionCode code) {
+        synchronized (rows) {
+            Row r = rows.get(code.name());
+            if (r.status != GdriveImportSectionStatus.AWAITING_DECISION) {
+                return false;
+            }
+            r.status = GdriveImportSectionStatus.WAITING;
+            r.stage = GdriveImportSectionStage.WAITING;
+            return true;
+        }
+    }
+
+    @Override
     public void stage(Long jobId, String code, GdriveImportSectionStage stage) {
         synchronized (rows) {
             rows.get(code).stage = stage;

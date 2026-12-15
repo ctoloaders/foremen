@@ -39,7 +39,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-public class AmendmentLineEntity extends BaseEntity {
+public class AmendmentLineEntity extends BaseEntity implements com.foremen.service.gdriveimport.section.ImportTagged {
 
     /** Owner FK to the amendment, NOT NULL; {@code ON DELETE CASCADE}. */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -89,4 +89,12 @@ public class AmendmentLineEntity extends BaseEntity {
     /** Free text, untranslated. */
     @Column(name = "description", length = 1024)
     private String description;
+
+    /** FOR-05-04c (design A9): the gdrive import job that created this record; plain id, no FK. */
+    @jakarta.persistence.Column(name = "import_job_id", updatable = false)
+    private Long importJobId;
+
+    /** FOR-05-04c (design A9): the import section code that created this record. */
+    @jakarta.persistence.Column(name = "import_section_code", length = 40, updatable = false)
+    private String importSectionCode;
 }

@@ -36,7 +36,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-public class EstimateAmendmentEntity extends BaseEntity {
+public class EstimateAmendmentEntity extends BaseEntity implements com.foremen.service.gdriveimport.section.ImportTagged {
 
     /** Owner FK to the project, NOT NULL — drives the project-scope filter ({@code "project.id"}, R9.1). */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -72,4 +72,12 @@ public class EstimateAmendmentEntity extends BaseEntity {
      */
     @OneToMany(mappedBy = "amendment", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private List<AmendmentLineEntity> lines = new ArrayList<>();
+
+    /** FOR-05-04c (design A9): the gdrive import job that created this record; plain id, no FK. */
+    @jakarta.persistence.Column(name = "import_job_id", updatable = false)
+    private Long importJobId;
+
+    /** FOR-05-04c (design A9): the import section code that created this record. */
+    @jakarta.persistence.Column(name = "import_section_code", length = 40, updatable = false)
+    private String importSectionCode;
 }

@@ -16,6 +16,8 @@ public final class AiFeatureCode {
     public static final String TRANSLATION = "TRANSLATION";
     public static final String BANK_CLASSIFIER = "BANK_CLASSIFIER";
     public static final String GDRIVE_IMPORT_REPARSE = "GDRIVE_IMPORT_REPARSE";
+    public static final String GDRIVE_IMPORT_SCRIPT_GEN = "GDRIVE_IMPORT_SCRIPT_GEN";
+    public static final String GDRIVE_IMPORT_ROOM_TYPE = "GDRIVE_IMPORT_ROOM_TYPE";
 
     private AiFeatureCode() {
     }

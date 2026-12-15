@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+        FOR-05-04c (Requirements 1.1, 1.2; design B2): the Google Drive import script catalog.
+          - gdrive_import_script_versions : versioned parse scripts per group; UNIQUE (group_code, version_no).
+          - gdrive_import_jobs     : + mode, target_sections, source_file_id, source_file_name (all nullable).
+          - gdrive_import_sections : + script_version_id, attempts_tried, generated_version_id, mode_override
+                                     (all nullable).
+        No resource seed: technical tables behind the existing PROJECTS / AI_SETTINGS permissions.
+        Idempotent: tableExists / columnExists guards with onFail="MARK_RAN".
+        Registered LAST in changelog.xml.
+    -->
+    <changeSet id="415-create-gdrive-import-script-versions" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="gdrive_import_script_versions"/>
+            </not>
+        </preConditions>
+        <createTable tableName="gdrive_import_script_versions">
+            <column name="id" type="BIGSERIAL" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="group_code" type="VARCHAR(40)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="version_no" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <!-- ScriptVersionOrigin persisted as its name: SEED | AI. -->
+            <column name="origin" type="VARCHAR(10)">
+                <constraints nullable="false"/>
+            </column>
+            <!-- ScriptVersionStatus persisted as its name: ACTIVE | INACTIVE | FAILED. -->
+            <column name="status" type="VARCHAR(10)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="source" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="success_count" type="INT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="failure_count" type="INT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_success_at" type="TIMESTAMP WITH TIME ZONE"/>
+            <column name="last_failure_at" type="TIMESTAMP WITH TIME ZONE"/>
+            <column name="created_by_job_id" type="BIGINT"/>
+            <!-- Requirement 1.5: failing version id, failure codes, group, job id. -->
+            <column name="prompt_context" type="JSONB"/>
+            <column name="created_at" type="TIMESTAMP WITH TIME ZONE" defaultValueComputed="NOW()">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addForeignKeyConstraint
+            constraintName="fk_gdrive_script_versions_job"
+            baseTableName="gdrive_import_script_versions"
+            baseColumnNames="created_by_job_id"
+            referencedTableName="gdrive_import_jobs"
+            referencedColumnNames="id"
+            onDelete="SET NULL"/>
+        <addUniqueConstraint
+            tableName="gdrive_import_script_versions"
+            columnNames="group_code, version_no"
+            constraintName="uq_gdrive_script_versions_group_no"/>
+        <createIndex tableName="gdrive_import_script_versions" indexName="ix_gdrive_script_versions_group_status">
+            <column name="group_code"/>
+            <column name="status"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="415-gdrive-import-jobs-mode" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="gdrive_import_jobs" columnName="mode"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="gdrive_import_jobs">
+            <column name="mode" type="VARCHAR(40)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="415-gdrive-import-jobs-target-sections" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="gdrive_import_jobs" columnName="target_sections"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="gdrive_import_jobs">
+            <column name="target_sections" type="TEXT[]"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="415-gdrive-import-jobs-source-file-id" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="gdrive_import_jobs" columnName="source_file_id"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="gdrive_import_jobs">
+            <column name="source_file_id" type="VARCHAR(128)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="415-gdrive-import-jobs-source-file-name" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="gdrive_import_jobs" columnName="source_file_name"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="gdrive_import_jobs">
+            <column name="source_file_name" type="VARCHAR(512)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="415-gdrive-import-sections-script-version" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="gdrive_import_sections" columnName="script_version_id"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="gdrive_import_sections">
+            <column name="script_version_id" type="BIGINT">
+                <constraints foreignKeyName="fk_gdrive_import_sections_script_version"
+                             referencedTableName="gdrive_import_script_versions"
+                             referencedColumnNames="id"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="415-gdrive-import-sections-attempts-tried" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="gdrive_import_sections" columnName="attempts_tried"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="gdrive_import_sections">
+            <column name="attempts_tried" type="INT"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="415-gdrive-import-sections-generated-version" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="gdrive_import_sections" columnName="generated_version_id"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="gdrive_import_sections">
+            <column name="generated_version_id" type="BIGINT">
+                <constraints foreignKeyName="fk_gdrive_import_sections_generated_version"
+                             referencedTableName="gdrive_import_script_versions"
+                             referencedColumnNames="id"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="415-gdrive-import-sections-mode-override" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="gdrive_import_sections" columnName="mode_override"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="gdrive_import_sections">
+            <column name="mode_override" type="VARCHAR(40)"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

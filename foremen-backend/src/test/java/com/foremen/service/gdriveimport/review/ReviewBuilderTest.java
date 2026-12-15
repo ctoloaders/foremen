@@ -91,11 +91,12 @@ class ReviewBuilderTest {
     @Test
     void catalogCodesAreTheFrontendCheckpointCodesInSectionOrder() {
         assertThat(CheckpointCatalog.ALL).extracting(CheckpointCatalog.Definition::code).containsExactly(
-                "projectCardFilled", "roomsCreated", "floorAreaMatches", "unmappedMetrics", "linesCreated",
+                "projectCardFilled", "projectStatusDetected", "roomsCreated", "floorAreaMatches", "roomTypesResolved",
+                "unmappedMetrics", "linesCreated",
                 "linesMatchedByCode", "totalMatchesSuma", "pricesMatchCatalog", "aiMetaWritten", "offerCreated",
                 "offerApproved", "projectActive", "annexesCreated", "annexSumsMatch", "inactiveAnnexesWithAmounts",
                 "estimatePlusAnnexesMatchesSuma", "workersResolved", "ambiguousWorkers", "workersInTeam",
-                "barsCreated", "assignmentsCreated", "ganttDatesAgree", "reportsCreated",
+                "barsCreated", "assignmentsCreated", "ganttDatesAgree", "workerLinesMatchConfidence", "reportsCreated",
                 "linesMatchedToEstimate", "quantitiesVsProgress", "noApprovedReports", "purchasesCreated",
                 "filesCopied", "linksRejected", "totalMatchesSheet", "datesPresent", "tranchesCreated",
                 "paidMarked", "rowsUnderstood", "totalsMatchSummary", "positionsCreated", "requestsCreated",
@@ -138,6 +139,68 @@ class ReviewBuilderTest {
         Map<String, Object> outside = Map.of("expected", new BigDecimal("1000.00"), "actual", new BigDecimal("1001.01"));
         assertThat(CheckpointCatalog.evaluate(d, 0, 0, within, t).result()).isEqualTo(Checkpoint.Result.PASSED);
         assertThat(CheckpointCatalog.evaluate(d, 1, 1, outside, t).result()).isEqualTo(Checkpoint.Result.FAILED);
+    }
+
+    // ------------------------------------------------------------ FOR-05-04c: bands, NOT_APPLICABLE, decisions
+
+    @Test
+    void moneyCheckUsesTheMinorBand() {
+        CheckpointCatalog.Definition d = CheckpointCatalog.find("totalMatchesSuma").orElseThrow();
+        Tolerances t = new Tolerances(new BigDecimal("1.00"), new BigDecimal("0.01"), new BigDecimal("10.00"),
+                new BigDecimal("0.10"));
+        BigDecimal base = new BigDecimal("1000.00");
+        assertThat(CheckpointCatalog.evaluate(d, 0, 0, Map.of("expected", base, "actual", new BigDecimal("1001.00")), t)
+                .result()).isEqualTo(Checkpoint.Result.PASSED);
+        assertThat(CheckpointCatalog.evaluate(d, 0, 0, Map.of("expected", base, "actual", new BigDecimal("1010.00")), t)
+                .result()).isEqualTo(Checkpoint.Result.WARNED);
+        assertThat(CheckpointCatalog.evaluate(d, 0, 0, Map.of("expected", base, "actual", new BigDecimal("1010.01")), t)
+                .result()).isEqualTo(Checkpoint.Result.FAILED);
+    }
+
+    @Test
+    void notApplicableCheckpointIsKeptOutOfScoreAndVerdict() {
+        List<Map<String, Object>> offer = passing(GdriveImportSectionCode.OFFER);
+        offer.replaceAll(c -> {
+            Map<String, Object> m = new LinkedHashMap<>(c);
+            m.put("result", "NOT_APPLICABLE");
+            m.put("passed", 0);
+            m.put("total", 0);
+            return m;
+        });
+        Review review = build(GdriveImportStatus.COMPLETED, replace(allCompleted(),
+                section(GdriveImportSectionCode.OFFER, GdriveImportSectionStatus.COMPLETED, offer, Map.of())));
+        int na = CheckpointCatalog.forSection(GdriveImportSectionCode.OFFER).size();
+        assertThat(review.verdict()).isEqualTo(Review.SUCCESS);
+        assertThat(review.checkpoints().stream().filter(c -> c.result() == Checkpoint.Result.NOT_APPLICABLE).count())
+                .isEqualTo(na);
+        assertThat(review.score().checkpointsTotal()).isEqualTo(CheckpointCatalog.ALL.size() - na);
+        assertThat(review.score().checkpointsPassed()).isEqualTo(CheckpointCatalog.ALL.size() - na);
+    }
+
+    @Test
+    void resolvedDecisionsAreInformationalProblemsAndDoNotChangeTheVerdict() {
+        ReviewInput input = new ReviewInput(GdriveImportStatus.COMPLETED, allCompleted(), "PLN", List.of(
+                new ReviewInput.ResolvedDecision("ESTIMATE_TOTAL", "SUMA", new BigDecimal("1000.00"), "SUMA"),
+                new ReviewInput.ResolvedDecision("FLOOR_AREA", "WYMIARY", new BigDecimal("50.5"), "DECLARED")));
+        Review review = builder.build(input);
+        assertThat(review.verdict()).isEqualTo(Review.SUCCESS);
+        assertThat(review.problems()).extracting(Problem::code).containsExactlyInAnyOrder(
+                ProblemCatalog.MONEY_DECISION_APPLIED, ProblemCatalog.AREA_DECISION_APPLIED);
+        assertThat(review.problems()).allMatch(p -> p.severity() == Problem.Severity.INFO);
+        assertThat(ProblemCatalog.action(ProblemCatalog.MONEY_DECISION_APPLIED, GdriveImportSectionCode.ESTIMATE))
+                .isEqualTo("reviewTotals");
+    }
+
+    @Test
+    void secondIncrementProblemSeverities() {
+        for (String code : List.of(ReportCodes.ROOM_TYPE_DETECTED, ReportCodes.WORK_REPORTS_NOT_CREATED_DRAFT,
+                ReportCodes.WORK_REPORT_DEFERRED_STAGE)) {
+            assertThat(ProblemCatalog.severity(code)).isEqualTo(Problem.Severity.INFO);
+        }
+        for (String code : List.of(ReportCodes.VALIDATOR_MINOR_DEVIATION, ReportCodes.ESTIMATE_TOTAL_DECIDED,
+                ReportCodes.FLOOR_AREA_DECIDED, ReportCodes.WORKER_LINE_OVER_ASSIGNED)) {
+            assertThat(ProblemCatalog.severity(code)).isEqualTo(Problem.Severity.WARNING);
+        }
     }
 
     // ------------------------------------------------------------------------------------------- verdicts
@@ -267,6 +330,39 @@ class ReviewBuilderTest {
 
         assertThat(review.problems().get(0).items()).isEqualTo(40);
         assertThat(review.problems().get(0).rows()).hasSize(1);
+    }
+
+    @Test
+    void generatedAndActivatedVersionGivesAnInformationalProblemThatKeepsTheVerdict() {
+        Map<String, Object> part = new LinkedHashMap<>();
+        part.put("checkpoints", passing(GdriveImportSectionCode.ROOMS));
+        part.put("lists", Map.of());
+        part.put("scriptVersion", Map.of("group", "WYMIARY", "versionId", 7, "versionNo", 3, "attemptsTried", 2,
+                "generatedVersionId", 7, "generatedVersionNo", 3, "generationOutcome", "ACTIVATED"));
+        List<ReviewInput.SectionResult> sections = replace(allCompleted(), new ReviewInput.SectionResult(
+                GdriveImportSectionCode.ROOMS, GdriveImportSectionStatus.COMPLETED, 5, 5, 0, 0, 0, null, part));
+
+        Review review = build(GdriveImportStatus.COMPLETED, sections);
+
+        assertThat(review.problems()).hasSize(1);
+        Problem p = review.problems().get(0);
+        assertThat(p.code()).isEqualTo(ProblemCatalog.SCRIPT_VERSION_GENERATED);
+        assertThat(p.severity()).isEqualTo(Problem.Severity.INFO);
+        assertThat(p.params()).containsEntry("versionNo", 3);
+        assertThat(review.verdict()).isEqualTo(Review.SUCCESS);
+    }
+
+    @Test
+    void failedGenerationGivesNoProblem() {
+        Map<String, Object> part = new LinkedHashMap<>();
+        part.put("checkpoints", passing(GdriveImportSectionCode.ROOMS));
+        part.put("lists", Map.of());
+        part.put("scriptVersion", Map.of("group", "WYMIARY", "attemptsTried", 3, "generatedVersionId", 8,
+                "generationOutcome", "FAILED"));
+        List<ReviewInput.SectionResult> sections = replace(allCompleted(), new ReviewInput.SectionResult(
+                GdriveImportSectionCode.ROOMS, GdriveImportSectionStatus.COMPLETED, 5, 5, 0, 0, 0, null, part));
+
+        assertThat(build(GdriveImportStatus.COMPLETED, sections).problems()).isEmpty();
     }
 
     @Test

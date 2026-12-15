@@ -57,6 +57,39 @@ public interface GdriveImportJobDao extends AdminDao<GdriveImportJobEntity, Long
             + "j.startedAt = :now WHERE j.id = :id AND j.status = com.foremen.dao.model.GdriveImportStatus.QUEUED")
     int markRunning(@Param("id") Long id, @Param("now") LocalDateTime now);
 
+    /**
+     * FOR-05-04c (Requirement 25.4): {@code AWAITING_DECISION} back to {@code RUNNING} once a decision is
+     * resolved; 1 when the job was paused (0 while it is still {@code RUNNING}, terminal or gone).
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE GdriveImportJobEntity j SET j.status = com.foremen.dao.model.GdriveImportStatus.RUNNING "
+            + "WHERE j.id = :id AND j.status = com.foremen.dao.model.GdriveImportStatus.AWAITING_DECISION")
+    int resumeFromDecision(@Param("id") Long id);
+
+    /**
+     * FOR-05-04c (Requirement 24.5, design G3): {@code RUNNING} to {@code AWAITING_DECISION} when a section
+     * awaits a decision, no section runs, and a {@code PENDING} decision exists (so an answer given while the
+     * section was still pausing never pauses the job). Stamps {@code decision_requested_at}.
+     *
+     * @return 1 when the job was paused by this call
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE GdriveImportJobEntity j SET j.status = com.foremen.dao.model.GdriveImportStatus.AWAITING_DECISION, "
+            + "j.decisionRequestedAt = :now WHERE j.id = :id "
+            + "AND j.status = com.foremen.dao.model.GdriveImportStatus.RUNNING "
+            + "AND EXISTS (SELECT 1 FROM GdriveImportSectionEntity s WHERE s.jobId = j.id "
+            + "AND s.status = com.foremen.dao.model.GdriveImportSectionStatus.AWAITING_DECISION) "
+            + "AND NOT EXISTS (SELECT 1 FROM GdriveImportSectionEntity r WHERE r.jobId = j.id "
+            + "AND r.status = com.foremen.dao.model.GdriveImportSectionStatus.RUNNING) "
+            + "AND EXISTS (SELECT 1 FROM DecisionEntity d WHERE d.jobId = j.id "
+            + "AND d.status = com.foremen.dao.model.DecisionStatus.PENDING)")
+    int pauseForDecision(@Param("id") Long id, @Param("now") java.time.Instant now);
+
+    /** Ids of jobs that have waited in {@code AWAITING_DECISION} since before {@code cutoff}. */
+    @Query("SELECT j.id FROM GdriveImportJobEntity j WHERE j.status = "
+            + "com.foremen.dao.model.GdriveImportStatus.AWAITING_DECISION AND j.decisionRequestedAt < :cutoff")
+    List<Long> findDecisionTimedOutIds(@Param("cutoff") java.time.Instant cutoff);
+
     /** Sets the cancel flag of a non-terminal job; 1 when the job was active. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE GdriveImportJobEntity j SET j.cancelRequested = true WHERE j.id = :id AND j.status IN :active")

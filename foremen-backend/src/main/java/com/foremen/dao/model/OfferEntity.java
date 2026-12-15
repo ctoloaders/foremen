@@ -42,7 +42,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-public class OfferEntity extends BaseEntity {
+public class OfferEntity extends BaseEntity implements com.foremen.service.gdriveimport.section.ImportTagged {
 
     /** Scope root FK to the owning project, NOT NULL; {@code getProjectIdPath() = "project.id"} (R1.1). */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -136,4 +136,12 @@ public class OfferEntity extends BaseEntity {
      */
     @OneToMany(mappedBy = "offer", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<OfferNegotiationRoundEntity> negotiationRounds = new ArrayList<>();
+
+    /** FOR-05-04c (design A9): the gdrive import job that created this record; plain id, no FK. */
+    @jakarta.persistence.Column(name = "import_job_id", updatable = false)
+    private Long importJobId;
+
+    /** FOR-05-04c (design A9): the import section code that created this record. */
+    @jakarta.persistence.Column(name = "import_section_code", length = 40, updatable = false)
+    private String importSectionCode;
 }

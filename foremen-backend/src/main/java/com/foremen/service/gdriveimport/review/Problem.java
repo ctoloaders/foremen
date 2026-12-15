@@ -21,7 +21,9 @@ public record Problem(int no, Severity severity, GdriveImportSectionCode section
 
     /** {@code ERROR} sorts before {@code WARNING}. */
     public enum Severity {
-        ERROR, WARNING
+        ERROR, WARNING,
+        /** FOR-05-04c: informational only; never counts towards the verdict. */
+        INFO
     }
 
     /** A sheet and 1-based row of a problem. */

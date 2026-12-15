@@ -4,13 +4,18 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.Normalizer;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Function;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
@@ -21,11 +26,21 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.foremen.dao.DeliveryCategoryDao;
+import com.foremen.dao.FinishingMaterialDao;
+import com.foremen.dao.GdriveImportJobDao;
+import com.foremen.dao.GdriveImportSectionDao;
 import com.foremen.dao.MeasurementUnitDao;
+import com.foremen.dao.PurchasePositionDao;
+import com.foremen.dao.PurchaseRequestDao;
+import com.foremen.dao.model.FinishingMaterialEntity;
+import com.foremen.dao.model.GdriveImportJobEntity;
+import com.foremen.dao.model.GdriveImportMode;
 import com.foremen.dao.model.MaterialCategoryEntity;
 import com.foremen.dao.model.MaterialEntity;
 import com.foremen.dao.model.PositionKind;
 import com.foremen.dao.model.PositionStatus;
+import com.foremen.dao.model.PurchasePositionEntity;
+import com.foremen.dao.model.PurchaseRequestEntity;
 import com.foremen.dao.model.SourcingPath;
 import com.foremen.service.ProjectMaterialService;
 import com.foremen.service.PurchasePositionService;
@@ -35,6 +50,10 @@ import com.foremen.service.gdriveimport.parse.ParseGroup;
 import com.foremen.service.gdriveimport.parse.ParseModel;
 import com.foremen.service.gdriveimport.parse.ParseModel.DeliveryRow;
 import com.foremen.service.gdriveimport.report.ReportCodes;
+import com.foremen.service.gdriveimport.section.DeletePlan;
+import com.foremen.service.gdriveimport.section.DeletePlan.KeptRecord;
+import com.foremen.service.gdriveimport.section.EditedAfterImportPartitioner;
+import com.foremen.service.gdriveimport.section.ImportTagged;
 import com.foremen.service.gdriveimport.section.SectionContext;
 import com.foremen.service.gdriveimport.section.SectionFailedException;
 import com.foremen.service.gdriveimport.section.SectionWriter;
@@ -79,6 +98,13 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
     public static final String CHECKPOINT_STATUSES = "statusesRecognized";
     public static final String CHECKPOINT_QUANTITIES = "quantitiesParsed";
 
+    /** Report code of a row skipped because the natural key already exists (Requirement 17.2). */
+    public static final String ALREADY_PRESENT = "alreadyPresent";
+    /** Entity types of kept records in the delete report. */
+    public static final String ENTITY_POSITION = "PURCHASE_POSITION";
+    public static final String ENTITY_REQUEST = "PURCHASE_REQUEST";
+    public static final String ENTITY_MATERIAL = "PROJECT_MATERIAL";
+
     /** Code of the placeholder catalogue entries that the imported materials hang on. */
     public static final String IMPORT_CATEGORY_CODE = "imported";
     public static final String IMPORT_MATERIAL_CODE = "imported_item";
@@ -86,10 +112,10 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
 
     private static final BigDecimal VAT_PURCHASE = new BigDecimal("1.23");
     private static final BigDecimal VAT_SALE = new BigDecimal("1.08");
-    private static final int MAX_MODEL = 255;
+    static final int MAX_MODEL = 255;
     private static final int MAX_LINK = 1024;
     private static final int MAX_REQUEST_LINK = 1000;
-    private static final int MAX_REFERENCE = 100;
+    static final int MAX_REFERENCE = 100;
     private static final int MAX_NOTES = 2000;
     private static final Pattern DIGITS = Pattern.compile("(\\d+)(?!.*\\d)");
     private static final DateTimeFormatter DOTTED = DateTimeFormatter.ofPattern("d.M.yyyy");
@@ -117,9 +143,18 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
      * @param importCategory placeholder material category id
      * @param importMaterial placeholder base material id
      * @param stats          counters of created records
+     * @param existing       FOR-05-04c (Requirement 17.3): positions the project already holds, by (order reference,
+     *                       product/model); {@code null} unless the section's mode is {@code IMPORT_AND_ADD}
+     * @param alreadyPresent rows skipped because their natural key already exists
      */
     public record Plan(List<Item> items, Map<String, OrderMeta> orders, Map<String, Long> requestIds,
-                       Map<String, Long> categories, Long importCategory, Long importMaterial, Stats stats) {
+                       Map<String, Long> categories, Long importCategory, Long importMaterial, Stats stats,
+                       NaturalKeyIndex<DeliveryRow> existing, AtomicInteger alreadyPresent) {
+
+        /** The rows that are written: all of them, less those whose natural key already exists. */
+        List<Item> written() {
+            return existing == null ? items : items.stream().filter(i -> !existing.exists(i.row())).toList();
+        }
     }
 
     private final PurchaseRequestService requestService;
@@ -128,18 +163,30 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
     private final MeasurementUnitDao unitDao;
     private final DeliveryCategoryDao deliveryCategoryDao;
     private final EntityManager entityManager;
+    private final PurchaseRequestDao requestDao;
+    private final PurchasePositionDao positionDao;
+    private final FinishingMaterialDao materialDao;
+    private final GdriveImportJobDao jobDao;
+    private final GdriveImportSectionDao sectionDao;
     private final TransactionTemplate tx;
 
     public DeliveriesSectionWriter(PurchaseRequestService requestService, PurchasePositionService positionService,
                                    ProjectMaterialService materialService, MeasurementUnitDao unitDao,
                                    DeliveryCategoryDao deliveryCategoryDao, EntityManager entityManager,
-                                   PlatformTransactionManager transactionManager) {
+                                   PurchaseRequestDao requestDao, PurchasePositionDao positionDao,
+                                   FinishingMaterialDao materialDao, GdriveImportJobDao jobDao,
+                                   GdriveImportSectionDao sectionDao, PlatformTransactionManager transactionManager) {
         this.requestService = requestService;
         this.positionService = positionService;
         this.materialService = materialService;
         this.unitDao = unitDao;
         this.deliveryCategoryDao = deliveryCategoryDao;
         this.entityManager = entityManager;
+        this.requestDao = requestDao;
+        this.positionDao = positionDao;
+        this.materialDao = materialDao;
+        this.jobDao = jobDao;
+        this.sectionDao = sectionDao;
         this.tx = new TransactionTemplate(transactionManager);
     }
 
@@ -191,8 +238,142 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
             category = ids[0];
             material = ids[1];
         }
+        NaturalKeyIndex<DeliveryRow> existing = null;
+        if (effectiveMode(context) == GdriveImportMode.IMPORT_AND_ADD) {
+            existing = tx.execute(status ->
+                    NaturalKeyIndexes.Deliveries.load(requestDao, positionDao, context.projectId()));
+        }
         return new Plan(List.copyOf(items), orders, new ConcurrentHashMap<>(), categories, category, material,
-                new Stats());
+                new Stats(), existing, new AtomicInteger());
+    }
+
+    /** The section's effective mode: its {@code mode_override}, else the job's mode, else the initial import. */
+    private GdriveImportMode effectiveMode(SectionContext context) {
+        if (context.jobId() == null) {
+            return GdriveImportMode.INITIAL_IMPORT;
+        }
+        GdriveImportMode jobMode = jobDao.findById(context.jobId()).map(j -> j.effectiveMode())
+                .orElse(GdriveImportMode.INITIAL_IMPORT);
+        return sectionDao.findByJobIdAndCode(context.jobId(), code().name())
+                .map(s -> s.effectiveMode(jobMode)).orElse(jobMode);
+    }
+
+    // ------------------------------------------------------------------ delete
+
+    /** A tagged record as the delete planner sees it; the links tell which kept positions hold a request/material. */
+    record TaggedRow(Long id, Long jobId, LocalDateTime updated, Long requestId, Long materialId) {
+    }
+
+    /** One delete unit: the entity type and the record id. */
+    record DeleteUnit(String entityType, Long id) {
+    }
+
+    /**
+     * FOR-05-04c (Requirements 12.1, 13.2, 16.1): the tagged positions, requests and project materials of the
+     * section are split by {@link EditedAfterImportPartitioner}. Positions go first (a request delete would
+     * otherwise unlink them, a material delete is refused while a position uses it), then requests, then
+     * materials. A request or material still held by a kept position is kept too.
+     */
+    @Override
+    public DeletePlan delete(SectionContext context) {
+        Map<Long, LocalDateTime> finished = new HashMap<>();
+        Function<Long, LocalDateTime> finishedAt = jobId -> finished.computeIfAbsent(jobId,
+                id -> jobDao.findById(id).map(GdriveImportJobEntity::getFinishedAt).orElse(null));
+        String section = code().name();
+        Long projectId = context.projectId();
+        List<List<TaggedRow>> rows = tx.execute(status -> {
+            List<TaggedRow> positions = positionDao.findAll((root, query, cb) -> cb.and(
+                    cb.equal(root.get("project").get("id"), projectId),
+                    cb.equal(root.get("importSectionCode"), section),
+                    cb.isNotNull(root.get("importJobId")))).stream()
+                    .map(p -> new TaggedRow(p.getId(), p.getImportJobId(), p.getUpdatedDate(),
+                            p.getPurchaseRequest() == null ? null : p.getPurchaseRequest().getId(),
+                            p.getPlannedMaterial() == null ? null : p.getPlannedMaterial().getId()))
+                    .toList();
+            List<TaggedRow> requests = requestDao.findAll((root, query, cb) -> cb.and(
+                    cb.equal(root.get("project").get("id"), projectId),
+                    cb.equal(root.get("importSectionCode"), section),
+                    cb.isNotNull(root.get("importJobId")))).stream()
+                    .map(r -> new TaggedRow(r.getId(), r.getImportJobId(), r.getUpdatedDate(), null, null))
+                    .toList();
+            List<TaggedRow> materials = materialDao.findAll((root, query, cb) -> cb.and(
+                    cb.equal(root.get("project").get("id"), projectId),
+                    cb.equal(root.get("importSectionCode"), section),
+                    cb.isNotNull(root.get("importJobId")))).stream()
+                    .map(m -> new TaggedRow(m.getId(), m.getImportJobId(), m.getUpdatedDate(), null, null))
+                    .toList();
+            return List.of(positions, requests, materials);
+        });
+        return planDelete(rows.get(0), rows.get(1), rows.get(2), finishedAt, this::deleteUnit);
+    }
+
+    /** Pure planning of the delete step; {@code deleter} runs one unit. */
+    static DeletePlan planDelete(List<TaggedRow> positions, List<TaggedRow> requests, List<TaggedRow> materials,
+                                 Function<Long, LocalDateTime> finishedAt,
+                                 Function<DeleteUnit, UnitOutcome> deleter) {
+        var p = EditedAfterImportPartitioner.partition(positions, TaggedRow::jobId, TaggedRow::updated, finishedAt);
+        Set<Long> heldRequests = new HashSet<>();
+        Set<Long> heldMaterials = new HashSet<>();
+        p.kept().forEach(k -> {
+            if (k.requestId() != null) {
+                heldRequests.add(k.requestId());
+            }
+            if (k.materialId() != null) {
+                heldMaterials.add(k.materialId());
+            }
+        });
+        var r = EditedAfterImportPartitioner.partition(requests, TaggedRow::jobId, TaggedRow::updated, finishedAt);
+        var m = EditedAfterImportPartitioner.partition(materials, TaggedRow::jobId, TaggedRow::updated, finishedAt);
+
+        List<DeleteUnit> units = new ArrayList<>();
+        List<KeptRecord> kept = new ArrayList<>();
+        p.toDelete().forEach(x -> units.add(new DeleteUnit(ENTITY_POSITION, x.id())));
+        p.kept().forEach(x -> kept.add(KeptRecord.editedAfterImport(ENTITY_POSITION, x.id())));
+        r.toDelete().forEach(x -> {
+            if (heldRequests.contains(x.id())) {
+                kept.add(KeptRecord.editedAfterImport(ENTITY_REQUEST, x.id()));
+            } else {
+                units.add(new DeleteUnit(ENTITY_REQUEST, x.id()));
+            }
+        });
+        r.kept().forEach(x -> kept.add(KeptRecord.editedAfterImport(ENTITY_REQUEST, x.id())));
+        m.toDelete().forEach(x -> {
+            if (heldMaterials.contains(x.id())) {
+                kept.add(KeptRecord.editedAfterImport(ENTITY_MATERIAL, x.id()));
+            } else {
+                units.add(new DeleteUnit(ENTITY_MATERIAL, x.id()));
+            }
+        });
+        m.kept().forEach(x -> kept.add(KeptRecord.editedAfterImport(ENTITY_MATERIAL, x.id())));
+        return DeletePlan.of(units.size(), kept, i -> deleter.apply(units.get(i)));
+    }
+
+    /**
+     * Deletes one unit in its own transaction through the existing service delete path. The service refuses a
+     * position beyond {@code PLANNED}/{@code CANCELLED}; a position the import moved to a later stage and that
+     * nobody edited since is first put back to {@code PLANNED} by {@code applyImportedState} (import-only, no
+     * event, no stock effect), then deleted.
+     */
+    private UnitOutcome deleteUnit(DeleteUnit unit) {
+        tx.executeWithoutResult(status -> {
+            switch (unit.entityType()) {
+                case ENTITY_POSITION -> {
+                    PurchasePositionEntity position = positionDao.findById(unit.id()).orElse(null);
+                    if (position == null) {
+                        return;
+                    }
+                    if (position.getStatus() != PositionStatus.PLANNED
+                            && position.getStatus() != PositionStatus.CANCELLED) {
+                        positionService.applyImportedState(unit.id(), null, PositionStatus.PLANNED,
+                                BigDecimal.ZERO, BigDecimal.ZERO);
+                    }
+                    positionService.deleteById(unit.id());
+                }
+                case ENTITY_REQUEST -> requestService.deleteById(unit.id());
+                default -> materialService.deleteById(unit.id());
+            }
+        });
+        return UnitOutcome.SUCCEEDED;
     }
 
     @Override
@@ -206,6 +387,16 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
     public UnitOutcome writeUnit(SectionContext context, Plan plan, int index) {
         Item item = plan.items().get(index);
         DeliveryRow row = item.row();
+        if (plan.existing() != null && plan.existing().exists(row)) {
+            plan.alreadyPresent().incrementAndGet();
+            if (ReportCodes.isKnown(ALREADY_PRESENT)) {
+                Map<String, Object> params = new LinkedHashMap<>();
+                params.put("order", row.orderRef());
+                params.put("name", materialName(row));
+                context.report().entry(ALREADY_PRESENT, SHEET, row.row() == null ? 0 : row.row(), params);
+            }
+            return UnitOutcome.SKIPPED;
+        }
         Long projectId = context.projectId();
         boolean[] requestCreated = {false};
         Long[] requestIdHolder = {null};
@@ -213,13 +404,13 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
         tx.executeWithoutResult(status -> {
             Long requestId = item.orderKey() == null ? null : plan.requestIds().get(item.orderKey());
             if (item.orderKey() != null && requestId == null) {
-                requestId = createRequest(projectId, plan.orders().get(item.orderKey()));
+                requestId = createRequest(context, projectId, plan.orders().get(item.orderKey()));
                 requestCreated[0] = true;
             }
             requestIdHolder[0] = requestId;
 
-            Long materialId = createMaterial(projectId, plan, row);
-            Long positionId = createPosition(projectId, plan, item, materialId);
+            Long materialId = createMaterial(context, projectId, plan, row);
+            Long positionId = createPosition(context, projectId, plan, item, materialId);
             var request = requestId == null ? null : requestService.getDao().findById(requestId).orElseThrow();
             boolean ordered = item.status().status() == PositionStatus.ORDERED;
             boolean received = item.status().status() == PositionStatus.RECEIVED;
@@ -237,7 +428,7 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
         return item.status().recognized() && item.quantityParsed() ? UnitOutcome.SUCCEEDED : UnitOutcome.WARNED;
     }
 
-    private Long createRequest(Long projectId, OrderMeta meta) {
+    private Long createRequest(SectionContext context, Long projectId, OrderMeta meta) {
         PurchaseRequestServiceExtendedModel model = new PurchaseRequestServiceExtendedModel();
         model.setProjectId(projectId);
         model.setReferenceNumber(cut(meta.reference(), MAX_REFERENCE));
@@ -246,10 +437,12 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
         }
         model.setExpectedDeliveryDate(meta.expectedDate());
         model.setDeliveryCategoryId(meta.categoryId());
-        return requestService.create(model).getId();
+        Long id = requestService.create(model).getId();
+        tagCreated(PurchaseRequestEntity.class, "purchase_requests", id, context);
+        return id;
     }
 
-    private Long createMaterial(Long projectId, Plan plan, DeliveryRow row) {
+    private Long createMaterial(SectionContext context, Long projectId, Plan plan, DeliveryRow row) {
         ProjectMaterialServiceExtendedModel model = new ProjectMaterialServiceExtendedModel();
         model.setProjectId(projectId);
         model.setCategoryId(plan.importCategory());
@@ -264,10 +457,12 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
         model.setRetailNet(net);
         model.setRetailGross(positive(row.grossPrice23()));
         model.setCostNet(net == null ? BigDecimal.ZERO : net);
-        return materialService.create(model).getId();
+        Long id = materialService.create(model).getId();
+        tagCreated(FinishingMaterialEntity.class, "finishing_materials", id, context);
+        return id;
     }
 
-    private Long createPosition(Long projectId, Plan plan, Item item, Long materialId) {
+    private Long createPosition(SectionContext context, Long projectId, Plan plan, Item item, Long materialId) {
         DeliveryRow row = item.row();
         PurchasePositionServiceExtendedModel model = new PurchasePositionServiceExtendedModel();
         model.setProjectId(projectId);
@@ -280,21 +475,39 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
         model.setSalePrice(saleNet(row));
         model.setDeliveryCategoryId(categoryOf(plan.categories(), row));
         model.setNotes(notes(row));
-        return positionService.create(model).getId();
+        Long id = positionService.create(model).getId();
+        tagCreated(PurchasePositionEntity.class, "purchase_positions", id, context);
+        return id;
+    }
+
+    /**
+     * Tags a record a service has just inserted (FOR-05-04c, Requirement 12.2). The provenance columns are
+     * {@code updatable = false} and the service already inserted the row, so the tag set on the entity is
+     * written with one targeted update in the same transaction. {@code table} is a constant of this class.
+     */
+    private <T extends ImportTagged> void tagCreated(Class<T> type, String table, Long id, SectionContext context) {
+        T entity = entityManager.find(type, id);
+        tag(entity, context);
+        entityManager.createNativeQuery("UPDATE " + table
+                + " SET import_job_id = :jobId, import_section_code = :code WHERE id = :id")
+                .setParameter("jobId", entity.getImportJobId())
+                .setParameter("code", entity.getImportSectionCode())
+                .setParameter("id", id).executeUpdate();
     }
 
     // ------------------------------------------------------------------ checkpoints
 
     @Override
     public List<Checkpoint> checkpoints(SectionContext context, Plan plan) {
-        int rows = plan.items().size();
+        List<Item> written = plan.written();
+        int rows = written.size();
         int created = plan.stats().positions.get();
-        int orders = plan.orders().size();
+        int orders = (int) written.stream().map(Item::orderKey).filter(Objects::nonNull).distinct().count();
         int requests = plan.stats().requests.get();
-        int withStatus = (int) plan.items().stream().filter(i -> !DeliveryStatusMap.isBlank(i.row().status())).count();
-        int recognized = (int) plan.items().stream()
+        int withStatus = (int) written.stream().filter(i -> !DeliveryStatusMap.isBlank(i.row().status())).count();
+        int recognized = (int) written.stream()
                 .filter(i -> !DeliveryStatusMap.isBlank(i.row().status()) && i.status().recognized()).count();
-        int parsed = (int) plan.items().stream().filter(Item::quantityParsed).count();
+        int parsed = (int) written.stream().filter(Item::quantityParsed).count();
         List<Checkpoint> out = new ArrayList<>();
         out.add(checkpoint(CHECKPOINT_POSITIONS, created, rows));
         out.add(checkpoint(CHECKPOINT_REQUESTS, requests, orders));

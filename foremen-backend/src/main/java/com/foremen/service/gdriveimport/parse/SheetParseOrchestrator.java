@@ -4,9 +4,12 @@ import com.foremen.config.gdrive.GdriveImportProperties;
 import com.foremen.service.gdriveimport.ai.AiReparseClient;
 import com.foremen.service.gdriveimport.ai.AiReparseOutcome;
 import com.foremen.service.gdriveimport.script.ScriptRunException;
-import com.foremen.service.gdriveimport.script.ScriptRunner;
+import com.foremen.service.gdriveimport.script.catalog.ScriptCatalogRunner;
 import com.foremen.service.gdriveimport.section.ParseCache;
+import com.foremen.service.gdriveimport.validate.OfertaVsSumaCategories;
+import com.foremen.service.gdriveimport.validate.OfertaVsSumaTotal;
 import com.foremen.service.gdriveimport.validate.Tolerances;
+import com.foremen.service.gdriveimport.validate.WymiaryFloorSum;
 import com.foremen.service.gdriveimport.validate.ValidationContext;
 import com.foremen.service.gdriveimport.validate.ValidationResult;
 import com.foremen.service.gdriveimport.validate.Validators;
@@ -18,8 +21,11 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
 
@@ -52,6 +58,8 @@ public class SheetParseOrchestrator {
     private static final Map<ParseGroup, List<ParseGroup>> REFERENCES = referenceMap();
 
     private static final int MAX_MISMATCHES_IN_MESSAGE = 20;
+    private static final String ESTIMATE_TOTAL = "ESTIMATE_TOTAL";
+    private static final String FLOOR_AREA = "FLOOR_AREA";
 
     private final BiFunction<ParseGroup, Path, ParseResult> script;
     private final Validators validators;
@@ -59,9 +67,14 @@ public class SheetParseOrchestrator {
     private final Tolerances tolerances;
 
     @Autowired
-    public SheetParseOrchestrator(ScriptRunner scriptRunner, Validators validators, AiReparseClient ai,
+    public SheetParseOrchestrator(ScriptCatalogRunner scriptRunner, Validators validators, AiReparseClient ai,
                                   GdriveImportProperties props) {
         this(scriptRunner::run, validators, ai, Tolerances.from(props));
+    }
+
+    /** The reference groups the validators of {@code group} read besides the group itself. */
+    public static List<ParseGroup> referencesOf(ParseGroup group) {
+        return REFERENCES.getOrDefault(group, List.of());
     }
 
     /** Test seam: the script step is a function. */
@@ -137,8 +150,78 @@ public class SheetParseOrchestrator {
             }
         }
         List<ValidationResult> reported = aiResult != null ? aiValidators : scriptValidators;
+
+        // FOR-05-04c (Requirements 23.5, 23.6, 24.1, 24.12): the AI re-parse has been tried; the outcomes that
+        // are a question for the user, or a category split with a tying total, no longer fail the group.
+        ParseResult best = aiResult != null ? aiResult : (structuralOk ? scriptResult : null);
+        if (best != null) {
+            String method = aiResult != null ? ParseOutcome.AI : ParseOutcome.SCRIPT;
+            Set<String> failing = failingCodes(reported);
+            if (group == ParseGroup.OFERTA) {
+                if (failing.equals(Set.of(OfertaVsSumaCategories.CODE))) {
+                    List<ValidationResult> accepted = reported.stream()
+                            .map(r -> r.failed() ? r.asCategoryOnly() : r).toList();
+                    return new ParseOutcome(best, method, accepted, messages, true, aiFailure);
+                }
+                if (failing.contains(OfertaVsSumaTotal.CODE)
+                        && Set.of(OfertaVsSumaTotal.CODE, OfertaVsSumaCategories.CODE).containsAll(failing)) {
+                    return new ParseOutcome(best, method, reported, messages, true, aiFailure,
+                            Optional.of(new DecisionRequest(ESTIMATE_TOTAL, ParseGroup.OFERTA.name(),
+                                    details(reported, OfertaVsSumaTotal.CODE, OfertaVsSumaCategories.CODE))));
+                }
+            }
+            if (group == ParseGroup.WYMIARY && failing.equals(Set.of(WymiaryFloorSum.CODE))) {
+                return new ParseOutcome(best, method, reported, messages, true, aiFailure,
+                        Optional.of(new DecisionRequest(FLOOR_AREA, ParseGroup.WYMIARY.name(),
+                                details(reported, WymiaryFloorSum.CODE, null))));
+            }
+        }
         throw new GroupParseFailedException(group, aiResult != null ? ParseOutcome.AI : ParseOutcome.SCRIPT,
                 reported, messages, aiFailure);
+    }
+
+    private static Set<String> failingCodes(List<ValidationResult> results) {
+        Set<String> out = new LinkedHashSet<>();
+        for (ValidationResult r : results) {
+            if (r.failed()) {
+                out.add(r.code());
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Figures shown with a decision. {@code primary} supplies {@code declared} (expected), {@code actual},
+     * {@code difference} and {@code row}; {@code categories} (optional) supplies {@code categoryDifferences}.
+     */
+    private static Map<String, Object> details(List<ValidationResult> results, String primary, String categories) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        for (ValidationResult r : results) {
+            if (r.code().equals(primary) && !r.mismatches().isEmpty()) {
+                ValidationResult.Mismatch m = r.mismatches().get(0);
+                out.put("declared", m.expected());
+                out.put("actual", m.actual());
+                out.put("difference", m.difference());
+                if (m.row() != null) {
+                    out.put("row", m.row());
+                }
+            } else if (categories != null && r.code().equals(categories) && r.failed()) {
+                List<Map<String, Object>> diffs = new ArrayList<>();
+                for (ValidationResult.Mismatch m : r.mismatches()) {
+                    Map<String, Object> d = new LinkedHashMap<>();
+                    d.put("subject", m.subject());
+                    d.put("expected", m.expected());
+                    d.put("actual", m.actual());
+                    d.put("difference", m.difference());
+                    if (m.row() != null) {
+                        d.put("row", m.row());
+                    }
+                    diffs.add(d);
+                }
+                out.put("categoryDifferences", diffs);
+            }
+        }
+        return out;
     }
 
     private AiReparseOutcome reparse(ParseGroup group, Path workbook, ParseResult previous, List<String> messages) {

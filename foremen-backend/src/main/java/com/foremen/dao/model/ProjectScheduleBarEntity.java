@@ -34,7 +34,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-public class ProjectScheduleBarEntity extends BaseEntity {
+public class ProjectScheduleBarEntity extends BaseEntity implements com.foremen.service.gdriveimport.section.ImportTagged {
 
     /** Owning schedule — the aggregate root; NOT NULL, ON DELETE CASCADE at the DB level. */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -61,4 +61,12 @@ public class ProjectScheduleBarEntity extends BaseEntity {
     /** Duration in half-days; CHECK duration_half_days >= 1 (R3.1, D-storage). */
     @Column(name = "duration_half_days", nullable = false)
     private Integer durationHalfDays;
+
+    /** FOR-05-04c (design A9): the gdrive import job that created this record; plain id, no FK. */
+    @jakarta.persistence.Column(name = "import_job_id", updatable = false)
+    private Long importJobId;
+
+    /** FOR-05-04c (design A9): the import section code that created this record. */
+    @jakarta.persistence.Column(name = "import_section_code", length = 40, updatable = false)
+    private String importSectionCode;
 }

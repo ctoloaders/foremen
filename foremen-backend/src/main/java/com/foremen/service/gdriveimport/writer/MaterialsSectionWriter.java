@@ -3,9 +3,12 @@ package com.foremen.service.gdriveimport.writer;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.HashMap;
+import com.foremen.service.gdriveimport.validate.Tolerances;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,10 +22,14 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.foremen.config.gdrive.GdriveImportProperties;
+import com.foremen.dao.GdriveImportJobDao;
+import com.foremen.dao.GdriveImportSectionDao;
 import com.foremen.dao.ProcurementDocumentDao;
 import com.foremen.dao.ProjectDao;
 import com.foremen.dao.UnplannedExpenseCategoryDao;
 import com.foremen.dao.UserDao;
+import com.foremen.dao.model.GdriveImportJobEntity;
+import com.foremen.dao.model.GdriveImportMode;
 import com.foremen.dao.model.MatchStatus;
 import com.foremen.dao.model.MatchTier;
 import com.foremen.dao.model.ProcessingStatus;
@@ -35,7 +42,11 @@ import com.foremen.service.gdriveimport.parse.ParseGroup;
 import com.foremen.service.gdriveimport.parse.ParseModel.MaterialRow;
 import com.foremen.service.gdriveimport.parse.ParseModel.MaterialsData;
 import com.foremen.service.gdriveimport.parse.ParseModel.MaterialsSheet;
+import com.foremen.service.ProcurementDocumentService;
 import com.foremen.service.gdriveimport.report.ReportCodes;
+import com.foremen.service.gdriveimport.section.DeletePlan;
+import com.foremen.service.gdriveimport.section.DeletePlan.KeptRecord;
+import com.foremen.service.gdriveimport.section.EditedAfterImportPartitioner;
 import com.foremen.service.gdriveimport.section.SectionContext;
 import com.foremen.service.gdriveimport.section.SectionFailedException;
 import com.foremen.service.gdriveimport.section.SectionWriter;
@@ -73,6 +84,11 @@ public class MaterialsSectionWriter implements SectionWriter<MaterialsSectionWri
     /** Counter code of the secondary progress counter (files copied of files to copy). */
     public static final String SECONDARY_FILES = "filesCopied";
 
+    /** Report code of a row skipped because the natural key already exists (Requirement 17.2). */
+    public static final String ALREADY_PRESENT = "alreadyPresent";
+    /** Entity type of a kept purchase document in the delete report. */
+    public static final String ENTITY_TYPE = "PROCUREMENT_DOCUMENT";
+
     static final String NO_FILE_MIME = "application/octet-stream";
     private static final Pattern URL = Pattern.compile("https?://[^\\s<>\"']+", Pattern.CASE_INSENSITIVE);
     private static final BigDecimal HUNDRED = new BigDecimal("100");
@@ -100,24 +116,37 @@ public class MaterialsSectionWriter implements SectionWriter<MaterialsSectionWri
      * @param filesToCopy   rows with an accepted Drive link
      * @param filesCopied   rows whose file was copied
      * @param rejectedLinks rows with a rejected link
+     * @param existing      FOR-05-04c (Requirement 17.3): purchases the project already holds, by (supplier, date,
+     *                      gross total, description); {@code null} unless the section's mode is
+     *                      {@code IMPORT_AND_ADD}
+     * @param alreadyPresent rows skipped because their natural key already exists
      */
     public record Plan(List<Item> items, Map<String, BigDecimal> expected, Map<String, BigDecimal> created,
                        AtomicInteger createdCount, AtomicInteger datedCount, int filesToCopy,
-                       AtomicInteger filesCopied, int rejectedLinks) {
+                       AtomicInteger filesCopied, int rejectedLinks,
+                       NaturalKeyIndex<MaterialRow> existing, AtomicInteger alreadyPresent) {
     }
 
     private final ProcurementDocumentDao documentDao;
     private final ProjectDao projectDao;
     private final UserDao userDao;
     private final UnplannedExpenseCategoryDao categoryDao;
+    private final ProcurementDocumentService documentService;
+    private final GdriveImportJobDao jobDao;
+    private final GdriveImportSectionDao sectionDao;
     private final DriveFileCopier copier;
     private final GdriveImportProperties properties;
     private final TransactionTemplate tx;
     private final Map<String, Long> categoryIds = new ConcurrentHashMap<>();
 
     public MaterialsSectionWriter(ProcurementDocumentDao documentDao, ProjectDao projectDao, UserDao userDao,
-                                  UnplannedExpenseCategoryDao categoryDao, DriveFileCopier copier,
-                                  GdriveImportProperties properties, PlatformTransactionManager transactionManager) {
+                                  UnplannedExpenseCategoryDao categoryDao, ProcurementDocumentService documentService,
+                                  GdriveImportJobDao jobDao, GdriveImportSectionDao sectionDao,
+                                  DriveFileCopier copier, GdriveImportProperties properties,
+                                  PlatformTransactionManager transactionManager) {
+        this.documentService = documentService;
+        this.jobDao = jobDao;
+        this.sectionDao = sectionDao;
         this.documentDao = documentDao;
         this.projectDao = projectDao;
         this.userDao = userDao;
@@ -171,8 +200,57 @@ public class MaterialsSectionWriter implements SectionWriter<MaterialsSectionWri
             }
         }
         context.progress().secondary(SECONDARY_FILES, 0, files);
+        NaturalKeyIndex<MaterialRow> existing = null;
+        if (effectiveMode(context) == GdriveImportMode.IMPORT_AND_ADD) {
+            existing = tx.execute(status -> {
+                LocalDate start = projectDao.findById(context.projectId()).map(ProjectEntity::getStartDate)
+                        .orElse(null);
+                return NaturalKeyIndexes.Materials.load(documentDao, context.projectId(),
+                        start != null ? start : LocalDate.now());
+            });
+        }
         return new Plan(List.copyOf(items), expected, new ConcurrentHashMap<>(), new AtomicInteger(),
-                new AtomicInteger(), files, new AtomicInteger(), rejected);
+                new AtomicInteger(), files, new AtomicInteger(), rejected, existing, new AtomicInteger());
+    }
+
+    /**
+     * FOR-05-04c (Requirements 12.1, 13.2, 16.1): purchase documents tagged {@code MATERIALS} are split by
+     * {@link EditedAfterImportPartitioner}; the unedited ones are deleted one per unit through
+     * {@link ProcurementDocumentService#deleteUnchecked} (line cascade, audit row, stored-file cleanup), the
+     * edited ones are kept and listed. The unchecked variant is used because the import runs without a request
+     * user whose project access the checked variant would test.
+     */
+    @Override
+    public DeletePlan delete(SectionContext context) {
+        Map<Long, LocalDateTime> finished = new HashMap<>();
+        EditedAfterImportPartitioner.Partition<ProcurementDocumentEntity> parts = tx.execute(status -> {
+            List<ProcurementDocumentEntity> tagged = documentDao.findAll((root, query, cb) ->
+                    cb.and(cb.equal(root.get("project").get("id"), context.projectId()),
+                            cb.equal(root.get("importSectionCode"), code().name()),
+                            cb.isNotNull(root.get("importJobId"))));
+            return EditedAfterImportPartitioner.partition(tagged, ProcurementDocumentEntity::getImportJobId,
+                    ProcurementDocumentEntity::getUpdatedDate,
+                    jobId -> finished.computeIfAbsent(jobId, id -> jobDao.findById(id)
+                            .map(GdriveImportJobEntity::getFinishedAt).orElse(null)));
+        });
+        List<Long> ids = parts.toDelete().stream().map(ProcurementDocumentEntity::getId).toList();
+        List<KeptRecord> kept = parts.kept().stream()
+                .map(d -> KeptRecord.editedAfterImport(ENTITY_TYPE, d.getId())).toList();
+        return DeletePlan.of(ids.size(), kept, i -> {
+            documentService.deleteUnchecked(ids.get(i));
+            return UnitOutcome.SUCCEEDED;
+        });
+    }
+
+    /** The section's effective mode: its {@code mode_override}, else the job's mode, else the initial import. */
+    private GdriveImportMode effectiveMode(SectionContext context) {
+        if (context.jobId() == null) {
+            return GdriveImportMode.INITIAL_IMPORT;
+        }
+        GdriveImportMode jobMode = jobDao.findById(context.jobId()).map(j -> j.effectiveMode())
+                .orElse(GdriveImportMode.INITIAL_IMPORT);
+        return sectionDao.findByJobIdAndCode(context.jobId(), code().name())
+                .map(s -> s.effectiveMode(jobMode)).orElse(jobMode);
     }
 
     @Override
@@ -184,6 +262,18 @@ public class MaterialsSectionWriter implements SectionWriter<MaterialsSectionWri
     public UnitOutcome writeUnit(SectionContext context, Plan plan, int index) {
         Item item = plan.items().get(index);
         MaterialRow row = item.row();
+        if (plan.existing() != null && plan.existing().exists(row)) {
+            plan.alreadyPresent().incrementAndGet();
+            if (ReportCodes.isKnown(ALREADY_PRESENT)) {
+                Map<String, Object> params = new LinkedHashMap<>();
+                if (row.shop() != null) {
+                    params.put("shop", row.shop());
+                }
+                params.put("gross", row.purchaseGross());
+                context.report().entry(ALREADY_PRESENT, item.sheet(), rowOf(row), params);
+            }
+            return UnitOutcome.SKIPPED;
+        }
         boolean warned = item.rejected();
 
         DriveFileCopier.Copy copy = null;
@@ -230,6 +320,8 @@ public class MaterialsSectionWriter implements SectionWriter<MaterialsSectionWri
         doc.setProject(project);
         doc.setExpenseCategory(categoryDao.findById(categoryId).orElseThrow());
         doc.setImported(true);
+        // Tagged before the save: the document is new, so its insert carries the insert-only provenance columns.
+        tag(doc, context);
         doc.setUploadedBy(userDao.findById(context.userId()).orElseThrow());
         doc.setRawObjectKey(hasFile ? copy.objectKey() : null);
         doc.setProcessedObjectKey(hasFile ? copy.objectKey() : null);
@@ -265,7 +357,7 @@ public class MaterialsSectionWriter implements SectionWriter<MaterialsSectionWri
     public List<Checkpoint> checkpoints(SectionContext context, Plan plan) {
         copier.release(context.jobId());
         List<Checkpoint> out = new ArrayList<>();
-        int expectedRows = plan.items().size();
+        int expectedRows = plan.items().size() - plan.alreadyPresent().get();
         int created = plan.createdCount().get();
         out.add(new Checkpoint(CHECKPOINT_PURCHASES, created >= expectedRows ? "PASSED" : "WARNED",
                 created, expectedRows, Map.of()));
@@ -298,8 +390,13 @@ public class MaterialsSectionWriter implements SectionWriter<MaterialsSectionWri
         }
         params.put("expected", expected);
         params.put("actual", actual);
-        boolean match = actual.subtract(expected).abs().compareTo(properties.toleranceMoney()) <= 0;
-        return new Checkpoint(CHECKPOINT_TOTAL, match ? "PASSED" : "FAILED", match ? 1 : 0, 1, params);
+        Tolerances.Band band = Tolerances.from(properties).band(actual.subtract(expected), Tolerances.Unit.MONEY);
+        String result = switch (band) {
+            case PASS -> "PASSED";
+            case MINOR -> "WARNED";
+            case MAJOR -> "FAILED";
+        };
+        return new Checkpoint(CHECKPOINT_TOTAL, result, band == Tolerances.Band.PASS ? 1 : 0, 1, params);
     }
 
     // ------------------------------------------------------------------ helpers

@@ -28,9 +28,9 @@ import com.jayway.jsonpath.JsonPath;
  *
  * <p>The sample workbooks are trimmed to the categories 1-2 of {@code Oferta}, while {@code Suma} keeps all
  * ten, so the essential check {@code Oferta} against {@code Suma} fails on both. The stub AI client returns
- * the script result unchanged, so the re-parse cannot fix it: {@code ESTIMATE} ends {@code FAILED} with
- * {@code parseMethod=AI}, its dependents are {@code SKIPPED}, the independent sections still run, and the
- * review verdict is {@code FAILED}. The full pipeline on the same workbooks is in
+ * the script result unchanged, so the re-parse cannot fix it. Since FOR-05-04c (Requirement 24.1) that total
+ * conflict pauses {@code ESTIMATE} for a user decision instead of failing it; the answer paths are in
+ * {@link GdriveImportDecisionPauseIT}. The full pipeline on the same workbooks is in
  * {@link GdriveImportPipelineFullIT} (money tolerance widened).
  *
  * <p>Repeatability: generator strategy - every test starts its own project and job through the API.
@@ -62,62 +62,53 @@ class GdriveImportPipelineIT extends GdriveImportPipelineItBase {
     }
 
     @Test
-    @DisplayName("lok254 with the real validators: ESTIMATE fails on the trimmed workbook, dependents are skipped, verdict FAILED")
-    void lok254EssentialMismatchFailsTheJob() throws Exception {
-        assertEstimateFails("stub-lok254", "lok254.xlsx");
+    @DisplayName("lok254 with the real validators: the Oferta/Suma total conflict pauses ESTIMATE for a decision, cancel ends it")
+    void lok254TotalConflictPausesAndCancelEndsTheJob() throws Exception {
+        assertEstimatePausesThenCancel("stub-lok254", "lok254.xlsx");
     }
 
     @Test
-    @DisplayName("noakowskiego with the real validators: ESTIMATE fails on the trimmed workbook, dependents are skipped, verdict FAILED")
-    void noakowskiegoEssentialMismatchFailsTheJob() throws Exception {
-        assertEstimateFails("stub-noakowskiego", "noakowskiego.xlsx");
+    @DisplayName("noakowskiego with the real validators: the Oferta/Suma total conflict pauses ESTIMATE for a decision, cancel ends it")
+    void noakowskiegoTotalConflictPausesAndCancelEndsTheJob() throws Exception {
+        assertEstimatePausesThenCancel("stub-noakowskiego", "noakowskiego.xlsx");
     }
 
-    private void assertEstimateFails(String fileId, String fixture) throws Exception {
+    /**
+     * FOR-05-04c (Requirements 24.1, 24.2, 24.5, 24.6): the trimmed workbooks fail {@code ofertaVsSumaTotal}
+     * (and the categories), which is a question for the user, not a parse failure. The job pauses with
+     * {@code ESTIMATE} awaiting the decision, its dependents waiting and the independent sections done; cancel
+     * expires the decision, ends the paused section {@code CANCELLED}, skips the waiting ones and lifts the lock.
+     */
+    private void assertEstimatePausesThenCancel(String fileId, String fixture) throws Exception {
         requireFixture(fixture);
         long jobId = startJob(fileId);
+        long projectId = projectOf(jobId);
+        awaitJobStatus(jobId, "AWAITING_DECISION");
+
+        Map<String, String> paused = sectionStatuses(jobId);
+        assertThat(paused.get("ESTIMATE")).isEqualTo("AWAITING_DECISION");
+        for (String dependent : List.of("OFFER", "ANNEXES", "PAYMENTS", "SCHEDULE", "WORK_REPORTS")) {
+            assertThat(paused.get(dependent)).as(dependent).isEqualTo("WAITING");
+        }
+        for (String independent : List.of("PROJECT", "ROOMS", "TEAM", "MATERIALS", "DELIVERIES")) {
+            assertThat(paused.get(independent)).as(independent).isIn("COMPLETED", "COMPLETED_WITH_WARNINGS");
+        }
+        assertThat(lockGuard.isLocked(projectId)).as("a paused job keeps the project lock").isTrue();
+        assertThat(jdbc.queryForList("SELECT decision_code FROM gdrive_import_decisions WHERE job_id = ? "
+                + "AND status = 'PENDING'", String.class, jobId)).containsExactly("ESTIMATE_TOTAL");
+
+        MvcResult cancel = mockMvc.perform(post("/api/projects/" + projectId + "/import/gdrive/cancel")
+                .header("Authorization", bearer("ADMIN"))).andReturn();
+        assertThat(cancel.getResponse().getStatus()).isEqualTo(204);
         Finished f = awaitFinished(jobId);
 
-        assertThat(f.lockedUntilEnd()).isTrue();
-        assertThat(lockGuard.isLocked(f.projectId())).isFalse();
-        assertThat(f.status()).isEqualTo("FAILED");
-        assertThat(f.failureCode()).isEqualTo("error.gdriveImport.parseFailed");
-        Section estimate = f.sections().get(GdriveImportSectionCode.ESTIMATE);
-        assertThat(estimate.status()).isEqualTo("FAILED");
-        assertThat(estimate.parseMethod()).isEqualTo("AI");
-        assertThat(estimate.total()).isNull();
-        for (GdriveImportSectionCode dependent : List.of(GdriveImportSectionCode.OFFER, GdriveImportSectionCode.SCHEDULE)) {
-            assertThat(f.sections().get(dependent).status()).isEqualTo("SKIPPED");
-            assertThat(f.sections().get(dependent).failureCode()).isEqualTo("dependencyFailed:ESTIMATE");
-        }
-        assertThat(f.sections().get(GdriveImportSectionCode.ANNEXES).failureCode()).isEqualTo("dependencyFailed:OFFER");
-        assertThat(f.sections().get(GdriveImportSectionCode.WORK_REPORTS).failureCode())
-                .isEqualTo("dependencyFailed:SCHEDULE");
-        assertThat(f.sections().get(GdriveImportSectionCode.PAYMENTS).failureCode()).isEqualTo("dependencyFailed:OFFER");
-        // independent sections are not stopped by the failure
-        for (GdriveImportSectionCode independent : List.of(GdriveImportSectionCode.PROJECT, GdriveImportSectionCode.ROOMS,
-                GdriveImportSectionCode.TEAM, GdriveImportSectionCode.MATERIALS, GdriveImportSectionCode.DELIVERIES)) {
-            Section s = f.sections().get(independent);
-            assertThat(s.status()).as(independent.name()).isIn("COMPLETED", "COMPLETED_WITH_WARNINGS");
-            if (s.total() != null) {
-                assertThat(s.done()).as(independent + " done == total").isEqualTo(s.total());
-            }
-        }
-        // the failed validators are in the part of ESTIMATE (reconciliation of the Oferta figures with Suma)
-        String part = jdbc.queryForObject(
-                "SELECT part::text FROM gdrive_import_sections WHERE job_id = ? AND code = 'ESTIMATE'", String.class, jobId);
-        List<String> failedValidators = JsonPath.read(part, "$.validators[?(@.result == 'FAIL')].code");
-        assertThat(failedValidators).contains("ofertaVsSumaCategories", "ofertaVsSumaTotal");
-        assertThat(JsonPath.<List<String>>read(part, "$.parseMethods")).containsExactly("AI");
-
-        String report = reportJsonOfProject(f.projectId());
-        assertThat(JsonPath.<String>read(report, "$.review.verdict")).isEqualTo("FAILED");
-        List<Map<String, Object>> problems = JsonPath.read(report, "$.review.problems");
-        assertThat(problems).isNotEmpty();
-        for (int i = 0; i < problems.size(); i++) {
-            assertThat(((Number) problems.get(i).get("no")).intValue()).isEqualTo(i + 1);
-        }
-        awaitNotifications("ADMIN", "notification.gdriveImport.failed", 1);
+        assertThat(f.status()).isEqualTo("CANCELLED");
+        assertThat(f.sections().get(GdriveImportSectionCode.ESTIMATE).status()).isEqualTo("CANCELLED");
+        assertThat(f.sections().get(GdriveImportSectionCode.OFFER).status()).isEqualTo("SKIPPED");
+        assertThat(jdbc.queryForList("SELECT status FROM gdrive_import_decisions WHERE job_id = ?", String.class,
+                jobId)).containsExactly("EXPIRED");
+        assertThat(lockGuard.isLocked(projectId)).isFalse();
+        assertThat(JsonPath.<String>read(reportJsonOfProject(projectId), "$.review.verdict")).isEqualTo("CANCELLED");
     }
 
     // ---------------------------------------------------------------- failure and cancel

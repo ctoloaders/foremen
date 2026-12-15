@@ -1,5 +1,6 @@
 package com.foremen.service.gdriveimport;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -63,12 +64,35 @@ public class GdriveImportSweepService {
     }
 
     /**
-     * Fails every non-terminal job created before {@code cutoff}.
+     * FOR-05-04c (Requirement 24.15): fails jobs that waited in {@code AWAITING_DECISION} longer than
+     * {@code decision-timeout} with {@code error.gdriveImport.decisionTimeout}; the terminator expires
+     * their pending decisions.
+     */
+    @Scheduled(cron = "${foremen.gdrive-import.sweep-cron:0 */5 * * * *}")
+    public void sweepDecisions() {
+        try {
+            failDecisionTimedOut(Instant.now().minus(properties.decisionTimeout()));
+        } catch (RuntimeException e) {
+            log.warn("Gdrive import decision sweep failed, skipping this run: {}", e.getMessage());
+        }
+    }
+
+    /** @return the number of paused jobs failed by this pass */
+    public int failDecisionTimedOut(Instant cutoff) {
+        return failAll(jobDao.findDecisionTimedOutIds(cutoff), GdriveImportErrors.DECISION_TIMEOUT);
+    }
+
+    /**
+     * Fails every driven ({@code QUEUED}/{@code RUNNING}) job created before {@code cutoff}; a job paused
+     * for a decision is left to {@link #sweepDecisions()}.
      *
      * @return the number of jobs failed by this pass
      */
     public int failStale(LocalDateTime cutoff, String reason) {
-        List<Long> stale = jobDao.findStaleIds(cutoff, GdriveImportStatus.ACTIVE);
+        return failAll(jobDao.findStaleIds(cutoff, GdriveImportStatus.IN_PROCESS), reason);
+    }
+
+    private int failAll(List<Long> stale, String reason) {
         int failed = 0;
         for (Long id : stale) {
             try {

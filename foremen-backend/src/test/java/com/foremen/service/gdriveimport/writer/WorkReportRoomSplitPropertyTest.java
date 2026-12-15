@@ -71,24 +71,21 @@ class WorkReportRoomSplitPropertyTest {
     }
 
     @Test
-    void periodIsTheCategoryWindowClippedToToday() {
+    void reportDecisionUsesTheStageDatesOnlyForAPastStage() {
         LocalDate today = LocalDate.of(2026, 3, 10);
+        LocalDate from = LocalDate.of(2026, 3, 1);
+        var active = com.foremen.service.gdriveimport.status.ImportProjectStatus.ACTIVE;
 
-        assertThat(WorkReportsSectionWriter.clipPeriod(LocalDate.of(2026, 3, 1), LocalDate.of(2026, 3, 5), null,
-                today)).containsExactly(LocalDate.of(2026, 3, 1), LocalDate.of(2026, 3, 5));
-        assertThat(WorkReportsSectionWriter.clipPeriod(LocalDate.of(2026, 3, 5), LocalDate.of(2026, 3, 20), null,
-                today)).containsExactly(LocalDate.of(2026, 3, 5), today);
-        // A window that starts in the future collapses to today.
-        assertThat(WorkReportsSectionWriter.clipPeriod(LocalDate.of(2026, 4, 1), LocalDate.of(2026, 4, 9), null,
-                today)).containsExactly(today, today);
-    }
-
-    @Test
-    void categoryWithoutDatesUsesTheProjectStart() {
-        LocalDate today = LocalDate.of(2026, 3, 10);
-        LocalDate start = LocalDate.of(2026, 2, 1);
-
-        assertThat(WorkReportsSectionWriter.clipPeriod(null, null, start, today)).containsExactly(start, start);
-        assertThat(WorkReportsSectionWriter.clipPeriod(null, null, null, today)).containsExactly(today, today);
+        ReportDecision past = ReportDecision.of(active, from, LocalDate.of(2026, 3, 9), today);
+        assertThat(past.kind()).isEqualTo(ReportDecision.Kind.CREATE);
+        assertThat(past.from()).isEqualTo(from);
+        assertThat(past.to()).isEqualTo(LocalDate.of(2026, 3, 9));
+        // The stage ending on the reference date is not past.
+        assertThat(ReportDecision.of(active, from, today, today).kind())
+                .isEqualTo(ReportDecision.Kind.DEFER_NOT_PAST);
+        assertThat(ReportDecision.of(active, null, today, today).kind())
+                .isEqualTo(ReportDecision.Kind.NO_STAGE_DATES);
+        assertThat(ReportDecision.of(com.foremen.service.gdriveimport.status.ImportProjectStatus.DRAFT, from,
+                LocalDate.of(2026, 3, 9), today).kind()).isEqualTo(ReportDecision.Kind.DRAFT_SKIP);
     }
 }

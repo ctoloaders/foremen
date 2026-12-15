@@ -91,6 +91,18 @@ public class AiFeatureCatalog {
                         "Системная инструкция повторного разбора листа книги, если скрипт не прошёл проверки. Нужны данные листа, поэтому тест недоступен. Модель общая со сметой.",
                         "Instrukcja systemowa ponownego odczytu arkusza, gdy skrypt nie przeszedł walidacji. Wymaga danych arkusza, więc test jest niedostępny. Model jest wspólny z kosztorysem.",
                         false, 90, () -> estimate.llm().model(), GdriveImportPrompts::reparseSystem,
+                        endpoint(estimate)),
+                def(AiFeatureCode.GDRIVE_IMPORT_SCRIPT_GEN, "Импорт из Google Drive: генерация скрипта",
+                        "Import z Google Drive: generowanie skryptu",
+                        "Системная инструкция генерации исправленного скрипта разбора, когда все версии каталога не прошли проверки. Нужны данные листа, поэтому тест недоступен. Модель общая со сметой.",
+                        "Instrukcja systemowa generowania poprawionego skryptu odczytu, gdy wszystkie wersje z katalogu nie przeszły walidacji. Wymaga danych arkusza, więc test jest niedostępny. Model jest wspólny z kosztorysem.",
+                        false, 100, () -> estimate.llm().model(), GdriveImportPrompts::scriptGenerationSystem,
+                        endpoint(estimate)),
+                def(AiFeatureCode.GDRIVE_IMPORT_ROOM_TYPE, "Импорт из Google Drive: тип комнаты по названию",
+                        "Import z Google Drive: typ pomieszczenia po nazwie",
+                        "Системная инструкция определения типа комнаты по её названию из справочника типов, когда точное совпадение не найдено. Нужен справочник типов, поэтому тест недоступен. Модель общая со сметой.",
+                        "Instrukcja systemowa rozpoznawania typu pomieszczenia po nazwie na podstawie słownika typów, gdy nie ma dokładnego dopasowania. Wymaga słownika typów, więc test jest niedostępny. Model jest wspólny z kosztorysem.",
+                        false, 110, () -> estimate.llm().model(), GdriveImportPrompts::roomTypeSystem,
                         endpoint(estimate)));
     }
 

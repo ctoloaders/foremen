@@ -1132,4 +1132,12 @@
     <include file="database_files/changesets/413-procurement-documents-import-note.xml"/>
     <!-- FOR-05-04b task 4.4 (R6.6): offers.imported marks the offer created and approved by the import. -->
     <include file="database_files/changesets/414-offers-imported.xml"/>
+    <!-- FOR-05-04c task 1.1 (R1.1, R1.2): import script catalog + job/section columns. -->
+    <include file="database_files/changesets/415-gdrive-import-script-versions.xml"/>
+    <!-- FOR-05-04c task 7.1 (R11.1): projects.source_file_id / source_file_name. -->
+    <include file="database_files/changesets/420-projects-source-file.xml"/>
+    <!-- FOR-05-04c task 7.1 (R12.1): import provenance columns on the import target tables. -->
+    <include file="database_files/changesets/421-import-provenance-columns.xml"/>
+    <!-- FOR-05-04c task 18.1 (R24.6-24.8, R27.6-27.7): gdrive_import_decisions, job status columns, lock index. -->
+    <include file="database_files/changesets/422-gdrive-import-decisions.xml"/>
 </databaseChangeLog>

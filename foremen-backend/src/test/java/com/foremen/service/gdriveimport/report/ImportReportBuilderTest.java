@@ -22,8 +22,24 @@ class ImportReportBuilderTest {
                 "annexEmpty", "reconciliation.estimateTotalMismatch", "dependencyFailed", "sectionFailed")) {
             assertTrue(ReportCodes.isKnown(c), c);
         }
-        assertEquals(28, ReportCodes.ALL.size());
+        assertEquals(42, ReportCodes.ALL.size());
         assertFalse(ReportCodes.isKnown("nope"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void scriptVersionIsStoredInThePart() {
+        ImportReport r = new ImportReportBuilder()
+                .scriptVersion("OFERTA", 5L, 2, 3, 9L, 4, "ACTIVATED").build();
+        Map<String, Object> sv = (Map<String, Object>) r.toMap().get("scriptVersion");
+        assertEquals(5L, sv.get("versionId"));
+        assertEquals(2, sv.get("versionNo"));
+        assertEquals(3, sv.get("attemptsTried"));
+        assertEquals(9L, sv.get("generatedVersionId"));
+        assertEquals("ACTIVATED", sv.get("generationOutcome"));
+        assertEquals(5L, r.scriptVersionId());
+        assertEquals(9L, r.generatedVersionId());
+        assertFalse(new ImportReportBuilder().build().toMap().containsKey("scriptVersion"));
     }
 
     @Test

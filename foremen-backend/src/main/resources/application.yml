@@ -130,6 +130,15 @@ foremen:
     job-timeout: 2h
     tolerance-money: 1.00
     tolerance-quantity: 0.01
+    # FOR-05-04c second increment: minor bands (not below the base tolerance), room-type detection,
+    # decision pause settings.
+    tolerance-money-minor: 10.00
+    tolerance-quantity-minor: 0.10
+    room-type-ai-enabled: ${FOREMEN_GDRIVE_IMPORT_ROOM_TYPE_AI_ENABLED:true}
+    room-type-min-confidence: 0.7
+    decision-timeout: 7d
+    decision-auto: ${FOREMEN_GDRIVE_IMPORT_DECISION_AUTO:false}
+    zone: Europe/Warsaw
     ai-reparse-enabled: ${FOREMEN_GDRIVE_IMPORT_AI_REPARSE_ENABLED:true}
     max-ai-dump-chars: 120000
     python: ${FOREMEN_GDRIVE_IMPORT_PYTHON:python3}

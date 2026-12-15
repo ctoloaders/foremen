@@ -3,9 +3,11 @@ package com.foremen.service.gdriveimport.writer;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -13,22 +15,39 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import jakarta.persistence.EntityManager;
+
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.foremen.config.gdrive.GdriveImportProperties;
+import com.foremen.dao.GdriveImportJobDao;
+import com.foremen.dao.GdriveImportSectionDao;
+import com.foremen.dao.PaymentScheduleDao;
+import com.foremen.dao.PaymentTrancheDao;
+import com.foremen.dao.PaymentTransactionDao;
 import com.foremen.dao.ProjectDao;
+import com.foremen.dao.model.GdriveImportJobEntity;
+import com.foremen.dao.model.GdriveImportMode;
+import com.foremen.dao.model.PaymentScheduleEntity;
+import com.foremen.dao.model.PaymentTrancheEntity;
+import com.foremen.dao.model.PaymentTransactionEntity;
 import com.foremen.service.gdriveimport.GdriveImportSectionCode;
 import com.foremen.service.gdriveimport.parse.ParseGroup;
 import com.foremen.service.gdriveimport.parse.ParseModel.Payment;
 import com.foremen.service.gdriveimport.parse.ParseModel.RozliczenieData;
 import com.foremen.service.gdriveimport.parse.ParseModel.RozliczenieSummary;
 import com.foremen.service.gdriveimport.report.ReportCodes;
+import com.foremen.service.gdriveimport.section.DeletePlan;
+import com.foremen.service.gdriveimport.section.DeletePlan.KeptRecord;
+import com.foremen.service.gdriveimport.section.EditedAfterImportPartitioner;
 import com.foremen.service.gdriveimport.section.SectionContext;
 import com.foremen.service.gdriveimport.section.SectionFailedException;
 import com.foremen.service.gdriveimport.section.SectionWriter;
 import com.foremen.service.gdriveimport.section.UnitOutcome;
+import com.foremen.service.gdriveimport.status.ImportProjectStatus;
+import com.foremen.service.gdriveimport.status.ImportProjectStatusResolver;
 import com.foremen.service.payment.ManualSchedulerService;
 import com.foremen.service.payment.PaymentScheduleService;
 import com.foremen.service.payment.ReconciliationService;
@@ -78,8 +97,15 @@ public class PaymentsSectionWriter implements SectionWriter<PaymentsSectionWrite
     public static final String REASON_EURO = "euro";
     public static final String REASON_AMOUNT_WITHOUT_TOTAL = "amountWithoutTotal";
     public static final String REASON_NO_AMOUNT = "noAmount";
+    /** Parameter {@code reason} of {@code paymentSkippedDraftProject} (Requirement 28.4). */
+    public static final String REASON_NO_PLANNED_OR_PAID = "noPlannedOrPaid";
 
     private static final int MAX_NOTE = 1000;
+
+    /** Report code of a row skipped because the tranche label already exists (Requirement 17.2). */
+    public static final String ALREADY_PRESENT = "alreadyPresent";
+    /** Entity type of a kept payment tranche in the delete report. */
+    public static final String ENTITY_TYPE = "PAYMENT_TRANCHE";
 
     /**
      * One sheet row.
@@ -103,6 +129,8 @@ public class PaymentsSectionWriter implements SectionWriter<PaymentsSectionWrite
     public static final class Stats {
         final AtomicInteger tranches = new AtomicInteger();
         final AtomicInteger paid = new AtomicInteger();
+        final AtomicInteger alreadyPresent = new AtomicInteger();
+        final AtomicInteger alreadyPresentPaid = new AtomicInteger();
         private BigDecimal tranchesTotal = BigDecimal.ZERO;
         private BigDecimal paidTotal = BigDecimal.ZERO;
 
@@ -129,9 +157,24 @@ public class PaymentsSectionWriter implements SectionWriter<PaymentsSectionWrite
      * @param basis      the schedule basis
      * @param scheduleId the id of the schedule, set once the first unit that writes a tranche has committed
      * @param stats      counters of what was written
+     * @param existing   FOR-05-04c (Requirement 17.3): the tranches the project already holds, by label;
+     *                   {@code null} unless the section's mode is {@code IMPORT_AND_ADD}
+     * @param draftSkipped FOR-05-04c (Requirement 28.4): a {@code DRAFT} import whose source has neither a
+     *                   planned nor a paid payment; the section has zero units
      */
     public record Plan(List<Item> items, RozliczenieSummary summary, BigDecimal basis,
-                       AtomicReference<Long> scheduleId, Stats stats) {
+                       AtomicReference<Long> scheduleId, Stats stats, NaturalKeyIndex<Payment> existing,
+                       boolean draftSkipped) {
+
+        public Plan(List<Item> items, RozliczenieSummary summary, BigDecimal basis,
+                    AtomicReference<Long> scheduleId, Stats stats, NaturalKeyIndex<Payment> existing) {
+            this(items, summary, basis, scheduleId, stats, existing, false);
+        }
+
+        public Plan(List<Item> items, RozliczenieSummary summary, BigDecimal basis,
+                    AtomicReference<Long> scheduleId, Stats stats) {
+            this(items, summary, basis, scheduleId, stats, null);
+        }
     }
 
     private final PaymentScheduleService scheduleService;
@@ -139,11 +182,29 @@ public class PaymentsSectionWriter implements SectionWriter<PaymentsSectionWrite
     private final ReconciliationService reconciliation;
     private final ProjectDao projectDao;
     private final GdriveImportProperties properties;
+    private final PaymentScheduleDao scheduleDao;
+    private final PaymentTrancheDao trancheDao;
+    private final PaymentTransactionDao transactionDao;
+    private final GdriveImportJobDao jobDao;
+    private final GdriveImportSectionDao sectionDao;
+    private final EntityManager entityManager;
+    private final ImportProjectStatusResolver statusResolver;
     private final TransactionTemplate tx;
 
     public PaymentsSectionWriter(PaymentScheduleService scheduleService, ManualSchedulerService manualScheduler,
                                  ReconciliationService reconciliation, ProjectDao projectDao,
-                                 GdriveImportProperties properties, PlatformTransactionManager transactionManager) {
+                                 GdriveImportProperties properties, PaymentScheduleDao scheduleDao,
+                                 PaymentTrancheDao trancheDao, PaymentTransactionDao transactionDao,
+                                 GdriveImportJobDao jobDao, GdriveImportSectionDao sectionDao,
+                                 EntityManager entityManager, ImportProjectStatusResolver statusResolver,
+                                 PlatformTransactionManager transactionManager) {
+        this.statusResolver = statusResolver;
+        this.scheduleDao = scheduleDao;
+        this.trancheDao = trancheDao;
+        this.transactionDao = transactionDao;
+        this.jobDao = jobDao;
+        this.sectionDao = sectionDao;
+        this.entityManager = entityManager;
         this.scheduleService = scheduleService;
         this.manualScheduler = manualScheduler;
         this.reconciliation = reconciliation;
@@ -166,6 +227,15 @@ public class PaymentsSectionWriter implements SectionWriter<PaymentsSectionWrite
             throw new SectionFailedException("error.gdriveImport.parseFailed");
         }
         RozliczenieData data = result.dataAs(RozliczenieData.class);
+        if (context.jobId() != null && statusResolver.forJob(context.jobId()) == ImportProjectStatus.DRAFT
+                && !hasPlannedOrPaid(data.payments())) {
+            // Requirement 28.4: a draft with nothing planned or paid imports no payment section
+            Map<String, Object> params = new LinkedHashMap<>();
+            params.put("reason", REASON_NO_PLANNED_OR_PAID);
+            context.report().entry(ReportCodes.PAYMENT_SKIPPED_DRAFT_PROJECT, SHEET, 0, params);
+            return new Plan(List.of(), data.summary(), BigDecimal.ZERO.setScale(2), new AtomicReference<>(),
+                    new Stats(), null, true);
+        }
         LocalDate projectStart = tx.execute(s -> projectDao.findById(context.projectId())
                 .map(p -> p.getStartDate()).orElse(null));
         if (projectStart == null) {
@@ -213,8 +283,89 @@ public class PaymentsSectionWriter implements SectionWriter<PaymentsSectionWrite
             rowsTotal = rowsTotal.add(amount);
             items.add(new Item(p, null, amount, date, fromProject, isPaid(p.paid()), note(p)));
         }
+        NaturalKeyIndex<Payment> existing = null;
+        if (effectiveMode(context) == GdriveImportMode.IMPORT_AND_ADD) {
+            existing = tx.execute(status ->
+                    NaturalKeyIndexes.Payments.load(scheduleDao, trancheDao, context.projectId()));
+        }
         return new Plan(List.copyOf(items), data.summary(), basis(data.summary(), rowsTotal),
-                new AtomicReference<>(), new Stats());
+                new AtomicReference<>(), new Stats(), existing, false);
+    }
+
+    /** The section's effective mode: its mode_override, else the job's mode, else the initial import. */
+    private GdriveImportMode effectiveMode(SectionContext context) {
+        if (context.jobId() == null) {
+            return GdriveImportMode.INITIAL_IMPORT;
+        }
+        GdriveImportMode jobMode = jobDao.findById(context.jobId()).map(j -> j.effectiveMode())
+                .orElse(GdriveImportMode.INITIAL_IMPORT);
+        return sectionDao.findByJobIdAndCode(context.jobId(), code().name())
+                .map(s -> s.effectiveMode(jobMode)).orElse(jobMode);
+    }
+
+    // ------------------------------------------------------------------ delete
+
+    /**
+     * FOR-05-04c (Requirements 12.1, 13.2, 16.1): tranches tagged PAYMENTS are split by
+     * {@link EditedAfterImportPartitioner}. A tranche counts as edited when either the tranche row or its
+     * unified client_payments row changed after the job finished. Each unedited tranche is removed from its
+     * schedule (the owned collection cascades to the client_payments row) together with the settlement
+     * transaction the import recorded for it; the statuses are then re-derived through
+     * {@link PaymentScheduleService#publishForImport}. The schedule itself is not tagged and stays.
+     */
+    @Override
+    public DeletePlan delete(SectionContext context) {
+        Map<Long, LocalDateTime> finished = new HashMap<>();
+        EditedAfterImportPartitioner.Partition<PaymentTrancheEntity> parts = tx.execute(status -> {
+            List<PaymentTrancheEntity> tagged = scheduleDao.findByProjectId(context.projectId())
+                    .map(s -> trancheDao.findByScheduleIdOrderBySeqNoAsc(s.getId()).stream()
+                            .filter(t -> code().name().equals(t.getImportSectionCode()))
+                            .toList())
+                    .orElse(List.of());
+            return EditedAfterImportPartitioner.partition(tagged, PaymentTrancheEntity::getImportJobId,
+                    PaymentsSectionWriter::lastUpdated,
+                    jobId -> finished.computeIfAbsent(jobId, id -> jobDao.findById(id)
+                            .map(GdriveImportJobEntity::getFinishedAt).orElse(null)));
+        });
+        List<Long> ids = parts.toDelete().stream().map(PaymentTrancheEntity::getId).toList();
+        List<KeptRecord> kept = parts.kept().stream()
+                .map(t -> KeptRecord.editedAfterImport(ENTITY_TYPE, t.getId())).toList();
+        return DeletePlan.of(ids.size(), kept, i -> {
+            tx.executeWithoutResult(status -> deleteTranche(ids.get(i)));
+            return UnitOutcome.SUCCEEDED;
+        });
+    }
+
+    private static LocalDateTime lastUpdated(PaymentTrancheEntity t) {
+        LocalDateTime own = t.getUpdatedDate();
+        LocalDateTime base = t.getPayment() == null ? null : t.getPayment().getUpdatedDate();
+        if (own == null) {
+            return base;
+        }
+        return base != null && base.isAfter(own) ? base : own;
+    }
+
+    private void deleteTranche(Long trancheId) {
+        PaymentTrancheEntity tranche = trancheDao.findById(trancheId).orElse(null);
+        if (tranche == null) {
+            return;
+        }
+        PaymentScheduleEntity schedule = tranche.getSchedule();
+        // the settlement transaction of this tranche: drop its allocations, then a transaction left empty
+        for (PaymentTransactionEntity txn : transactionDao.findByScheduleIdOrderByIdAsc(schedule.getId())) {
+            boolean touched = txn.getAllocations().removeIf(a -> a.getTranche() != null
+                    && trancheId.equals(a.getTranche().getId()));
+            if (touched && txn.getAllocations().isEmpty()) {
+                transactionDao.delete(txn);
+            }
+        }
+        entityManager.flush();
+        schedule.getTranches().remove(tranche);
+        scheduleDao.save(schedule);
+        entityManager.flush();
+        if (!schedule.getTranches().isEmpty()) {
+            scheduleService.publishForImport(schedule.getId());
+        }
     }
 
     @Override
@@ -230,15 +381,34 @@ public class PaymentsSectionWriter implements SectionWriter<PaymentsSectionWrite
         if (item.skipped()) {
             return UnitOutcome.SKIPPED;
         }
+        if (plan.existing() != null && plan.existing().exists(item.row())) {
+            plan.stats().alreadyPresent.incrementAndGet();
+            if (item.paid()) {
+                plan.stats().alreadyPresentPaid.incrementAndGet();
+            }
+            if (ReportCodes.isKnown(ALREADY_PRESENT)) {
+                Map<String, Object> params = new LinkedHashMap<>();
+                if (item.row().label() != null) {
+                    params.put("label", item.row().label());
+                }
+                params.put("amount", item.amount());
+                context.report().entry(ALREADY_PRESENT, SHEET, item.row().row() == null ? 0 : item.row().row(),
+                        params);
+            }
+            return UnitOutcome.SKIPPED;
+        }
         Long projectId = context.projectId();
         Long[] created = {null};
         tx.executeWithoutResult(status -> {
             Long scheduleId = plan.scheduleId().get();
             if (scheduleId == null) {
-                scheduleId = scheduleService.createForImport(projectId, plan.basis());
+                // a schedule left by an earlier import or by hand is extended, never created twice
+                scheduleId = scheduleDao.findByProjectId(projectId).map(PaymentScheduleEntity::getId)
+                        .orElseGet(() -> scheduleService.createForImport(projectId, plan.basis()));
                 created[0] = scheduleId;
             }
             Long trancheId = manualScheduler.addTrancheForImport(scheduleId, item.amount(), item.date(), item.note());
+            tagTranche(context, trancheId);
             if (item.paid()) {
                 // UTC midnight: the date stays the same day for readers east of UTC (Poland) and in UTC
                 OffsetDateTime at = item.date().atStartOfDay().atOffset(ZoneOffset.UTC);
@@ -261,13 +431,48 @@ public class PaymentsSectionWriter implements SectionWriter<PaymentsSectionWrite
         return item.dateFromProject() ? UnitOutcome.WARNED : UnitOutcome.SUCCEEDED;
     }
 
+    /**
+     * Tags the new tranche and its unified payment row. The tag columns are insert-only and the schedule
+     * service has already inserted the rows, so the tag is written with a targeted update (which leaves
+     * updated_date alone).
+     */
+    private void tagTranche(SectionContext context, Long trancheId) {
+        if (context.jobId() == null) {
+            return;
+        }
+        PaymentTrancheEntity tranche = trancheDao.findById(trancheId).orElseThrow();
+        tag(tranche, context);
+        tag(tranche.getPayment(), context);
+        entityManager.createNativeQuery(
+                "UPDATE payment_tranches SET import_job_id = :jobId, import_section_code = :code WHERE id = :id")
+                .setParameter("jobId", tranche.getImportJobId())
+                .setParameter("code", tranche.getImportSectionCode())
+                .setParameter("id", trancheId).executeUpdate();
+        entityManager.createNativeQuery(
+                "UPDATE client_payments SET import_job_id = :jobId, import_section_code = :code "
+                        + "WHERE id = (SELECT client_payment_id FROM payment_tranches WHERE id = :id)")
+                .setParameter("jobId", tranche.getPayment().getImportJobId())
+                .setParameter("code", tranche.getPayment().getImportSectionCode())
+                .setParameter("id", trancheId).executeUpdate();
+    }
+
     // ------------------------------------------------------------------ checkpoints
 
     @Override
     public List<Checkpoint> checkpoints(SectionContext context, Plan plan) {
+        if (plan.draftSkipped()) {
+            // nothing was meant to be imported: the sheet totals are not compared with an empty schedule
+            return List.of(
+                    new Checkpoint(CHECKPOINT_TRANCHES, "PASSED", 0, 0, Map.of()),
+                    new Checkpoint(CHECKPOINT_PAID, "PASSED", 0, 0, Map.of()),
+                    new Checkpoint(CHECKPOINT_ROWS, "PASSED", 0, 0, Map.of()),
+                    new Checkpoint(CHECKPOINT_TOTALS, "SKIPPED", 0, 0, Map.of()));
+        }
         int allRows = plan.items().size();
-        int importable = (int) plan.items().stream().filter(i -> !i.skipped()).count();
-        int paidRows = (int) plan.items().stream().filter(i -> !i.skipped() && i.paid()).count();
+        int importable = (int) plan.items().stream().filter(i -> !i.skipped()).count()
+                - plan.stats().alreadyPresent.get();
+        int paidRows = (int) plan.items().stream().filter(i -> !i.skipped() && i.paid()).count()
+                - plan.stats().alreadyPresentPaid.get();
         int understood = (int) plan.items().stream().filter(i -> !i.skipped()
                 || REASON_EURO.equals(i.skipReason()) || REASON_NON_PROJECT.equals(i.skipReason())).count();
         List<Checkpoint> out = new ArrayList<>();
@@ -286,6 +491,10 @@ public class PaymentsSectionWriter implements SectionWriter<PaymentsSectionWrite
     /** Tranche total against {@code Wartości}, paid total against {@code Rozliczone} (R12.5). */
     private Checkpoint totals(Plan plan) {
         RozliczenieSummary s = plan.summary();
+        if (plan.stats().alreadyPresent.get() > 0) {
+            // the sheet totals include rows skipped as present: a comparison would be misleading
+            return new Checkpoint(CHECKPOINT_TOTALS, "SKIPPED", 0, 0, Map.of());
+        }
         BigDecimal tranchesExpected = s == null ? null : s.total();
         BigDecimal paidExpected = s == null ? null : s.settled();
         if (tranchesExpected == null && paidExpected == null) {
@@ -319,6 +528,47 @@ public class PaymentsSectionWriter implements SectionWriter<PaymentsSectionWrite
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /**
+     * Requirement 28.4: the source has a planned payment (a total above zero or a plan percentage above zero)
+     * or a payment marked as paid (a set flag or an amount above zero). A row that is never imported (not a
+     * project payment, or in euro) does not count.
+     */
+    static boolean hasPlannedOrPaid(List<Payment> payments) {
+        if (payments == null) {
+            return false;
+        }
+        for (Payment p : payments) {
+            if (Boolean.TRUE.equals(p.nonProject()) || "EUR".equalsIgnoreCase(p.currency())) {
+                continue;
+            }
+            boolean planned = p.amounts() != null && p.amounts().total() != null
+                    && p.amounts().total().signum() > 0
+                    || p.planPct() != null && p.planPct().signum() > 0;
+            if (planned || isPaidMarked(p.paid())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** A paid value that is a set flag or an amount above zero. */
+    static boolean isPaidMarked(Object paid) {
+        if (isPaid(paid)) {
+            return true;
+        }
+        if (paid instanceof Number n) {
+            return new BigDecimal(n.toString()).signum() > 0;
+        }
+        if (paid instanceof String s) {
+            try {
+                return new BigDecimal(s.trim().replace(',', '.').replace(" ", "")).signum() > 0;
+            } catch (NumberFormatException e) {
+                return false;
+            }
+        }
+        return false;
+    }
 
     /** Why a row is not a project payment, or {@code null} when it is. */
     static String skipReason(Payment p) {

@@ -28,6 +28,7 @@ import com.foremen.service.WorkReportService;
 import com.foremen.service.gdriveimport.GdriveImportLockGuard;
 import com.foremen.service.gdriveimport.ImportContext;
 import com.foremen.service.gdriveimport.parse.ParseGroup;
+import com.foremen.service.gdriveimport.parse.ParseModel;
 import com.foremen.service.gdriveimport.parse.ParseModel.WorkersData;
 import com.foremen.service.gdriveimport.report.ImportReport;
 import com.foremen.service.gdriveimport.report.ImportReportBuilder;
@@ -198,6 +199,124 @@ class GdriveWorkReportsWriterIT extends RoomsAutoimportItBase {
     @Test
     void noakowskiegoFixtureWritesSubmittedReportsOnly() {
         fixtureReports("noakowskiego.xlsx");
+    }
+
+    // ------------------------------------------------------------------ FOR-05-04c task 24.3
+
+    private Run prepared(ParseCache cache, String status, LocalDate reference) {
+        Run run = start(cache);
+        run(run, roomsWriter);
+        run(run, estimateWriter);
+        run(run, teamWriter);
+        run(run, scheduleWriter);
+        setJob(run, status, reference);
+        return run;
+    }
+
+    private void setJob(Run run, String status, LocalDate reference) {
+        jdbc.update("UPDATE gdrive_import_jobs SET import_project_status = ?, import_reference_date = ? "
+                + "WHERE id = ?", status, reference == null ? null : java.sql.Date.valueOf(reference), run.jobId());
+    }
+
+    private Run freshContext(Run run, ParseCache cache) {
+        ImportReportBuilder report = new ImportReportBuilder();
+        SectionContext ctx = new SectionContext(run.jobId(), run.projectId(), user("ADMIN").getId(), null, cache,
+                new SectionProgress(s -> { }, 20), report, () -> false);
+        return new Run(run.projectId(), run.jobId(), report, ctx);
+    }
+
+    private int reportCount(Run run) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM work_reports WHERE project_id = ?", Integer.class,
+                run.projectId());
+    }
+
+    private List<LocalDate> stageEnds(ParseCache cache) {
+        return cache.get(ParseGroup.HARMONOGRAM_PRAC).dataAs(ParseModel.HarmonogramPracData.class).categories()
+                .stream().map(ParseModel.ScheduleCategory::end).filter(java.util.Objects::nonNull).sorted()
+                .distinct().toList();
+    }
+
+    @Test
+    void draftImportCreatesNoReportsAndSaysSo() {
+        ParseCache cache = fixtureCache("lok254.xlsx");
+        Run run = prepared(cache, "DRAFT", LocalDate.now());
+
+        run(run, reportsWriter);
+
+        assertThat(reportCount(run)).isZero();
+        assertThat(run.report().build().lists().get(ReportCodes.WORK_REPORTS_NOT_CREATED_DRAFT)).hasSize(1);
+    }
+
+    @Test
+    void activeImportBeforeTheFirstStageDefersEveryReport() {
+        ParseCache cache = fixtureCache("lok254.xlsx");
+        LocalDate before = stageEnds(cache).get(0).minusYears(1);
+        Run run = prepared(cache, "ACTIVE", before);
+
+        List<UnitOutcome> outcomes = run(run, reportsWriter);
+
+        assertThat(outcomes).isEmpty();
+        assertThat(reportCount(run)).isZero();
+        assertThat(run.report().build().lists().getOrDefault(ReportCodes.WORK_REPORT_DEFERRED_STAGE, List.of()))
+                .isNotEmpty();
+    }
+
+    @Test
+    void rerunAfterTimePassedCreatesOnlyTheNewlyPastStagesAndTagsCreatedRows() {
+        ParseCache cache = fixtureCache("lok254.xlsx");
+        List<LocalDate> ends = stageEnds(cache);
+        Run run = prepared(cache, "ACTIVE", ends.get(ends.size() / 2).plusDays(1));
+
+        run(run, reportsWriter);
+        int first = reportCount(run);
+
+        // Time passes: every stage is now past. The rerun adds, and the stages already reported are not repeated.
+        setJob(run, "ACTIVE", ends.get(ends.size() - 1).plusDays(1));
+        Run second = freshContext(run, cache);
+        run(second, reportsWriter);
+        int total = reportCount(run);
+
+        assertThat(total).isGreaterThanOrEqualTo(first);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM (SELECT worker_id, work_item_id, performed_from, "
+                + "performed_to FROM work_reports WHERE project_id = ? GROUP BY 1, 2, 3, 4 HAVING COUNT(*) > 1) d",
+                Integer.class, run.projectId())).isZero();
+        assertThat(second.report().build().lists().getOrDefault(ReportCodes.ALREADY_PRESENT, List.of()))
+                .hasSize(first);
+        // Requirement 30.8 / 12: the tag is on the created rows only.
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM work_reports WHERE project_id = ? AND "
+                + "import_job_id = ? AND import_section_code = 'WORK_REPORTS'", Integer.class, run.projectId(),
+                run.jobId())).isEqualTo(total);
+    }
+
+    @Test
+    void replaceDeletesUneditedReportsAndKeepsTheEditedOne() {
+        ParseCache cache = fixtureCache("lok254.xlsx");
+        List<LocalDate> ends = stageEnds(cache);
+        Run run = prepared(cache, "ACTIVE", ends.get(ends.size() - 1).plusDays(1));
+        run(run, reportsWriter);
+        int created = reportCount(run);
+        assertThat(created).isPositive();
+
+        // The job finished in the future relative to the creation; one report was edited after it.
+        jdbc.update("UPDATE gdrive_import_jobs SET finished_at = now() + interval '1 hour' WHERE id = ?",
+                run.jobId());
+        Long edited = jdbc.queryForObject("SELECT MIN(id) FROM work_reports WHERE project_id = ?", Long.class,
+                run.projectId());
+        jdbc.update("UPDATE work_reports SET updated_date = now() + interval '2 hour' WHERE id = ?", edited);
+
+        Run replace = freshContext(run, cache);
+        try (GdriveImportLockGuard.Scope ignored = lockGuard.bypass(new ImportContext(run.jobId(),
+                run.projectId()))) {
+            var plan = reportsWriter.delete(replace.ctx());
+            assertThat(plan.kept()).isEqualTo(1);
+            assertThat(plan.toDelete()).isEqualTo(created - 1);
+            for (int i = 0; i < plan.toDelete(); i++) {
+                plan.deleteUnit().apply(i);
+            }
+        }
+
+        assertThat(jdbc.queryForList("SELECT id FROM work_reports WHERE project_id = ?", Long.class,
+                run.projectId())).containsExactly(edited);
     }
 
     @Test

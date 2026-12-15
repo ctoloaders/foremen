@@ -2,6 +2,7 @@ package com.foremen.service.gdriveimport.writer;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -9,6 +10,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -19,11 +26,18 @@ import com.foremen.controller.model.schedule.BarEntry;
 import com.foremen.controller.model.schedule.PlanActualWorker;
 import com.foremen.controller.model.schedule.SaveBarsRequest;
 import com.foremen.dao.EstimateLineDao;
+import com.foremen.dao.GdriveImportJobDao;
+import com.foremen.dao.GdriveImportSectionDao;
 import com.foremen.dao.ProjectDao;
+import com.foremen.dao.ProjectScheduleAssignmentDao;
 import com.foremen.dao.ProjectScheduleBarDao;
 import com.foremen.dao.ProjectScheduleDao;
 import com.foremen.dao.WorkCategoryDao;
 import com.foremen.dao.WorkItemDao;
+import com.foremen.dao.model.GdriveImportJobEntity;
+import com.foremen.dao.model.GdriveImportMode;
+import com.foremen.dao.model.ProjectScheduleAssignmentEntity;
+import com.foremen.dao.model.ProjectScheduleBarEntity;
 import com.foremen.dao.model.ProjectScheduleEntity;
 import com.foremen.dao.model.WorkCategoryEntity;
 import com.foremen.service.ProjectScheduleService;
@@ -36,11 +50,14 @@ import com.foremen.service.gdriveimport.parse.ParseModel.Worker;
 import com.foremen.service.gdriveimport.parse.ParseModel.WorkerLine;
 import com.foremen.service.gdriveimport.parse.ParseModel.WorkersData;
 import com.foremen.service.gdriveimport.report.ReportCodes;
+import com.foremen.service.gdriveimport.section.DeletePlan;
+import com.foremen.service.gdriveimport.section.DeletePlan.KeptRecord;
+import com.foremen.service.gdriveimport.section.EditedAfterImportPartitioner;
+import com.foremen.service.gdriveimport.section.ImportTagged;
 import com.foremen.service.gdriveimport.section.SectionContext;
 import com.foremen.service.gdriveimport.section.SectionFailedException;
 import com.foremen.service.gdriveimport.section.SectionWriter;
 import com.foremen.service.gdriveimport.section.UnitOutcome;
-import com.foremen.service.gdriveimport.writer.WorkMatcher.CatalogWork;
 import com.foremen.service.schedule.RoomWork;
 import com.foremen.service.schedule.ScheduleAssignmentService;
 
@@ -74,11 +91,19 @@ public class ScheduleSectionWriter implements SectionWriter<ScheduleSectionWrite
     public static final String CHECKPOINT_BARS = "barsCreated";
     public static final String CHECKPOINT_ASSIGNMENTS = "assignmentsCreated";
     public static final String CHECKPOINT_GANTT = "ganttDatesAgree";
+    /** FOR-05-04c (Requirement 29.6). */
+    public static final String CHECKPOINT_MATCH_CONFIDENCE = "workerLinesMatchConfidence";
+    public static final String SHEET_WORKERS = "Lista pracowników";
     public static final String REASON_NOT_IN_ESTIMATE = "notInEstimate";
     public static final String REASON_NO_WORKER = "noWorker";
     public static final String REASON_NOT_COVERED = "categoryNotCovered";
     public static final String REASON_NO_SCHEDULE = "noSchedule";
     public static final String REASON_ASSIGN_REFUSED = "assignRefused";
+    /** FOR-05-04c (Requirement 17.3): a bar or assignment skipped because it already exists. */
+    public static final String ALREADY_PRESENT = "alreadyPresent";
+    /** Entity types of a kept record in the delete report. */
+    public static final String ENTITY_BAR = "SCHEDULE_BAR";
+    public static final String ENTITY_ASSIGNMENT = "SCHEDULE_ASSIGNMENT";
 
     /** A category bar to write; the half-days are {@code null} when the category has no usable dates. */
     public record BarUnit(ScheduleCategory category, Long workCategoryId, Integer startHalfDays,
@@ -89,25 +114,46 @@ public class ScheduleSectionWriter implements SectionWriter<ScheduleSectionWrite
     public record LineUnit(Worker worker, WorkerLine line) {
     }
 
+    /** The quantity placed on one work, with the first sheet row and name for the report. */
+    static final class Placed {
+        BigDecimal qty = BigDecimal.ZERO;
+        final int row;
+        final String name;
+
+        Placed(int row, String name) {
+            this.row = row;
+            this.name = name;
+        }
+    }
+
     /** The parsed units and the running figures of the section. */
     public static final class Plan {
         final List<BarUnit> bars;
         final List<LineUnit> lines;
-        final WorkMatcher matcher;
-        /** Normalized Russian name of an {@code Oferta} row to {code, Polish name}. */
-        final Map<String, String[]> ofertaByRu;
+        /** FOR-05-04c (Requirement 29): the shared work and stage resolution of a worker line. */
+        final WorkerLineStageResolver resolver = new WorkerLineStageResolver();
+        final WorkerLineStageResolver.Context stages;
         final Map<String, Long> claimed = new HashMap<>();
+        /** Lines placed with each confidence and lines that ended unmatched (Requirement 29.6). */
+        int highLines;
+        int mediumLines;
+        int unmatchedLines;
+        /** Quantity placed per catalogue work over all workers, for {@code workerLineOverAssigned} (29.8). */
+        final Map<Long, Placed> placedByWork = new LinkedHashMap<>();
+        /** FOR-05-04c: index of the existing bars; {@code null} unless the mode adds to existing data. */
+        NaturalKeyIndex<NaturalKeyIndexes.ScheduleItem> existing;
+        int barsPresent;
+        int assignmentsPresent;
         int gridCategories;
         int gridAgree;
         int barsCreated;
         int assignmentsExpected;
         int distributed;
 
-        Plan(List<BarUnit> bars, List<LineUnit> lines, WorkMatcher matcher, Map<String, String[]> ofertaByRu) {
+        Plan(List<BarUnit> bars, List<LineUnit> lines, WorkerLineStageResolver.Context stages) {
             this.bars = bars;
             this.lines = lines;
-            this.matcher = matcher;
-            this.ofertaByRu = ofertaByRu;
+            this.stages = stages;
         }
 
         public List<BarUnit> bars() {
@@ -127,13 +173,23 @@ public class ScheduleSectionWriter implements SectionWriter<ScheduleSectionWrite
     private final ProjectDao projectDao;
     private final WorkCategoryDao workCategoryDao;
     private final WorkItemDao workItemDao;
+    private final ProjectScheduleAssignmentDao assignmentDao;
+    private final GdriveImportJobDao jobDao;
+    private final GdriveImportSectionDao sectionDao;
+    private final EntityManager entityManager;
     private final TransactionTemplate tx;
 
     public ScheduleSectionWriter(ProjectScheduleService scheduleService, ScheduleAssignmentService assignmentService,
                                  ProjectScheduleDao scheduleDao, ProjectScheduleBarDao barDao,
                                  EstimateLineDao estimateLineDao, ProjectDao projectDao,
                                  WorkCategoryDao workCategoryDao, WorkItemDao workItemDao,
+                                 ProjectScheduleAssignmentDao assignmentDao, GdriveImportJobDao jobDao,
+                                 GdriveImportSectionDao sectionDao, EntityManager entityManager,
                                  PlatformTransactionManager transactionManager) {
+        this.assignmentDao = assignmentDao;
+        this.jobDao = jobDao;
+        this.sectionDao = sectionDao;
+        this.entityManager = entityManager;
         this.scheduleService = scheduleService;
         this.assignmentService = assignmentService;
         this.scheduleDao = scheduleDao;
@@ -177,8 +233,8 @@ public class ScheduleSectionWriter implements SectionWriter<ScheduleSectionWrite
             return all;
         });
 
-        Plan plan = new Plan(new ArrayList<>(), new ArrayList<>(), new WorkMatcher(catalogWorks()),
-                WorkerLineSupport.ofertaIndex(context));
+        Plan plan = new Plan(new ArrayList<>(), new ArrayList<>(),
+                tx.execute(status -> WorkerLineStages.load(context, workItemDao.findAll())));
         Map<Integer, List<GanttDay>> grid = new HashMap<>();
         for (GanttDay g : data.ganttDays()) {
             if (g.categoryNo() != null) {
@@ -205,19 +261,11 @@ public class ScheduleSectionWriter implements SectionWriter<ScheduleSectionWrite
                 plan.lines.add(new LineUnit(w, line));
             }
         }
+        if (effectiveMode(context) == GdriveImportMode.IMPORT_AND_ADD) {
+            plan.existing = tx.execute(status -> NaturalKeyIndexes.Schedule.load(scheduleDao, barDao,
+                    context.projectId()));
+        }
         return plan;
-    }
-
-    private List<CatalogWork> catalogWorks() {
-        return tx.execute(status -> {
-            List<CatalogWork> out = new ArrayList<>();
-            workItemDao.findAll().forEach(w -> {
-                if (w.isActive()) {
-                    out.add(new CatalogWork(w.getId(), w.getCode(), w.getNamePL(), w.getNameRU()));
-                }
-            });
-            return out;
-        });
     }
 
     /** The Gantt grid, when present, must agree with {@code Start}/{@code End}; a mismatch is a warning. */
@@ -272,6 +320,12 @@ public class ScheduleSectionWriter implements SectionWriter<ScheduleSectionWrite
         if (unit.workCategoryId() == null) {
             return UnitOutcome.SKIPPED;
         }
+        if (plan.existing != null && plan.existing.exists(new NaturalKeyIndexes.BarItem(unit.workCategoryId()))) {
+            plan.barsPresent++;
+            reportAlreadyPresent(context, row, Map.of("category", String.valueOf(category.name()),
+                    "workCategoryId", unit.workCategoryId()));
+            return UnitOutcome.SKIPPED;
+        }
         Long projectId = context.projectId();
         record Prepared(boolean isRow, long version, List<PlanActualWorker> covering) {
         }
@@ -297,7 +351,11 @@ public class ScheduleSectionWriter implements SectionWriter<ScheduleSectionWrite
                 entries.add(new BarEntry(w.projectMemberId(), unit.workCategoryId(), startDay, durationDays));
             }
         }
-        scheduleService.saveBars(projectId, new SaveBarsRequest(prepared.version(), entries));
+        tx.executeWithoutResult(status -> {
+            Set<Long> before = barIds(projectId);
+            scheduleService.saveBars(projectId, new SaveBarsRequest(prepared.version(), entries));
+            tagNewBars(context, projectId, before);
+        });
         plan.barsCreated++;
         plan.assignmentsExpected += prepared.covering().size();
         return UnitOutcome.SUCCEEDED;
@@ -309,11 +367,12 @@ public class ScheduleSectionWriter implements SectionWriter<ScheduleSectionWrite
         int row = line.row() == null ? 0 : line.row();
         String sheet = unit.worker().sheet() == null ? unit.worker().name() : unit.worker().sheet();
 
-        Optional<WorkMatcher.Match> match = WorkerLineSupport.match(plan.matcher, plan.ofertaByRu, line.nameRu());
-        if (match.isEmpty()) {
-            return unmatched(context, unit, sheet, row, REASON_NOT_IN_ESTIMATE);
+        WorkerLineStageResolver.Placement placement = plan.resolver.place(line, plan.stages);
+        if (!placement.placed()) {
+            return unmatched(context, plan, unit, sheet, row, placement.unmatchedReason());
         }
-        Long workItemId = match.get().work().id();
+        reportPlacement(context, unit, sheet, row, placement);
+        Long workItemId = placement.workItemId();
 
         record Target(Long memberId, Long categoryId, List<RoomWork> cells, boolean memberCovers) {
         }
@@ -331,18 +390,30 @@ public class ScheduleSectionWriter implements SectionWriter<ScheduleSectionWrite
             return new Target(memberId, categoryId, cells, covers);
         });
         if (target.cells().isEmpty()) {
-            return unmatched(context, unit, sheet, row, REASON_NOT_IN_ESTIMATE);
+            return unmatched(context, plan, unit, sheet, row, REASON_NOT_IN_ESTIMATE);
         }
         if (target.memberId() == null) {
-            return unmatched(context, unit, sheet, row, REASON_NO_WORKER);
+            return unmatched(context, plan, unit, sheet, row, REASON_NO_WORKER);
         }
         if (!target.memberCovers()) {
-            return unmatched(context, unit, sheet, row, REASON_NOT_COVERED);
+            return unmatched(context, plan, unit, sheet, row, REASON_NOT_COVERED);
+        }
+        if (plan.existing != null && plan.existing.exists(
+                new NaturalKeyIndexes.AssignmentItem(target.categoryId(), target.memberId()))) {
+            plan.assignmentsPresent++;
+            Map<String, Object> params = new LinkedHashMap<>();
+            params.put("worker", unit.worker().name());
+            params.put("name", line.nameRu());
+            params.put("workCategoryId", target.categoryId());
+            params.put("memberId", target.memberId());
+            reportAlreadyPresent(context, row, params);
+            countPlaced(plan, placement, line, row);
+            return UnitOutcome.SKIPPED;
         }
         Optional<Long> version = tx.execute(status -> scheduleDao.findByProjectId(projectId)
                 .map(ProjectScheduleEntity::getVersion));
         if (version.isEmpty()) {
-            return unmatched(context, unit, sheet, row, REASON_NO_SCHEDULE);
+            return unmatched(context, plan, unit, sheet, row, REASON_NO_SCHEDULE);
         }
 
         // A cell already given to another worker of this import stays with that worker (one owner per cell).
@@ -358,17 +429,61 @@ public class ScheduleSectionWriter implements SectionWriter<ScheduleSectionWrite
             }
         }
         if (free.isEmpty()) {
+            countPlaced(plan, placement, line, row);
             return sharedWithOthers ? UnitOutcome.WARNED : UnitOutcome.SUCCEEDED;
         }
-        assignmentService.assign(new AssignRoomsRequest(projectId, version.get(), target.memberId(), free, true));
+        tx.executeWithoutResult(status -> {
+            Set<Long> before = assignmentIds(projectId);
+            assignmentService.assign(new AssignRoomsRequest(projectId, version.get(), target.memberId(), free,
+                    true));
+            tagNewAssignments(context, projectId, before);
+        });
         for (AssignRoomsRequest.Cell c : free) {
             plan.claimed.put(c.workItemId() + ":" + c.roomId(), target.memberId());
         }
         plan.distributed++;
+        countPlaced(plan, placement, line, row);
         return sharedWithOthers ? UnitOutcome.WARNED : UnitOutcome.SUCCEEDED;
     }
 
-    private static UnitOutcome unmatched(SectionContext context, LineUnit unit, String sheet, int row, String reason) {
+    /** Reports a fuzzy match and a stage conflict of a placed line (Requirements 29.2c, 29.3). */
+    private static void reportPlacement(SectionContext context, LineUnit unit, String sheet, int row,
+                                        WorkerLineStageResolver.Placement placement) {
+        if (placement.fuzzy()) {
+            Map<String, Object> params = new LinkedHashMap<>();
+            params.put("worker", unit.worker().name());
+            params.put("name", unit.line().nameRu());
+            params.put("matchedName", placement.matchedName());
+            params.put("similarity", placement.similarity());
+            context.report().entry(ReportCodes.WORKER_LINE_FUZZY_MATCHED, sheet, row, params);
+        }
+        if (placement.stageConflict()) {
+            Map<String, Object> params = new LinkedHashMap<>();
+            params.put("worker", unit.worker().name());
+            params.put("name", unit.line().nameRu());
+            params.put("stage", placement.stageNo());
+            context.report().entry(ReportCodes.WORKER_LINE_STAGE_CONFLICT, sheet, row, params);
+        }
+    }
+
+    /** A line that ended placed: its confidence and its quantity count towards the checkpoint and the excess. */
+    private static void countPlaced(Plan plan, WorkerLineStageResolver.Placement placement, WorkerLine line,
+                                    int row) {
+        if (placement.confidence() == WorkerLineStageResolver.Confidence.HIGH) {
+            plan.highLines++;
+        } else {
+            plan.mediumLines++;
+        }
+        if (line.qty() != null && line.qty().signum() > 0) {
+            Placed placed = plan.placedByWork.computeIfAbsent(placement.workItemId(),
+                    k -> new Placed(row, line.nameRu()));
+            placed.qty = placed.qty.add(line.qty());
+        }
+    }
+
+    private static UnitOutcome unmatched(SectionContext context, Plan plan, LineUnit unit, String sheet, int row,
+                                         String reason) {
+        plan.unmatchedLines++;
         Map<String, Object> params = new LinkedHashMap<>();
         params.put("worker", unit.worker().name());
         params.put("name", unit.line().nameRu());
@@ -386,7 +501,7 @@ public class ScheduleSectionWriter implements SectionWriter<ScheduleSectionWrite
                 .map(s -> (int) barDao.findByScheduleId(s.getId()).stream()
                         .filter(b -> b.getProjectMember() != null).count())
                 .orElse(0));
-        int bars = plan.bars.size();
+        int bars = plan.bars.size() - plan.barsPresent;
         List<Checkpoint> out = new ArrayList<>();
         out.add(new Checkpoint(CHECKPOINT_BARS, plan.barsCreated >= bars ? "PASSED" : "WARNED", plan.barsCreated,
                 bars, Map.of()));
@@ -395,7 +510,204 @@ public class ScheduleSectionWriter implements SectionWriter<ScheduleSectionWrite
                 created, plan.assignmentsExpected, Map.of("distributed", plan.distributed)));
         out.add(new Checkpoint(CHECKPOINT_GANTT, plan.gridAgree >= plan.gridCategories ? "PASSED" : "WARNED",
                 plan.gridAgree, plan.gridCategories, Map.of()));
+        int placedLines = plan.highLines + plan.mediumLines;
+        Map<String, Object> confidence = new LinkedHashMap<>();
+        confidence.put("high", plan.highLines);
+        confidence.put("medium", plan.mediumLines);
+        confidence.put("unmatched", plan.unmatchedLines);
+        out.add(new Checkpoint(CHECKPOINT_MATCH_CONFIDENCE, plan.mediumLines == 0 ? "PASSED" : "WARNED",
+                plan.highLines, placedLines, confidence));
+        reportOverAssigned(context, plan);
         return out;
+    }
+
+    /**
+     * Requirement 29.8: the quantities of the placed lines of one estimate line over all workers against the
+     * estimate quantity; an excess above the tolerance is reported, nothing is clipped.
+     */
+    private void reportOverAssigned(SectionContext context, Plan plan) {
+        if (plan.placedByWork.isEmpty()) {
+            return;
+        }
+        Map<Long, BigDecimal> estimated = tx.execute(status -> {
+            Map<Long, BigDecimal> sums = new HashMap<>();
+            for (RoomWork c : ScheduleAssignmentService
+                    .derive(estimateLineDao.findByProjectIdWithWorkItemCategoryAndUnit(context.projectId()))) {
+                sums.merge(c.workItemId(), c.quantity(), BigDecimal::add);
+            }
+            return sums;
+        });
+        plan.placedByWork.forEach((workItemId, placed) -> {
+            BigDecimal quantity = estimated.get(workItemId);
+            if (quantity == null) {
+                return;
+            }
+            BigDecimal excess = placed.qty.subtract(quantity);
+            if (excess.compareTo(WorkReportsSectionWriter.QTY_TOLERANCE) > 0) {
+                Map<String, Object> params = new LinkedHashMap<>();
+                params.put("name", placed.name);
+                params.put("assigned", placed.qty);
+                params.put("estimated", quantity);
+                params.put("difference", excess);
+                context.report().entry(ReportCodes.WORKER_LINE_OVER_ASSIGNED, SHEET_WORKERS, placed.row, params);
+            }
+        });
+    }
+
+    // ------------------------------------------------------------------ delete
+
+    /** A tagged row of the section as the delete planner sees it. */
+    record TaggedRow(Long id, Long jobId, LocalDateTime updated) {
+    }
+
+    /** One delete unit: an assignment ({@code assignment = true}) or a bar. */
+    record DeleteUnit(boolean assignment, Long id) {
+    }
+
+    /**
+     * FOR-05-04c (Requirements 12.1, 13.2, 16.1): the assignments and bars of the project's schedule tagged
+     * {@code SCHEDULE} are split by {@link EditedAfterImportPartitioner}; the unedited ones are deleted
+     * (assignments first, then bars), one per unit, and the edited ones are kept and listed.
+     */
+    @Override
+    public DeletePlan delete(SectionContext context) {
+        Map<Long, LocalDateTime> finished = new HashMap<>();
+        Function<Long, LocalDateTime> finishedAt = jobId -> finished.computeIfAbsent(jobId, id -> jobDao
+                .findById(id).map(GdriveImportJobEntity::getFinishedAt).orElse(null));
+        record Loaded(List<TaggedRow> assignments, List<TaggedRow> bars) {
+        }
+        Loaded loaded = tx.execute(status -> {
+            ProjectScheduleEntity schedule = scheduleDao.findByProjectId(context.projectId()).orElse(null);
+            if (schedule == null) {
+                return new Loaded(List.of(), List.of());
+            }
+            List<TaggedRow> assignments = assignmentDao.findByScheduleId(schedule.getId()).stream()
+                    .filter(this::isOwnTag)
+                    .map(a -> new TaggedRow(a.getId(), a.getImportJobId(), a.getUpdatedDate())).toList();
+            List<TaggedRow> bars = barDao.findByScheduleId(schedule.getId()).stream()
+                    .filter(this::isOwnTag)
+                    .map(b -> new TaggedRow(b.getId(), b.getImportJobId(), b.getUpdatedDate())).toList();
+            return new Loaded(assignments, bars);
+        });
+        return planDelete(loaded.assignments(), loaded.bars(), finishedAt, this::deleteUnit);
+    }
+
+    /** Pure planning of the delete step; {@code deleter} runs one unit. */
+    static DeletePlan planDelete(List<TaggedRow> assignments, List<TaggedRow> bars,
+                                 Function<Long, LocalDateTime> finishedAt,
+                                 Function<DeleteUnit, UnitOutcome> deleter) {
+        var a = EditedAfterImportPartitioner.partition(assignments, TaggedRow::jobId, TaggedRow::updated,
+                finishedAt);
+        var b = EditedAfterImportPartitioner.partition(bars, TaggedRow::jobId, TaggedRow::updated, finishedAt);
+        List<DeleteUnit> units = new ArrayList<>();
+        a.toDelete().forEach(r -> units.add(new DeleteUnit(true, r.id())));
+        b.toDelete().forEach(r -> units.add(new DeleteUnit(false, r.id())));
+        List<KeptRecord> kept = new ArrayList<>();
+        a.kept().forEach(r -> kept.add(KeptRecord.editedAfterImport(ENTITY_ASSIGNMENT, r.id())));
+        b.kept().forEach(r -> kept.add(KeptRecord.editedAfterImport(ENTITY_BAR, r.id())));
+        List<DeleteUnit> frozen = List.copyOf(units);
+        return DeletePlan.of(frozen.size(), kept, i -> deleter.apply(frozen.get(i)));
+    }
+
+    private boolean isOwnTag(ImportTagged row) {
+        return row.getImportJobId() != null && code().name().equals(row.getImportSectionCode());
+    }
+
+    private UnitOutcome deleteUnit(DeleteUnit unit) {
+        Boolean deleted = tx.execute(status -> {
+            ProjectScheduleEntity schedule;
+            if (unit.assignment()) {
+                ProjectScheduleAssignmentEntity row = assignmentDao.findById(unit.id()).orElse(null);
+                if (row == null) {
+                    return false;
+                }
+                schedule = row.getSchedule();
+                assignmentDao.delete(row);
+            } else {
+                ProjectScheduleBarEntity row = barDao.findById(unit.id()).orElse(null);
+                if (row == null) {
+                    return false;
+                }
+                schedule = row.getSchedule();
+                schedule.getBars().remove(row);
+                barDao.delete(row);
+            }
+            entityManager.flush();
+            // A committed change moves the schedule version, so an open stale view gets a conflict.
+            entityManager.lock(schedule, LockModeType.OPTIMISTIC_FORCE_INCREMENT);
+            return true;
+        });
+        return Boolean.TRUE.equals(deleted) ? UnitOutcome.SUCCEEDED : UnitOutcome.SKIPPED;
+    }
+
+    // ------------------------------------------------------------------ tagging
+
+    private Set<Long> barIds(Long projectId) {
+        return scheduleDao.findByProjectId(projectId)
+                .map(s -> barDao.findByScheduleId(s.getId()).stream().map(ProjectScheduleBarEntity::getId)
+                        .collect(Collectors.toSet()))
+                .orElse(Set.of());
+    }
+
+    private Set<Long> assignmentIds(Long projectId) {
+        return scheduleDao.findByProjectId(projectId)
+                .map(s -> assignmentDao.findByScheduleId(s.getId()).stream()
+                        .map(ProjectScheduleAssignmentEntity::getId).collect(Collectors.toSet()))
+                .orElse(Set.of());
+    }
+
+    /**
+     * Tags the bars the service call just created (Requirement 12.1). The provenance columns are insert-only
+     * ({@code updatable = false}) and the service has already inserted the rows, so the tag is written with a
+     * targeted update in the same transaction.
+     */
+    private void tagNewBars(SectionContext context, Long projectId, Set<Long> before) {
+        entityManager.flush();
+        scheduleDao.findByProjectId(projectId).ifPresent(s -> {
+            for (ProjectScheduleBarEntity bar : barDao.findByScheduleId(s.getId())) {
+                if (!before.contains(bar.getId()) && bar.getImportJobId() == null) {
+                    tag(bar, context);
+                    updateTag("project_schedule_bars", bar.getId(), bar);
+                }
+            }
+        });
+    }
+
+    private void tagNewAssignments(SectionContext context, Long projectId, Set<Long> before) {
+        entityManager.flush();
+        scheduleDao.findByProjectId(projectId).ifPresent(s -> {
+            for (ProjectScheduleAssignmentEntity row : assignmentDao.findByScheduleId(s.getId())) {
+                if (!before.contains(row.getId()) && row.getImportJobId() == null) {
+                    tag(row, context);
+                    updateTag("project_schedule_assignments", row.getId(), row);
+                }
+            }
+        });
+    }
+
+    private void updateTag(String table, Long id, ImportTagged row) {
+        entityManager.createNativeQuery("UPDATE " + table
+                        + " SET import_job_id = :jobId, import_section_code = :code WHERE id = :id")
+                .setParameter("jobId", row.getImportJobId())
+                .setParameter("code", row.getImportSectionCode())
+                .setParameter("id", id).executeUpdate();
+    }
+
+    static void reportAlreadyPresent(SectionContext context, int row, Map<String, Object> params) {
+        if (ReportCodes.isKnown(ALREADY_PRESENT)) {
+            context.report().entry(ALREADY_PRESENT, SHEET, row, params);
+        }
+    }
+
+    /** The section's effective mode: its {@code mode_override}, else the job's mode, else the initial import. */
+    private GdriveImportMode effectiveMode(SectionContext context) {
+        if (context.jobId() == null) {
+            return GdriveImportMode.INITIAL_IMPORT;
+        }
+        GdriveImportMode jobMode = jobDao.findById(context.jobId()).map(j -> j.effectiveMode())
+                .orElse(GdriveImportMode.INITIAL_IMPORT);
+        return sectionDao.findByJobIdAndCode(context.jobId(), code().name())
+                .map(s -> s.effectiveMode(jobMode)).orElse(jobMode);
     }
 
     // ------------------------------------------------------------------ pure helpers
@@ -435,7 +747,7 @@ public class ScheduleSectionWriter implements SectionWriter<ScheduleSectionWrite
         return from.equals(start) && (to.equals(end) || to.equals(end.minusDays(1)));
     }
 
-    private static Long categoryId(List<WorkCategoryEntity> catalog, ScheduleCategory category) {
+    static Long categoryId(List<WorkCategoryEntity> catalog, ScheduleCategory category) {
         String wanted = WorkMatcher.normalizeName(category.name());
         for (WorkCategoryEntity c : catalog) {
             if (!wanted.isEmpty() && wanted.equals(WorkMatcher.normalizeName(c.getNamePL()))) {

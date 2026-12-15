@@ -125,10 +125,10 @@ class GdriveImportControllerTest {
     @Test
     @DisplayName("start passes the caller id and answers { projectId, jobId }")
     void start() throws Exception {
-        when(service.start(7L, "file-1", "Name", "Addr")).thenReturn(new StartResult(10L, 5L));
+        when(service.start(7L, "file-1", "Name", "Addr", "DRAFT")).thenReturn(new StartResult(10L, 5L));
 
         mvc.perform(post("/api/projects/import/gdrive").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"fileId\":\"file-1\",\"projectName\":\"Name\",\"address\":\"Addr\"}"))
+                        .content("{\"fileId\":\"file-1\",\"projectName\":\"Name\",\"address\":\"Addr\",\"projectStatus\":\"DRAFT\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.projectId").value(10))
                 .andExpect(jsonPath("$.jobId").value(5));
@@ -137,7 +137,7 @@ class GdriveImportControllerTest {
     @Test
     @DisplayName("start: a forbidden Drive file answers 403 error.gdrive.forbidden")
     void startForbiddenFile() {
-        when(service.start(any(), eq("f"), any(), any()))
+        when(service.start(any(), eq("f"), any(), any(), any()))
                 .thenThrow(new ForemenApiException(HttpStatus.FORBIDDEN, "error.gdrive.forbidden"));
 
         assertThat(org.junit.jupiter.api.Assertions.assertThrows(ForemenApiException.class,
@@ -149,7 +149,7 @@ class GdriveImportControllerTest {
     @Test
     @DisplayName("start: a running import answers 409 through the advice")
     void startConflict() throws Exception {
-        when(service.start(any(), any(), any(), any()))
+        when(service.start(any(), any(), any(), any(), any()))
                 .thenThrow(new ForemenApiException(HttpStatus.CONFLICT, GdriveImportErrors.ALREADY_RUNNING));
 
         mvc.perform(post("/api/projects/import/gdrive").contentType(MediaType.APPLICATION_JSON)

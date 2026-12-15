@@ -24,6 +24,21 @@ public interface ProjectDao extends AdminDao<ProjectEntity, Long> {
     @org.springframework.data.jpa.repository.Query("SELECT p.id FROM ProjectEntity p")
     List<Long> findAllIds();
 
+    /** FOR-05-04c (R11.1) — records the Drive file a project was imported from; returns rows updated. */
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query(
+            "UPDATE ProjectEntity p SET p.sourceFileId = :fileId, p.sourceFileName = :fileName "
+                    + "WHERE p.id = :projectId")
+    int updateSourceFile(
+            @org.springframework.data.repository.query.Param("projectId") Long projectId,
+            @org.springframework.data.repository.query.Param("fileId") String fileId,
+            @org.springframework.data.repository.query.Param("fileName") String fileName);
+
+    /** FOR-05-04c (R11.1) — {@code [sourceFileId, sourceFileName]} of a project, or empty. */
+    @org.springframework.data.jpa.repository.Query(
+            "SELECT p.sourceFileId, p.sourceFileName FROM ProjectEntity p WHERE p.id = :projectId")
+    List<Object[]> findSourceFile(@org.springframework.data.repository.query.Param("projectId") Long projectId);
+
     /** VAT rates with the given rate value (percent), lowest id first; used to resolve the default project rate. */
     @org.springframework.data.jpa.repository.Query(
             "SELECT v FROM VatRateEntity v WHERE v.rate = :rate ORDER BY v.id")

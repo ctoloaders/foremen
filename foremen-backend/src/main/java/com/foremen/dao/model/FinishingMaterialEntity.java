@@ -21,7 +21,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-public class FinishingMaterialEntity extends BaseEntity {
+public class FinishingMaterialEntity extends BaseEntity implements com.foremen.service.gdriveimport.section.ImportTagged {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "category_id", nullable = false)
@@ -102,4 +102,12 @@ public class FinishingMaterialEntity extends BaseEntity {
 
     @Column(nullable = false)
     private boolean active = true;
+
+    /** FOR-05-04c (design A9): the gdrive import job that created this record; plain id, no FK. */
+    @jakarta.persistence.Column(name = "import_job_id", updatable = false)
+    private Long importJobId;
+
+    /** FOR-05-04c (design A9): the import section code that created this record. */
+    @jakarta.persistence.Column(name = "import_section_code", length = 40, updatable = false)
+    private String importSectionCode;
 }

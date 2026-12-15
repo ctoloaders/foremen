@@ -16,7 +16,7 @@ import java.util.List;
 @Getter
 @Setter
 @NoArgsConstructor
-public class ProjectMemberEntity extends BaseEntity {
+public class ProjectMemberEntity extends BaseEntity implements com.foremen.service.gdriveimport.section.ImportTagged {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)
@@ -76,4 +76,12 @@ public class ProjectMemberEntity extends BaseEntity {
             inverseJoinColumns = @JoinColumn(name = "work_category_id"))
     @OrderColumn(name = "order_no")
     private List<WorkCategoryEntity> workCategories = new ArrayList<>();
+
+    /** FOR-05-04c (design A9): the gdrive import job that created this record; plain id, no FK. */
+    @jakarta.persistence.Column(name = "import_job_id", updatable = false)
+    private Long importJobId;
+
+    /** FOR-05-04c (design A9): the import section code that created this record. */
+    @jakarta.persistence.Column(name = "import_section_code", length = 40, updatable = false)
+    private String importSectionCode;
 }

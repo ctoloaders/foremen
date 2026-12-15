@@ -27,6 +27,31 @@ public interface SectionWriter<P> {
     /** Writes one unit in its own transaction. */
     UnitOutcome writeUnit(SectionContext context, P parsed, int index);
 
+    /**
+     * FOR-05-04c (Requirement 12.2): tags a record this writer is about to create with the job and this
+     * section's code. Call exactly once per created record, before the save, in the create's transaction.
+     */
+    default <T extends ImportTagged> T tag(T entity, SectionContext context) {
+        return ImportTagger.tag(entity, context, code());
+    }
+
+    /**
+     * FOR-05-04c (design C5/C6): plans the delete step of {@code DELETE_IMPORTED}/{@code IMPORT_AND_REPLACE}.
+     * Default: nothing to delete; the writers of task 10 override it, partitioning
+     * their tagged rows with {@link EditedAfterImportPartitioner} and listing kept rows in the plan.
+     */
+    default DeletePlan delete(SectionContext context) {
+        return DeletePlan.empty();
+    }
+
+    /**
+     * FOR-05-04c (Requirement 24.10; design A19): called by {@code SectionTask} before the delete step (not for
+     * {@code DELETE_IMPORTED}). A writer whose group can need a user decision throws
+     * {@code DecisionRequiredException} here, so a replace stops before it deletes anything. Default: nothing.
+     */
+    default void precheck(SectionContext context) {
+    }
+
     /** Checkpoints of the section, evaluated after the last unit. */
     default List<Checkpoint> checkpoints(SectionContext context, P parsed) {
         return List.of();

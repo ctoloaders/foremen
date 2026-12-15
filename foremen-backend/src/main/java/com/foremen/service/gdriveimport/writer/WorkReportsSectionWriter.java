@@ -3,12 +3,20 @@ package com.foremen.service.gdriveimport.writer;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+import java.util.function.Function;
+
+import jakarta.persistence.EntityManager;
 
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -16,14 +24,17 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.foremen.controller.model.WorkReportRoomModel;
 import com.foremen.dao.EstimateLineDao;
+import com.foremen.dao.GdriveImportJobDao;
 import com.foremen.dao.ProjectDao;
 import com.foremen.dao.ProjectMemberDao;
 import com.foremen.dao.WorkItemDao;
 import com.foremen.dao.WorkReportDao;
 import com.foremen.dao.model.EstimateLineEntity;
 import com.foremen.dao.model.EstimateLineRoomQtyEntity;
+import com.foremen.dao.model.GdriveImportJobEntity;
 import com.foremen.dao.model.ProjectMemberEntity;
 import com.foremen.dao.model.WorkCategoryEntity;
+import com.foremen.dao.model.WorkReportEntity;
 import com.foremen.dao.model.WorkReportInputMode;
 import com.foremen.service.WorkReportService;
 import com.foremen.service.gdriveimport.GdriveImportSectionCode;
@@ -35,11 +46,16 @@ import com.foremen.service.gdriveimport.parse.ParseModel.Worker;
 import com.foremen.service.gdriveimport.parse.ParseModel.WorkerLine;
 import com.foremen.service.gdriveimport.parse.ParseModel.WorkersData;
 import com.foremen.service.gdriveimport.report.ReportCodes;
+import com.foremen.service.gdriveimport.section.DeletePlan;
+import com.foremen.service.gdriveimport.section.DeletePlan.KeptRecord;
+import com.foremen.service.gdriveimport.section.EditedAfterImportPartitioner;
 import com.foremen.service.gdriveimport.section.SectionContext;
 import com.foremen.service.gdriveimport.section.SectionFailedException;
 import com.foremen.service.gdriveimport.section.SectionWriter;
 import com.foremen.service.gdriveimport.section.UnitOutcome;
-import com.foremen.service.gdriveimport.writer.WorkMatcher.CatalogWork;
+import com.foremen.service.gdriveimport.status.ImportProjectStatus;
+import com.foremen.service.gdriveimport.status.ImportProjectStatusResolver;
+import com.foremen.service.gdriveimport.writer.NaturalKeyIndexes.WorkReportKey;
 
 /**
  * FOR-05-04b task 4.8 (Requirements 10.1 to 10.6, 21.1) - the {@code WORK_REPORTS} section. One unit per worker
@@ -53,9 +69,9 @@ import com.foremen.service.gdriveimport.writer.WorkMatcher.CatalogWork;
  *       {@link WorkReportService#createImported}: always {@code SUBMITTED} (never approved, so no payroll),
  *       authored by the importing user, {@code clientUnitPrice} = the estimate line price, {@code payrollBasePrice}
  *       = the price of the worker's sheet;</li>
- *   <li>the period is the {@code Start}/{@code End} of the work category, {@code performedTo} clipped to today
- *       ({@link #clipPeriod}); a category without dates uses the project start and is listed as
- *       {@code scheduleWithoutDates};</li>
+ *   <li>FOR-05-04c (Requirement 30): a report is created only for an {@code ACTIVE} import and a past stage
+ *       ({@link ReportDecision}); the period is exactly the stage dates. A deferred stage, a stage without
+ *       dates and a {@code DRAFT} import produce report entries, not units;</li>
  *   <li>the quantity is split over the rooms of the estimate line in proportion to its per-room quantities, the
  *       rounding remainder on the last room ({@link #split}).</li>
  * </ul>
@@ -73,13 +89,16 @@ public class WorkReportsSectionWriter implements SectionWriter<WorkReportsSectio
     public static final String CHECKPOINT_MATCHED = "linesMatchedToEstimate";
     public static final String CHECKPOINT_QUANTITIES = "quantitiesVsProgress";
     public static final String CHECKPOINT_NO_APPROVED = "noApprovedReports";
+    public static final String ALREADY_PRESENT = "alreadyPresent";
+    public static final String ENTITY_TYPE = "WORK_REPORT";
 
     /** Quantity tolerance of the comparison with {@code Progres}. */
     static final BigDecimal QTY_TOLERANCE = new BigDecimal("0.01");
     static final int QTY_SCALE = 3;
 
     /** A worker sheet line to report. */
-    public record LineUnit(Worker worker, WorkerLine line) {
+    public record LineUnit(Worker worker, WorkerLine line, WorkerLineStageResolver.Placement placement,
+                           ReportDecision decision) {
     }
 
     /** The progress of one work on {@code Oferta}: quantity and sheet row. */
@@ -89,23 +108,22 @@ public class WorkReportsSectionWriter implements SectionWriter<WorkReportsSectio
     /** The parsed units and the running figures of the section. */
     public static final class Plan {
         final List<LineUnit> lines;
-        final WorkMatcher matcher;
-        final Map<String, String[]> ofertaByRu;
-        final Map<String, OfertaLine> ofertaLineByRu;
-        final Map<Integer, ScheduleCategory> categories;
+        final WorkerLineStageResolver.Context stages;
         final Map<Long, Progress> progressByWork;
         final Map<Long, BigDecimal> reportedByWork = new HashMap<>();
+        /** FOR-05-04c (Requirement 30): the import is a {@code DRAFT}; no report is created. */
+        boolean draft;
+        /** The works with a placed line on a past stage; the only ones the progress checkpoints consider. */
+        final java.util.Set<Long> pastWorks = new java.util.HashSet<>();
         int matched;
         int created;
+        /** FOR-05-04c (17.3): the reports the project already holds; null = no check. */
+        NaturalKeyIndex<WorkReportKey> existing;
+        final AtomicInteger alreadyPresent = new AtomicInteger();
 
-        Plan(List<LineUnit> lines, WorkMatcher matcher, Map<String, String[]> ofertaByRu,
-             Map<String, OfertaLine> ofertaLineByRu, Map<Integer, ScheduleCategory> categories,
-             Map<Long, Progress> progressByWork) {
+        Plan(List<LineUnit> lines, WorkerLineStageResolver.Context stages, Map<Long, Progress> progressByWork) {
             this.lines = lines;
-            this.matcher = matcher;
-            this.ofertaByRu = ofertaByRu;
-            this.ofertaLineByRu = ofertaLineByRu;
-            this.categories = categories;
+            this.stages = stages;
             this.progressByWork = progressByWork;
         }
 
@@ -120,12 +138,20 @@ public class WorkReportsSectionWriter implements SectionWriter<WorkReportsSectio
     private final ProjectDao projectDao;
     private final ProjectMemberDao memberDao;
     private final WorkItemDao workItemDao;
+    private final GdriveImportJobDao jobDao;
+    private final EntityManager entityManager;
+    private final ImportProjectStatusResolver statusResolver;
     private final TransactionTemplate tx;
 
     public WorkReportsSectionWriter(WorkReportService reportService, WorkReportDao reportDao,
                                     EstimateLineDao estimateLineDao, ProjectDao projectDao,
                                     ProjectMemberDao memberDao, WorkItemDao workItemDao,
+                                    GdriveImportJobDao jobDao, EntityManager entityManager,
+                                    ImportProjectStatusResolver statusResolver,
                                     PlatformTransactionManager transactionManager) {
+        this.statusResolver = statusResolver;
+        this.jobDao = jobDao;
+        this.entityManager = entityManager;
         this.reportService = reportService;
         this.reportDao = reportDao;
         this.estimateLineDao = estimateLineDao;
@@ -149,56 +175,121 @@ public class WorkReportsSectionWriter implements SectionWriter<WorkReportsSectio
             throw new SectionFailedException("error.gdriveImport.parseFailed");
         }
         WorkersData workers = result.dataAs(WorkersData.class);
-        WorkMatcher matcher = new WorkMatcher(catalogWorks());
         List<OfertaLine> oferta = WorkerLineSupport.ofertaLines(context);
+        WorkerLineStageResolver.Context stages = tx.execute(status ->
+                WorkerLineStages.build(workItemDao.findAll(), oferta, WorkerLineStages.referenceStages(context)));
+        WorkMatcher matcher = stages.matcher();
 
-        Map<String, OfertaLine> byRu = new HashMap<>();
         Map<Long, Progress> progress = new LinkedHashMap<>();
         for (OfertaLine l : oferta) {
-            String key = WorkMatcher.normalizeName(l.nameRu());
-            if (!key.isEmpty()) {
-                byRu.putIfAbsent(key, l);
-            }
             if (l.progressQty() != null) {
                 matcher.match(l.lp(), l.namePl(), l.nameRu()).ifPresent(m -> progress.merge(m.work().id(),
                         new Progress(l.progressQty(), l.row() == null ? 0 : l.row(), l.nameRu()),
                         (a, b) -> new Progress(a.qty().add(b.qty()), a.row(), a.name())));
             }
         }
-        Map<Integer, ScheduleCategory> categories = new HashMap<>();
-        try {
-            var schedule = context.parse(ParseGroup.HARMONOGRAM_PRAC);
-            if (schedule != null && schedule.ok() && schedule.data() != null) {
-                for (ScheduleCategory c : schedule.dataAs(HarmonogramPracData.class).categories()) {
-                    if (c.no() != null) {
-                        categories.putIfAbsent(c.no(), c);
+        // Requirement 30: the status and the reference date come from the job.
+        ImportProjectStatus status = context.jobId() == null ? ImportProjectStatus.ACTIVE
+                : statusResolver.forJob(context.jobId());
+        LocalDate reference = context.jobId() == null ? null : jobDao.findById(context.jobId())
+                .map(GdriveImportJobEntity::getImportReferenceDate).orElse(null);
+        if (reference == null) {
+            reference = LocalDate.now();
+        }
+        WorkerLineStageResolver resolver = new WorkerLineStageResolver();
+        List<LineUnit> lines = new ArrayList<>();
+        Set<Long> pastWorks = new HashSet<>();
+        int positiveLines = 0;
+        for (Worker w : workers.workers()) {
+            String sheet = w.sheet() == null ? w.name() : w.sheet();
+            for (WorkerLine line : w.lines()) {
+                if (line.qty() == null || line.qty().signum() <= 0 || line.nameRu() == null
+                        || line.nameRu().isBlank()) {
+                    continue;
+                }
+                positiveLines++;
+                if (status == ImportProjectStatus.DRAFT) {
+                    continue;
+                }
+                WorkerLineStageResolver.Placement placement = resolver.place(line, stages);
+                int row = line.row() == null ? 0 : line.row();
+                boolean noDates = WorkerLineStageResolver.REASON_NO_STAGE_DATES.equals(placement.unmatchedReason());
+                if (!placement.placed() && !noDates) {
+                    continue; // the schedule section lists it as workerLineUnmatched
+                }
+                ScheduleCategory stage = placement.stage();
+                ReportDecision decision = ReportDecision.of(status, stage == null ? null : stage.start(),
+                        stage == null ? null : stage.end(), reference);
+                switch (decision.kind()) {
+                    case CREATE -> {
+                        lines.add(new LineUnit(w, line, placement, decision));
+                        pastWorks.add(placement.workItemId());
+                    }
+                    case DEFER_NOT_PAST -> {
+                        Map<String, Object> params = new LinkedHashMap<>();
+                        params.put("worker", w.name());
+                        params.put("name", line.nameRu());
+                        params.put("from", String.valueOf(stage.start()));
+                        params.put("to", String.valueOf(stage.end()));
+                        context.report().entry(ReportCodes.WORK_REPORT_DEFERRED_STAGE, sheet, row, params);
+                    }
+                    case NO_STAGE_DATES -> {
+                        Map<String, Object> params = new LinkedHashMap<>();
+                        params.put("category", stage == null ? null : stage.name());
+                        params.put("worker", w.name());
+                        params.put("name", line.nameRu());
+                        context.report().entry(ReportCodes.SCHEDULE_WITHOUT_DATES, sheet, row, params);
+                    }
+                    default -> {
                     }
                 }
             }
-        } catch (RuntimeException ignored) {
-            // no category dates: the project start is used with a warning
         }
-        List<LineUnit> lines = new ArrayList<>();
-        for (Worker w : workers.workers()) {
-            for (WorkerLine line : w.lines()) {
-                if (line.qty() != null && line.qty().signum() > 0 && line.nameRu() != null
-                        && !line.nameRu().isBlank()) {
-                    lines.add(new LineUnit(w, line));
-                }
-            }
+        if (status == ImportProjectStatus.DRAFT) {
+            context.report().entry(ReportCodes.WORK_REPORTS_NOT_CREATED_DRAFT, SHEET, 1,
+                    Map.of("count", positiveLines));
         }
-        return new Plan(lines, matcher, WorkerLineSupport.ofertaIndex(context), byRu, categories, progress);
+        Plan plan = new Plan(lines, stages, progress);
+        plan.draft = status == ImportProjectStatus.DRAFT;
+        plan.pastWorks.addAll(pastWorks);
+        plan.existing = tx.execute(txStatus -> NaturalKeyIndexes.WorkReports.load(reportDao, context.projectId()));
+        return plan;
     }
 
-    private List<CatalogWork> catalogWorks() {
-        return tx.execute(status -> {
-            List<CatalogWork> out = new ArrayList<>();
-            workItemDao.findAll().forEach(w -> {
-                if (w.isActive()) {
-                    out.add(new CatalogWork(w.getId(), w.getCode(), w.getNamePL(), w.getNameRU()));
-                }
-            });
-            return out;
+    // ------------------------------------------------------------------ delete
+
+    /** A tagged work report reduced to what the delete step needs. */
+    record TaggedReport(Long id, Long importJobId, LocalDateTime updatedDate) {
+    }
+
+    /**
+     * FOR-05-04c (Requirements 12.1, 13.2, 16.1): work reports tagged {@code WORK_REPORTS} are split by
+     * {@link EditedAfterImportPartitioner}; unedited ones are deleted one per unit through
+     * {@link WorkReportService#deleteById}, edited ones are kept and listed.
+     */
+    @Override
+    public DeletePlan delete(SectionContext context) {
+        List<TaggedReport> tagged = tx.execute(status -> reportDao.findAll((root, query, cb) -> cb.and(
+                        cb.equal(root.get("project").get("id"), context.projectId()),
+                        cb.isNotNull(root.get("importJobId")),
+                        cb.equal(root.get("importSectionCode"), code().name())))
+                .stream().map(r -> new TaggedReport(r.getId(), r.getImportJobId(), r.getUpdatedDate())).toList());
+        Map<Long, LocalDateTime> finished = new HashMap<>();
+        return planDelete(tagged, jobId -> finished.computeIfAbsent(jobId, id -> jobDao.findById(id)
+                .map(GdriveImportJobEntity::getFinishedAt).orElse(null)),
+                id -> tx.executeWithoutResult(status -> reportService.deleteById(id)));
+    }
+
+    static DeletePlan planDelete(List<TaggedReport> tagged, Function<Long, LocalDateTime> jobFinishedAt,
+                                 Consumer<Long> deleter) {
+        EditedAfterImportPartitioner.Partition<TaggedReport> parts = EditedAfterImportPartitioner.partition(
+                tagged, TaggedReport::importJobId, TaggedReport::updatedDate, jobFinishedAt);
+        List<Long> ids = parts.toDelete().stream().map(TaggedReport::id).toList();
+        List<KeptRecord> kept = parts.kept().stream()
+                .map(r -> KeptRecord.editedAfterImport(ENTITY_TYPE, r.id())).toList();
+        return DeletePlan.of(ids.size(), kept, i -> {
+            deleter.accept(ids.get(i));
+            return UnitOutcome.SUCCEEDED;
         });
     }
 
@@ -210,8 +301,7 @@ public class WorkReportsSectionWriter implements SectionWriter<WorkReportsSectio
     }
 
     /** What one line needs from the database. */
-    private record Target(Long workerId, boolean covered, List<Long> roomIds, List<BigDecimal> roomQtys,
-                          Integer categoryNo, LocalDate projectStart) {
+    private record Target(Long workerId, boolean covered, List<Long> roomIds, List<BigDecimal> roomQtys) {
     }
 
     @Override
@@ -222,12 +312,11 @@ public class WorkReportsSectionWriter implements SectionWriter<WorkReportsSectio
         int row = line.row() == null ? 0 : line.row();
         String sheet = unit.worker().sheet() == null ? unit.worker().name() : unit.worker().sheet();
 
-        Optional<WorkMatcher.Match> match = WorkerLineSupport.match(plan.matcher, plan.ofertaByRu, line.nameRu());
-        if (match.isEmpty()) {
-            return UnitOutcome.SKIPPED; // listed as workerLineUnmatched by the schedule section
-        }
-        Long workItemId = match.get().work().id();
-        OfertaLine oferta = plan.ofertaLineByRu.get(WorkMatcher.normalizeName(line.nameRu()));
+        // The work and the stage come from the shared resolver (FOR-05-04c Requirement 29.1). A line it cannot
+        // place is listed as workerLineUnmatched by the schedule section and gets no report.
+        // Only CREATE lines are units (parse applied ReportDecision), so the placement is complete.
+        WorkerLineStageResolver.Placement placement = unit.placement();
+        Long workItemId = placement.workItemId();
 
         Target target = tx.execute(status -> {
             EstimateLineEntity estimate = estimateLineDao.findByProjectIdWithWorkItemCategoryAndUnit(projectId)
@@ -246,8 +335,6 @@ public class WorkReportsSectionWriter implements SectionWriter<WorkReportsSectio
             }
             cells.sort((a, b) -> a.getRoom().getId().compareTo(b.getRoom().getId()));
             WorkCategoryEntity category = estimate.getWorkItem().getWorkCategory();
-            Integer categoryNo = oferta != null && oferta.category() != null ? oferta.category()
-                    : category == null ? null : category.getOrderNo();
 
             List<ProjectMemberEntity> members = memberDao.findByProjectIdWithUserAndRole(projectId);
             WorkerResolver.Resolution who = WorkerResolver.resolve(unit.worker().name(), members.stream()
@@ -264,26 +351,16 @@ public class WorkReportsSectionWriter implements SectionWriter<WorkReportsSectio
                     }
                 }
             }
-            LocalDate start = projectDao.findById(projectId).map(p -> p.getStartDate()).orElse(null);
             return new Target(workerId, covered, cells.stream().map(c -> c.getRoom().getId()).toList(),
-                    cells.stream().map(EstimateLineRoomQtyEntity::getQuantity).toList(), categoryNo, start);
+                    cells.stream().map(EstimateLineRoomQtyEntity::getQuantity).toList());
         });
         if (target == null || target.roomIds().isEmpty() || target.workerId() == null || !target.covered()) {
             return UnitOutcome.SKIPPED;
         }
         plan.matched++;
 
-        LocalDate today = LocalDate.now();
-        ScheduleCategory category = target.categoryNo() == null ? null : plan.categories.get(target.categoryNo());
-        boolean dated = category != null && category.start() != null && category.end() != null;
-        LocalDate[] period = clipPeriod(dated ? category.start() : null, dated ? category.end() : null,
-                target.projectStart(), today);
-        if (!dated) {
-            Map<String, Object> params = new LinkedHashMap<>();
-            params.put("category", category != null ? category.name() : String.valueOf(target.categoryNo()));
-            params.put("worker", unit.worker().name());
-            context.report().entry(ReportCodes.SCHEDULE_WITHOUT_DATES, sheet, row, params);
-        }
+        // Requirement 30.3: the period is exactly the stage dates.
+        LocalDate[] period = {unit.decision().from(), unit.decision().to()};
 
         List<BigDecimal> shares = split(line.qty(), target.roomQtys());
         List<WorkReportRoomModel> rows = new ArrayList<>();
@@ -298,11 +375,29 @@ public class WorkReportsSectionWriter implements SectionWriter<WorkReportsSectio
         if (rows.isEmpty()) {
             return UnitOutcome.SKIPPED;
         }
-        reportService.createImported(projectId, workItemId, target.workerId(), period[0], period[1], line.price(),
-                null, rows);
+        WorkReportKey key = new WorkReportKey(target.workerId(), workItemId, period[0], period[1]);
+        if (plan.existing != null && plan.existing.exists(key)) {
+            plan.alreadyPresent.incrementAndGet();
+            reportAlreadyPresent(context, sheet, row, unit.worker().name(), line.nameRu(), period[0], period[1]);
+            return UnitOutcome.SKIPPED;
+        }
+        final List<WorkReportRoomModel> roomRows = rows;
+        tx.executeWithoutResult(status -> {
+            Long id = reportService.createImported(projectId, workItemId, target.workerId(), period[0], period[1],
+                    line.price(), null, roomRows).getId();
+            WorkReportEntity entity = reportDao.findById(id).orElseThrow();
+            tag(entity, context);
+            // The provenance columns are insert-only (updatable = false) and the row is already inserted, so
+            // the tag is written with one targeted update in the same transaction.
+            entityManager.createNativeQuery("UPDATE work_reports SET import_job_id = :jobId, "
+                    + "import_section_code = :code WHERE id = :id")
+                    .setParameter("jobId", entity.getImportJobId())
+                    .setParameter("code", entity.getImportSectionCode())
+                    .setParameter("id", id).executeUpdate();
+        });
         plan.created++;
         plan.reportedByWork.merge(workItemId, total, BigDecimal::add);
-        return dated ? UnitOutcome.SUCCEEDED : UnitOutcome.WARNED;
+        return UnitOutcome.SUCCEEDED;
     }
 
     // ------------------------------------------------------------------ checkpoints
@@ -319,6 +414,9 @@ public class WorkReportsSectionWriter implements SectionWriter<WorkReportsSectio
         int compared = 0;
         int within = 0;
         for (Map.Entry<Long, Progress> e : plan.progressByWork.entrySet()) {
+            if (!plan.pastWorks.contains(e.getKey())) {
+                continue; // Requirement 30.6: only past-stage works are compared with Progres
+            }
             BigDecimal progress = e.getValue().qty();
             BigDecimal reported = plan.reportedByWork.getOrDefault(e.getKey(), BigDecimal.ZERO);
             if (reported.signum() > 0) {
@@ -344,7 +442,9 @@ public class WorkReportsSectionWriter implements SectionWriter<WorkReportsSectio
                 compared++;
             }
         }
-        out.add(new Checkpoint(CHECKPOINT_QUANTITIES, within >= compared ? "PASSED" : "WARNED", within, compared,
+        boolean applicable = !plan.draft && !plan.pastWorks.isEmpty();
+        out.add(new Checkpoint(CHECKPOINT_QUANTITIES,
+                !applicable ? "NOT_APPLICABLE" : within >= compared ? "PASSED" : "WARNED", within, compared,
                 Map.of()));
 
         int approved = tx.execute(status -> reportDao.findApprovedByProjectWithWorkItemAndWorker(context.projectId())
@@ -381,26 +481,14 @@ public class WorkReportsSectionWriter implements SectionWriter<WorkReportsSectio
         return shares;
     }
 
-    /**
-     * The report period: {@code Start}/{@code End} of the category with {@code End} (and so the whole period)
-     * not later than {@code today}. Without dates the project start (today when it is unknown) is used for both.
-     *
-     * @return {@code {performedFrom, performedTo}}, {@code from <= to <= today}
-     */
-    public static LocalDate[] clipPeriod(LocalDate start, LocalDate end, LocalDate projectStart, LocalDate today) {
-        LocalDate from = start;
-        LocalDate to = end;
-        if (from == null || to == null) {
-            LocalDate day = projectStart != null ? projectStart : today;
-            from = day;
-            to = day;
-        }
-        if (to.isAfter(today)) {
-            to = today;
-        }
-        if (from.isAfter(to)) {
-            from = to;
-        }
-        return new LocalDate[] {from, to};
+    /** FOR-05-04c (Requirement 17.4): the {@code alreadyPresent} entry of a report skipped by its natural key. */
+    static void reportAlreadyPresent(SectionContext context, String sheet, int row, String worker, String name,
+                                     LocalDate from, LocalDate to) {
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("worker", worker);
+        params.put("name", name);
+        params.put("from", from.toString());
+        params.put("to", to.toString());
+        context.report().entry(ReportCodes.ALREADY_PRESENT, sheet, row, params);
     }
 }

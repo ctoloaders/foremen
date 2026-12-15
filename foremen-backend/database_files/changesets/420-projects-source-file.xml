@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+        FOR-05-04c task 7.1 (Requirement 11.1; design C4): the Drive file a project was imported from.
+        Both columns nullable; existing rows stay NULL. Idempotent: columnExists + onFail="MARK_RAN".
+    -->
+    <changeSet id="420a-projects-source-file-id" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="projects" columnName="source_file_id"/></not>
+        </preConditions>
+        <addColumn tableName="projects">
+            <column name="source_file_id" type="VARCHAR(128)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="420b-projects-source-file-name" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="projects" columnName="source_file_name"/></not>
+        </preConditions>
+        <addColumn tableName="projects">
+            <column name="source_file_name" type="VARCHAR(512)"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

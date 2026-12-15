@@ -129,7 +129,7 @@ class GdriveProjectRoomsWriterIT extends RoomsAutoimportItBase {
         assertThat(project.getName()).isEqualTo("lok254"); // Inwestycja is empty in this workbook
         assertThat(project.getStartDate()).isEqualTo(LocalDate.of(2025, 11, 6));
         assertThat(project.getEndDate()).isEqualTo(LocalDate.of(2025, 11, 30));
-        assertThat(projectCps).extracting(SectionWriter.Checkpoint::code).containsExactly("projectCardFilled");
+        assertThat(projectCps).extracting(SectionWriter.Checkpoint::code).containsExactly("projectCardFilled", "projectStatusDetected");
 
         // Only the three columns with data; the empty salon 2 duplicate column makes no room.
         List<RoomEntity> rooms = rooms(run.projectId());
@@ -141,7 +141,7 @@ class GdriveProjectRoomsWriterIT extends RoomsAutoimportItBase {
             assertThat(r.getFloorArea()).isNotNull();
         });
         assertThat(roomOutcomes).hasSize(3);
-        assertThat(codes(roomCps)).containsExactly("roomsCreated", "floorAreaMatches", "unmappedMetrics");
+        assertThat(codes(roomCps)).containsExactly("roomsCreated", "floorAreaMatches", "roomTypesResolved", "unmappedMetrics");
         assertThat(roomCps.get(0).result()).isEqualTo("PASSED");
         assertThat(roomCps.get(1).result()).isEqualTo("PASSED");
     }

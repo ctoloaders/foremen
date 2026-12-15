@@ -27,6 +27,7 @@ public class ImportReportBuilder {
     private final List<Map<String, Object>> checkpoints = new ArrayList<>();
     private final Map<String, List<Map<String, Object>>> lists = new LinkedHashMap<>();
     private final Map<String, Integer> totals = new LinkedHashMap<>();
+    private Map<String, Object> scriptVersion;
 
     public ImportReportBuilder() {
         this(DEFAULT_MAX_TEXT, DEFAULT_MAX_ENTRIES);
@@ -41,6 +42,47 @@ public class ImportReportBuilder {
         if (method != null && !method.isBlank()) {
             parseMethods.add(method);
         }
+        return this;
+    }
+
+    /**
+     * FOR-05-04c (Requirement 8): the script version that produced the parse of {@code section} (a group or
+     * section code), how many versions were tried and whether a version was generated during the run
+     * ({@code generationOutcome} {@code ACTIVATED} or {@code FAILED}). {@code versionId} is {@code null}
+     * when no version passed. Stored next to the validators in the section part.
+     */
+    public ImportReportBuilder scriptVersion(String section, Long versionId, Integer versionNo,
+                                             Integer attemptsTried, Long generatedVersionId,
+                                             String generationOutcome) {
+        return scriptVersion(section, versionId, versionNo, attemptsTried, generatedVersionId, null,
+                generationOutcome);
+    }
+
+    /** As above, also with the number of the generated version, which the report shows. */
+    public ImportReportBuilder scriptVersion(String section, Long versionId, Integer versionNo,
+                                             Integer attemptsTried, Long generatedVersionId,
+                                             Integer generatedVersionNo, String generationOutcome) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("group", cut(section));
+        if (versionId != null) {
+            m.put("versionId", versionId);
+        }
+        if (versionNo != null) {
+            m.put("versionNo", versionNo);
+        }
+        if (attemptsTried != null) {
+            m.put("attemptsTried", attemptsTried);
+        }
+        if (generatedVersionId != null) {
+            m.put("generatedVersionId", generatedVersionId);
+            if (generatedVersionNo != null) {
+                m.put("generatedVersionNo", generatedVersionNo);
+            }
+            if (generationOutcome != null) {
+                m.put("generationOutcome", cut(generationOutcome));
+            }
+        }
+        this.scriptVersion = m;
         return this;
     }
 
@@ -119,7 +161,7 @@ public class ImportReportBuilder {
             }
         });
         return new ImportReport(List.copyOf(parseMethods), List.copyOf(validators), List.copyOf(checkpoints),
-                copy, cut);
+                copy, cut, scriptVersion == null ? null : new LinkedHashMap<>(scriptVersion));
     }
 
     private Map<String, Object> sanitize(Map<String, ?> params) {

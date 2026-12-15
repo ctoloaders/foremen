@@ -14,7 +14,9 @@ public record Checkpoint(String code, GdriveImportSectionCode section, Result re
 
     /** The result of a checkpoint; the names match {@code GDRIVE_IMPORT_CHECKPOINT_RESULTS} of the frontend. */
     public enum Result {
-        PASSED, WARNED, FAILED, SKIPPED
+        PASSED, WARNED, FAILED, SKIPPED,
+        /** FOR-05-04c (Requirement 28.6): not meaningful for the project status; outside score and verdict. */
+        NOT_APPLICABLE
     }
 
     public Checkpoint {

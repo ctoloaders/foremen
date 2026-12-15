@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+        FOR-05-04c task 18.1 (Requirements 24.6, 24.7, 24.8, 25.1, 27.6, 27.7; design G1, G2, H):
+          - gdrive_import_decisions : a question the import cannot answer from the workbook (generic over
+                                      decision_code: ESTIMATE_TOTAL / FLOOR_AREA); at most one PENDING row per
+                                      (job_id, decision_code) via a partial unique index.
+          - gdrive_import_jobs      : + import_project_status, project_status_source, status_signals,
+                                      import_reference_date, decision_requested_at (all nullable).
+          - uq_gdrive_import_jobs_active_project rebuilt so AWAITING_DECISION keeps the project lock.
+        No resource seed: a technical table behind the existing PROJECTS permission (design G2).
+        Idempotent: tableExists / columnExists / sqlCheck guards with onFail="MARK_RAN".
+        Registered LAST in changelog.xml.
+    -->
+    <changeSet id="422-create-gdrive-import-decisions" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="gdrive_import_decisions"/>
+            </not>
+        </preConditions>
+        <createTable tableName="gdrive_import_decisions">
+            <column name="id" type="BIGSERIAL" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="job_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="section_code" type="VARCHAR(40)">
+                <constraints nullable="false"/>
+            </column>
+            <!-- ESTIMATE_TOTAL | FLOOR_AREA (generic: a later spec may add codes). -->
+            <column name="decision_code" type="VARCHAR(60)">
+                <constraints nullable="false"/>
+            </column>
+            <!-- MONEY | AREA. -->
+            <column name="unit" type="VARCHAR(10)">
+                <constraints nullable="false"/>
+            </column>
+            <!-- DecisionStatus persisted as its name: PENDING | RESOLVED | EXPIRED. -->
+            <column name="status" type="VARCHAR(20)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="candidates" type="JSONB">
+                <constraints nullable="false"/>
+            </column>
+            <column name="details" type="JSONB"/>
+            <column name="recommended_code" type="VARCHAR(60)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="chosen_code" type="VARCHAR(60)"/>
+            <column name="chosen_value" type="NUMERIC(19,4)"/>
+            <column name="resolved_by_id" type="BIGINT"/>
+            <!-- USER | AUTO. -->
+            <column name="resolution_method" type="VARCHAR(10)"/>
+            <column name="created_at" type="TIMESTAMP WITH TIME ZONE" defaultValueComputed="NOW()">
+                <constraints nullable="false"/>
+            </column>
+            <column name="resolved_at" type="TIMESTAMP WITH TIME ZONE"/>
+        </createTable>
+        <addForeignKeyConstraint
+            constraintName="fk_gdrive_import_decisions_job"
+            baseTableName="gdrive_import_decisions"
+            baseColumnNames="job_id"
+            referencedTableName="gdrive_import_jobs"
+            referencedColumnNames="id"
+            onDelete="CASCADE"/>
+        <addForeignKeyConstraint
+            constraintName="fk_gdrive_import_decisions_resolved_by"
+            baseTableName="gdrive_import_decisions"
+            baseColumnNames="resolved_by_id"
+            referencedTableName="users"
+            referencedColumnNames="id"/>
+        <createIndex tableName="gdrive_import_decisions" indexName="ix_gdrive_import_decisions_job">
+            <column name="job_id"/>
+        </createIndex>
+        <!-- Requirement 24.8: at most one PENDING decision per job and code. -->
+        <sql dbms="postgresql">
+            CREATE UNIQUE INDEX uq_gdrive_import_decisions_pending
+                ON gdrive_import_decisions (job_id, decision_code)
+                WHERE status = 'PENDING'
+        </sql>
+    </changeSet>
+
+    <changeSet id="422-gdrive-import-jobs-import_project_status" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="gdrive_import_jobs" columnName="import_project_status"/></not>
+        </preConditions>
+        <addColumn tableName="gdrive_import_jobs">
+            <!-- DRAFT | ACTIVE; NULL on legacy jobs (read as ACTIVE). -->
+            <column name="import_project_status" type="VARCHAR(20)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="422-gdrive-import-jobs-project_status_source" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="gdrive_import_jobs" columnName="project_status_source"/></not>
+        </preConditions>
+        <addColumn tableName="gdrive_import_jobs">
+            <!-- AUTO | USER. -->
+            <column name="project_status_source" type="VARCHAR(10)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="422-gdrive-import-jobs-status_signals" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="gdrive_import_jobs" columnName="status_signals"/></not>
+        </preConditions>
+        <addColumn tableName="gdrive_import_jobs">
+            <column name="status_signals" type="JSONB"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="422-gdrive-import-jobs-import_reference_date" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="gdrive_import_jobs" columnName="import_reference_date"/></not>
+        </preConditions>
+        <addColumn tableName="gdrive_import_jobs">
+            <!-- NULL on legacy rows; read as the job's start date. -->
+            <column name="import_reference_date" type="DATE"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="422-gdrive-import-jobs-decision_requested_at" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="gdrive_import_jobs" columnName="decision_requested_at"/></not>
+        </preConditions>
+        <addColumn tableName="gdrive_import_jobs">
+            <column name="decision_requested_at" type="TIMESTAMP WITH TIME ZONE"/>
+        </addColumn>
+    </changeSet>
+
+    <!--
+        Requirement 24.6: AWAITING_DECISION is active, so it keeps the one-active-job-per-project lock.
+        Runs only while the index definition does not yet mention AWAITING_DECISION.
+    -->
+    <changeSet id="422-rebuild-uq-gdrive-import-jobs-active-project" author="foremen" dbms="postgresql">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM pg_indexes
+                WHERE tablename = 'gdrive_import_jobs'
+                  AND indexname = 'uq_gdrive_import_jobs_active_project'
+                  AND indexdef LIKE '%AWAITING_DECISION%'
+            </sqlCheck>
+        </preConditions>
+        <sql>
+            DROP INDEX IF EXISTS uq_gdrive_import_jobs_active_project;
+            CREATE UNIQUE INDEX uq_gdrive_import_jobs_active_project
+                ON gdrive_import_jobs (project_id)
+                WHERE status IN ('QUEUED', 'RUNNING', 'AWAITING_DECISION');
+        </sql>
+    </changeSet>
+</databaseChangeLog>

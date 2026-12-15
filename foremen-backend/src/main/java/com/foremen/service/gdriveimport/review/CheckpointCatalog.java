@@ -30,7 +30,7 @@ import com.foremen.service.gdriveimport.validate.Tolerances;
  *
  * <p>Result rules: {@code PASSED} when {@code passed == total}; {@code WARNED} for a warning-class
  * checkpoint, or when {@code passed / total >= 0.9} on a ratio checkpoint; {@code FAILED} otherwise.
- * A money check is {@code PASSED} within the money tolerance and {@code FAILED} outside it. A
+ * A money check is {@code PASSED} within the money tolerance, {@code WARNED} within the minor band and {@code FAILED} above it. A
  * zero-expected checkpoint reports a count in {@code passed} and is {@code PASSED} at 0, {@code WARNED}
  * above it ({@code FAILED} for {@code noApprovedReports}). A skipped section gives {@code SKIPPED}.
  */
@@ -62,8 +62,10 @@ public final class CheckpointCatalog {
 
     public static final List<Definition> ALL = List.of(
             d("projectCardFilled", PROJECT, Kind.RATIO),
+            d("projectStatusDetected", PROJECT, Kind.WARNING_CLASS),
             d("roomsCreated", ROOMS, Kind.RATIO),
             d("floorAreaMatches", ROOMS, Kind.RATIO),
+            d("roomTypesResolved", ROOMS, Kind.RATIO),
             d("unmappedMetrics", ROOMS, Kind.ZERO_EXPECTED),
             d("linesCreated", ESTIMATE, Kind.RATIO),
             d("linesMatchedByCode", ESTIMATE, Kind.RATIO),
@@ -83,6 +85,7 @@ public final class CheckpointCatalog {
             d("barsCreated", SCHEDULE, Kind.RATIO),
             d("assignmentsCreated", SCHEDULE, Kind.RATIO),
             d("ganttDatesAgree", SCHEDULE, Kind.WARNING_CLASS),
+            d("workerLinesMatchConfidence", SCHEDULE, Kind.WARNING_CLASS),
             d("reportsCreated", WORK_REPORTS, Kind.RATIO),
             d("linesMatchedToEstimate", WORK_REPORTS, Kind.RATIO),
             d("quantitiesVsProgress", WORK_REPORTS, Kind.RATIO),
@@ -135,6 +138,19 @@ public final class CheckpointCatalog {
      */
     public static Checkpoint evaluate(Definition def, int passed, int total, Map<String, Object> params,
                                       Tolerances tolerances) {
+        return evaluate(def, passed, total, params, tolerances, null);
+    }
+
+    /**
+     * As above; {@code reported} is the result string the writer stored. {@code NOT_APPLICABLE} is taken as
+     * reported (Requirement 28.6); any other value is recomputed by the rules.
+     */
+    public static Checkpoint evaluate(Definition def, int passed, int total, Map<String, Object> params,
+                                      Tolerances tolerances, String reported) {
+        if (Checkpoint.Result.NOT_APPLICABLE.name().equals(reported)) {
+            return new Checkpoint(def.code(), def.section(), Checkpoint.Result.NOT_APPLICABLE, 0, 0,
+                    params == null ? Map.of() : params);
+        }
         int p = Math.max(0, passed);
         int t = Math.max(0, total);
         Map<String, Object> pr = params == null ? Map.of() : params;
@@ -143,9 +159,13 @@ public final class CheckpointCatalog {
                 BigDecimal expected = number(pr.get("expected"));
                 BigDecimal actual = number(pr.get("actual"));
                 if (expected != null && actual != null) {
-                    boolean ok = tolerances.moneyEqual(expected, actual);
-                    return new Checkpoint(def.code(), def.section(),
-                            ok ? Checkpoint.Result.PASSED : Checkpoint.Result.FAILED, ok ? 1 : 0, 1, pr);
+                    Checkpoint.Result r = switch (tolerances.band(actual.subtract(expected), Tolerances.Unit.MONEY)) {
+                        case PASS -> Checkpoint.Result.PASSED;
+                        case MINOR -> Checkpoint.Result.WARNED;
+                        case MAJOR -> Checkpoint.Result.FAILED;
+                    };
+                    return new Checkpoint(def.code(), def.section(), r,
+                            r == Checkpoint.Result.PASSED ? 1 : 0, 1, pr);
                 }
                 return new Checkpoint(def.code(), def.section(),
                         p == t ? Checkpoint.Result.PASSED : Checkpoint.Result.FAILED, p, t, pr);

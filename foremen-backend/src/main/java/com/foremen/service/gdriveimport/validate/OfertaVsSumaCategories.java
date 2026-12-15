@@ -73,6 +73,6 @@ public class OfertaVsSumaCategories implements Validator {
                         oc != null ? oc.row() : sc.row()));
             }
         }
-        return ValidationResult.of(CODE, ValidationStatus.FAIL, mismatches);
+        return ValidationResult.banded(CODE, mismatches, ctx.tolerances(), Tolerances.Unit.MONEY);
     }
 }

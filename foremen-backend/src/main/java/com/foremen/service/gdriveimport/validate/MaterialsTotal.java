@@ -48,6 +48,6 @@ public class MaterialsTotal implements Validator {
                         "sheet:" + (s.sheet() != null ? s.sheet() : s.kind()), s.total(), rows, null));
             }
         }
-        return ValidationResult.of(CODE, ValidationStatus.FAIL, mismatches);
+        return ValidationResult.banded(CODE, mismatches, ctx.tolerances(), Tolerances.Unit.MONEY);
     }
 }

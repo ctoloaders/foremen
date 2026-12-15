@@ -62,6 +62,17 @@ public class ProjectEntity extends BaseEntity {
     private WorkExecutorBankAccountEntity workExecutorBankAccount;
 
     /**
+     * FOR-05-04c (R11.1): Drive file id the project was imported from; {@code null} for projects not
+     * created by an import. Written only through {@code ProjectDao#updateSourceFile}.
+     */
+    @Column(name = "source_file_id", length = 128)
+    private String sourceFileId;
+
+    /** FOR-05-04c (R11.1): name of the Drive file the project was imported from; see {@link #sourceFileId}. */
+    @Column(name = "source_file_name", length = 512)
+    private String sourceFileName;
+
+    /**
      * Project-level VAT rate (reference data, FOR-04-04). Drives the offer totals (net / VAT /
      * gross). New projects default to the 8% rate; see {@code ProjectService#createProject}.
      */

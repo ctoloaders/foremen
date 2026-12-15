@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import com.foremen.dao.DecisionDao;
 import com.foremen.dao.GdriveImportJobDao;
 import com.foremen.dao.GdriveImportSectionDao;
 import com.foremen.dao.model.GdriveImportJobEntity;
@@ -37,7 +38,8 @@ import lombok.extern.slf4j.Slf4j;
 public class GdriveImportJobTerminator {
 
     private static final List<GdriveImportSectionStatus> OPEN =
-            List.of(GdriveImportSectionStatus.WAITING, GdriveImportSectionStatus.RUNNING);
+            List.of(GdriveImportSectionStatus.WAITING, GdriveImportSectionStatus.RUNNING,
+                    GdriveImportSectionStatus.AWAITING_DECISION);
 
     private final GdriveImportJobDao jobDao;
     private final GdriveImportSectionDao sectionDao;
@@ -50,6 +52,14 @@ public class GdriveImportJobTerminator {
     @Autowired(required = false)
     public void setReviewPublisher(ReviewPublisher reviewPublisher) {
         this.reviewPublisher = reviewPublisher;
+    }
+
+    /** FOR-05-04c: expires the pending decisions of a cancelled or failed job; optional like the review. */
+    private DecisionDao decisionDao;
+
+    @Autowired(required = false)
+    public void setDecisionDao(DecisionDao decisionDao) {
+        this.decisionDao = decisionDao;
     }
 
     public GdriveImportJobTerminator(GdriveImportJobDao jobDao, GdriveImportSectionDao sectionDao,
@@ -84,9 +94,32 @@ public class GdriveImportJobTerminator {
         if (jobDao.requestCancel(jobId, GdriveImportStatus.ACTIVE) == 0) {
             return 0;
         }
+        LocalDateTime now = LocalDateTime.now();
+        expireDecisions(jobId);
         sectionDao.terminateAll(jobId, GdriveImportSectionStatus.WAITING, GdriveImportSectionStatus.SKIPPED,
-                GdriveImportSectionStage.SKIPPED, GdriveImportErrors.SKIPPED_JOB_ENDED, LocalDateTime.now());
+                GdriveImportSectionStage.SKIPPED, GdriveImportErrors.SKIPPED_JOB_ENDED, now);
+        // FOR-05-04c (Requirement 24.6): a paused section has no task to end it, so cancel ends it
+        sectionDao.terminateAll(jobId, GdriveImportSectionStatus.AWAITING_DECISION,
+                GdriveImportSectionStatus.CANCELLED, GdriveImportSectionStage.CANCELLED, null, now);
         return finishInTransaction(jobId);
+    }
+
+    /**
+     * FOR-05-04c (Requirements 24.5, 24.7; design G3): the job goes {@code RUNNING} to
+     * {@code AWAITING_DECISION} when a section awaits a decision, no section runs and a decision is still
+     * {@code PENDING}. Status-conditional, so a concurrent answer, cancel or end is never overwritten.
+     *
+     * @return affected rows (0 or 1)
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public int pauseIfAwaitingDecision(Long jobId) {
+        return jobDao.pauseForDecision(jobId, java.time.Instant.now());
+    }
+
+    private void expireDecisions(Long jobId) {
+        if (decisionDao != null) {
+            decisionDao.expirePending(jobId, java.time.Instant.now());
+        }
     }
 
     /**
@@ -99,6 +132,9 @@ public class GdriveImportJobTerminator {
     public int fail(Long jobId, String reason) {
         LocalDateTime now = LocalDateTime.now();
         String code = truncate(reason, 120);
+        expireDecisions(jobId);
+        sectionDao.terminateAll(jobId, GdriveImportSectionStatus.AWAITING_DECISION,
+                GdriveImportSectionStatus.FAILED, GdriveImportSectionStage.FAILED, code, now);
         sectionDao.terminateAll(jobId, GdriveImportSectionStatus.RUNNING, GdriveImportSectionStatus.FAILED,
                 GdriveImportSectionStage.FAILED, code, now);
         sectionDao.terminateAll(jobId, GdriveImportSectionStatus.WAITING, GdriveImportSectionStatus.SKIPPED,

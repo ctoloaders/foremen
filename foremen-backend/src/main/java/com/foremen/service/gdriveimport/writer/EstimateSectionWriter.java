@@ -2,8 +2,11 @@ package com.foremen.service.gdriveimport.writer;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
+import com.foremen.service.gdriveimport.validate.Tolerances;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -11,18 +14,25 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.foremen.config.gdrive.GdriveImportProperties;
 import com.foremen.dao.EstimateDao;
+import com.foremen.dao.EstimateLineDao;
+import com.foremen.dao.GdriveImportJobDao;
+import com.foremen.dao.GdriveImportSectionDao;
 import com.foremen.dao.RoomDao;
 import com.foremen.dao.WorkItemDao;
 import com.foremen.dao.model.EstimateEntity;
 import com.foremen.dao.model.EstimateLineEntity;
 import com.foremen.dao.model.EstimateLineRoomQtyEntity;
+import com.foremen.dao.model.GdriveImportMode;
+import com.foremen.service.estimate.CellAiMeta;
 import com.foremen.service.estimate.CellMetaInput;
 import com.foremen.service.estimate.CellMetaOverlay;
 import com.foremen.service.estimate.EstimateAssignmentService;
@@ -30,10 +40,22 @@ import com.foremen.service.estimate.EstimateAssignmentService.EditKind;
 import com.foremen.service.estimate.EstimateAssignmentService.StagedEdit;
 import com.foremen.service.estimate.LabourPriceAdjustmentScope;
 import com.foremen.service.gdriveimport.GdriveImportSectionCode;
+import com.foremen.dao.model.DecisionEntity;
+import com.foremen.service.gdriveimport.decision.DecisionCandidates;
+import com.foremen.service.gdriveimport.decision.DecisionRequiredException;
+import com.foremen.service.gdriveimport.decision.GdriveImportDecisionService;
+import com.foremen.service.gdriveimport.decision.ReferenceTotal;
+import com.foremen.service.gdriveimport.parse.DecisionRequest;
 import com.foremen.service.gdriveimport.parse.ParseGroup;
+import com.foremen.service.gdriveimport.parse.ParseModel.DodatkoweData;
+import com.foremen.service.gdriveimport.parse.ParseModel.SumaData;
+import com.foremen.service.gdriveimport.parse.ParseOutcome;
 import com.foremen.service.gdriveimport.parse.ParseModel.OfertaData;
 import com.foremen.service.gdriveimport.parse.ParseModel.OfertaLine;
 import com.foremen.service.gdriveimport.report.ReportCodes;
+import com.foremen.service.gdriveimport.section.DeletePlan;
+import com.foremen.service.gdriveimport.section.DeletePlan.KeptRecord;
+import com.foremen.service.gdriveimport.section.EditedAfterImportPartitioner;
 import com.foremen.service.gdriveimport.section.SectionContext;
 import com.foremen.service.gdriveimport.section.SectionFailedException;
 import com.foremen.service.gdriveimport.section.SectionWriter;
@@ -62,6 +84,23 @@ import com.foremen.service.gdriveimport.writer.WorkMatcher.Match;
  * </ol>
  * After the last unit the checkpoints compare the effective estimate total with the parsed contract total
  * ({@code reconciliation.estimateTotalMismatch} when they differ over the tolerance).
+ *
+ * <p>FOR-05-04c task 10.2 (Requirements 12.1, 13.2, 15.3, 16.1, 17.2, 17.3; design A9):
+ * <ul>
+ *   <li><b>Provenance.</b> Estimate lines and their room quantities have no {@code import_job_id} /
+ *       {@code import_section_code} columns (design A9 and changeset 421 do not list them), so
+ *       {@link #tag} is not called. A cell written by this section is recognised by its AI marker
+ *       (origin {@code JOB}, rationale {@code import.sheetRow|...}), which {@link #apply} always writes.</li>
+ *   <li><b>Delete.</b> {@link #delete} plans one unit per estimate line that holds imported cells. A line is
+ *       kept (reported as edited after import) when it also holds a cell this section did not write, or when
+ *       the line or one of its imported cells was modified after the baseline job finished. The baseline is the
+ *       earliest finished write job of the current chain (see {@link #baselineOf}), because the cell does not
+ *       store its job id. A unit unassigns the imported cells through
+ *       {@link EstimateAssignmentService#unassign}, which removes the line once it has no rooms.</li>
+ *   <li><b>Add.</b> When the section's effective mode is {@code IMPORT_AND_ADD} (also when a
+ *       {@code mode_override} downgraded the row to it, Requirement 15.3) a row whose work already has a line
+ *       is skipped and reported as {@code alreadyPresent}. Other modes behave as before.</li>
+ * </ul>
  */
 @Component
 public class EstimateSectionWriter implements SectionWriter<EstimateSectionWriter.Plan> {
@@ -79,6 +118,10 @@ public class EstimateSectionWriter implements SectionWriter<EstimateSectionWrite
     public static final String CHECKPOINT_AI_META = "aiMetaWritten";
     public static final String REASON_NOT_IN_CATALOG = "notInCatalog";
     public static final String REASON_DUPLICATE_WORK = "duplicateWork";
+    /** Report code of a row skipped because the natural key already exists (Requirement 17.2). */
+    public static final String ALREADY_PRESENT = "alreadyPresent";
+    /** Entity type named in a kept-record entry of the delete step. */
+    public static final String KEPT_ENTITY_TYPE = "ESTIMATE_LINE";
 
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
     private static final BigDecimal PRICE_EPSILON = new BigDecimal("0.005");
@@ -109,10 +152,15 @@ public class EstimateSectionWriter implements SectionWriter<EstimateSectionWrite
         final List<RoomRef> rooms;
         final WorkMatcher matcher;
         final Set<Long> usedWorks = new HashSet<>();
+        /** Natural-key index (work item ids); {@code null} when the mode does not skip existing items. */
+        NaturalKeyIndex<Long> existing;
+        int alreadyPresent;
         int created;
         int matchedByCode;
         int atCatalogPrice;
         BigDecimal unmatchedValue = BigDecimal.ZERO;
+        /** FOR-05-04c (Requirement 25.5): the total the user chose, or {@code null}. Changes no figure here. */
+        BigDecimal referenceTotal;
 
         Plan(OfertaData data, List<OfertaLine> lines, List<RoomRef> rooms, WorkMatcher matcher) {
             this.data = data;
@@ -128,6 +176,11 @@ public class EstimateSectionWriter implements SectionWriter<EstimateSectionWrite
         public BigDecimal unmatchedValue() {
             return unmatchedValue;
         }
+
+        /** The total chosen in the {@code ESTIMATE_TOTAL} decision, or {@code null} when there was none. */
+        public BigDecimal referenceTotal() {
+            return referenceTotal;
+        }
     }
 
     private record Applied(BigDecimal catalogPrice, boolean priceDiffers, boolean priceApplied) {
@@ -136,17 +189,38 @@ public class EstimateSectionWriter implements SectionWriter<EstimateSectionWrite
     private final EstimateAssignmentService assignmentService;
     private final CellMetaOverlay metaOverlay;
     private final EstimateDao estimateDao;
+    private final EstimateLineDao estimateLineDao;
+    private final GdriveImportJobDao jobDao;
+    private final GdriveImportSectionDao sectionDao;
     private final RoomDao roomDao;
     private final WorkItemDao workItemDao;
     private final GdriveImportProperties properties;
     private final TransactionTemplate tx;
+    private final GdriveImportDecisionService decisionService;
 
     public EstimateSectionWriter(EstimateAssignmentService assignmentService, CellMetaOverlay metaOverlay,
-                                 EstimateDao estimateDao, RoomDao roomDao, WorkItemDao workItemDao,
-                                 GdriveImportProperties properties, PlatformTransactionManager transactionManager) {
+                                 EstimateDao estimateDao, EstimateLineDao estimateLineDao,
+                                 GdriveImportJobDao jobDao, GdriveImportSectionDao sectionDao, RoomDao roomDao,
+                                 WorkItemDao workItemDao, GdriveImportProperties properties,
+                                 PlatformTransactionManager transactionManager) {
+        this(assignmentService, metaOverlay, estimateDao, estimateLineDao, jobDao, sectionDao, roomDao,
+                workItemDao, properties, transactionManager, null);
+    }
+
+    @Autowired
+    public EstimateSectionWriter(EstimateAssignmentService assignmentService, CellMetaOverlay metaOverlay,
+                                 EstimateDao estimateDao, EstimateLineDao estimateLineDao,
+                                 GdriveImportJobDao jobDao, GdriveImportSectionDao sectionDao, RoomDao roomDao,
+                                 WorkItemDao workItemDao, GdriveImportProperties properties,
+                                 PlatformTransactionManager transactionManager,
+                                 GdriveImportDecisionService decisionService) {
+        this.decisionService = decisionService;
         this.assignmentService = assignmentService;
         this.metaOverlay = metaOverlay;
         this.estimateDao = estimateDao;
+        this.estimateLineDao = estimateLineDao;
+        this.jobDao = jobDao;
+        this.sectionDao = sectionDao;
         this.roomDao = roomDao;
         this.workItemDao = workItemDao;
         this.properties = properties;
@@ -158,8 +232,58 @@ public class EstimateSectionWriter implements SectionWriter<EstimateSectionWrite
         return GdriveImportSectionCode.ESTIMATE;
     }
 
+    /**
+     * FOR-05-04c (Requirements 24.2, 24.10): runs before the delete step, so a replace stops before it deletes
+     * anything while a money-total decision is open.
+     */
+    @Override
+    public void precheck(SectionContext context) {
+        decidedTotal(context);
+    }
+
+    /**
+     * The total chosen by the user: {@code null} when the group needs no decision, the resolved amount when the
+     * job holds a resolved {@code ESTIMATE_TOTAL}.
+     *
+     * @throws DecisionRequiredException when a decision is needed and none is resolved
+     */
+    private BigDecimal decidedTotal(SectionContext context) {
+        // Before the group is parsed, so its validator results are recorded as decidedByUser (Requirement 25.5d).
+        if (decisionService != null) {
+            decisionService.resolvedFor(context.jobId(), DecisionCandidates.ESTIMATE_TOTAL)
+                    .ifPresent(d -> context.decided(d.getDecisionCode(), d.getChosenCode()));
+        }
+        ParseOutcome outcome = context.parseOwnOutcome(ParseGroup.OFERTA);
+        if (outcome.decision().isEmpty()) {
+            return null;
+        }
+        DecisionRequest request = outcome.decision().get();
+        Optional<DecisionEntity> resolved = decisionService == null ? Optional.empty()
+                : decisionService.resolvedFor(context.jobId(), request.code());
+        if (resolved.isPresent()) {
+            return ReferenceTotal.of(resolved.get());
+        }
+        OfertaData oferta = outcome.result().dataAs(OfertaData.class);
+        DecisionCandidates.Result candidates = DecisionCandidates.buildEstimateTotal(oferta,
+                referenceData(context, ParseGroup.SUMA, SumaData.class),
+                referenceData(context, ParseGroup.DODATKOWE, DodatkoweData.class), Tolerances.from(properties));
+        throw new DecisionRequiredException(code().name(), request, candidates, DecisionCandidates.UNIT_MONEY);
+    }
+
+    /** A reference group's data from the job cache, or {@code null} when it is not available. */
+    private static <T extends com.foremen.service.gdriveimport.parse.ParseModel.ParseData> T referenceData(
+            SectionContext context, ParseGroup group, Class<T> type) {
+        try {
+            var result = context.parse(group);
+            return result == null || !result.ok() || result.data() == null ? null : result.dataAs(type);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
     @Override
     public Plan parse(SectionContext context) {
+        BigDecimal decided = decidedTotal(context);
         var result = context.parseOwn(ParseGroup.OFERTA);
         if (result == null || !result.ok() || result.data() == null) {
             throw new SectionFailedException("error.gdriveImport.parseFailed");
@@ -181,7 +305,13 @@ public class EstimateSectionWriter implements SectionWriter<EstimateSectionWrite
             });
             return out;
         });
-        return new Plan(data, lines, rooms, new WorkMatcher(catalog));
+        Plan plan = new Plan(data, lines, rooms, new WorkMatcher(catalog));
+        plan.referenceTotal = decided;
+        if (effectiveMode(context) == GdriveImportMode.IMPORT_AND_ADD) {
+            plan.existing = tx.execute(status -> NaturalKeyIndexes.Estimate.load(estimateLineDao,
+                    context.projectId()));
+        }
+        return plan;
     }
 
     @Override
@@ -207,6 +337,18 @@ public class EstimateSectionWriter implements SectionWriter<EstimateSectionWrite
             return UnitOutcome.SKIPPED;
         }
         CatalogWork work = match.get().work();
+        if (plan.existing != null && plan.existing.exists(work.id())) {
+            plan.alreadyPresent++;
+            plan.usedWorks.add(work.id());
+            Map<String, Object> params = new LinkedHashMap<>();
+            params.put("lp", line.lp());
+            params.put("name", line.namePl() != null ? line.namePl() : line.nameRu());
+            params.put("workItemId", work.id());
+            if (ReportCodes.isKnown(ALREADY_PRESENT)) {
+                context.report().entry(ALREADY_PRESENT, SHEET, row, params);
+            }
+            return UnitOutcome.SKIPPED;
+        }
         Distribution distribution = distribute(line, plan.rooms, isAreaUnit(line.unit()),
                 properties.toleranceQuantity());
         BigDecimal workbookPrice = unitPrice(line);
@@ -310,13 +452,19 @@ public class EstimateSectionWriter implements SectionWriter<EstimateSectionWrite
         BigDecimal parsedTotal = plan.data.contractTotal() != null ? plan.data.contractTotal()
                 : plan.data.lines().stream().map(EstimateSectionWriter::valueOf)
                         .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal expected = parsedTotal.setScale(2, RoundingMode.HALF_UP);
+        // FOR-05-04c (Requirement 25.5b): the chosen total is the expected value; no figure is adjusted to it.
+        boolean decided = plan.referenceTotal != null;
+        BigDecimal expected = (decided ? plan.referenceTotal : parsedTotal).setScale(2, RoundingMode.HALF_UP);
         BigDecimal actual = totals.effective().setScale(2, RoundingMode.HALF_UP);
         BigDecimal unmatched = plan.unmatchedValue.setScale(2, RoundingMode.HALF_UP);
-        boolean totalOk = actual.subtract(expected).abs().compareTo(properties.toleranceMoney()) <= 0;
+        // Existing lines that were skipped keep their own quantities, so the contract total no longer applies.
+        boolean totalComparable = plan.alreadyPresent == 0;
+        Tolerances.Band totalBand = !totalComparable ? Tolerances.Band.PASS
+                : Tolerances.from(properties).band(actual.subtract(expected), Tolerances.Unit.MONEY);
+        boolean totalOk = totalBand == Tolerances.Band.PASS;
 
         List<Checkpoint> out = new ArrayList<>();
-        int expectedLines = plan.lines.size();
+        int expectedLines = plan.lines.size() - plan.alreadyPresent;
         out.add(new Checkpoint(CHECKPOINT_LINES_CREATED, plan.created >= expectedLines ? "PASSED" : "WARNED",
                 plan.created, expectedLines, Map.of("unmatched", expectedLines - plan.created)));
         out.add(new Checkpoint(CHECKPOINT_MATCHED_BY_CODE, plan.matchedByCode >= plan.created ? "PASSED" : "WARNED",
@@ -326,16 +474,176 @@ public class EstimateSectionWriter implements SectionWriter<EstimateSectionWrite
         money.put("actual", actual);
         money.put("difference", actual.subtract(expected));
         money.put("unmatchedValue", unmatched);
-        out.add(new Checkpoint(CHECKPOINT_TOTAL, totalOk ? "PASSED" : "FAILED", totalOk ? 1 : 0, 1, money));
+        out.add(new Checkpoint(CHECKPOINT_TOTAL, !totalComparable ? "SKIPPED"
+                : switch (totalBand) {
+                    case PASS -> "PASSED";
+                    case MINOR -> "WARNED";
+                    case MAJOR -> decided ? "WARNED" : "FAILED";
+                },
+                totalOk ? 1 : 0, totalComparable ? 1 : 0, money));
         out.add(new Checkpoint(CHECKPOINT_PRICES, plan.atCatalogPrice >= plan.created ? "PASSED" : "WARNED",
                 plan.atCatalogPrice, plan.created, Map.of()));
         out.add(new Checkpoint(CHECKPOINT_AI_META, totals.cellsWithMeta() >= totals.cells() ? "PASSED" : "WARNED",
                 totals.cellsWithMeta(), totals.cells(), Map.of()));
 
-        if (!totalOk) {
+        if (decided && !totalOk) {
+            Map<String, Object> decidedParams = new LinkedHashMap<>(money);
+            decidedParams.put("chosen", expected);
+            decidedParams.put("written", actual);
+            decidedParams.put("chosenCode", decisionService == null ? null
+                    : decisionService.resolvedFor(context.jobId(), DecisionCandidates.ESTIMATE_TOTAL)
+                            .map(DecisionEntity::getChosenCode).orElse(null));
+            context.report().entry(ReportCodes.ESTIMATE_TOTAL_DECIDED, SHEET, TOTAL_ROW, decidedParams);
+        } else if (totalBand == Tolerances.Band.MINOR) {
+            Map<String, Object> minor = new LinkedHashMap<>(money);
+            minor.put("subject", "estimateTotal");
+            minor.put("amount", actual.subtract(expected).abs());
+            context.report().entry(ReportCodes.VALIDATOR_MINOR_DEVIATION, SHEET, TOTAL_ROW, minor);
+        } else if (!totalOk) {
             context.report().entry(ReportCodes.ESTIMATE_TOTAL_MISMATCH, SHEET, TOTAL_ROW, money);
         }
         return out;
+    }
+
+    // ------------------------------------------------------------------ delete (FOR-05-04c)
+
+    /** An estimate line that holds cells written by this section. */
+    record ImportedLine(Long lineId, Long workItemId, List<Long> roomIds, boolean foreignCells,
+                        LocalDateTime updatedDate) {
+    }
+
+    /** A finished job of the project, as the baseline lookup sees it. */
+    record JobRef(Long id, GdriveImportMode mode, LocalDateTime finishedAt) {
+    }
+
+    @Override
+    public DeletePlan delete(SectionContext context) {
+        Long projectId = context.projectId();
+        List<ImportedLine> lines = tx.execute(status -> loadImportedLines(projectId));
+        List<JobRef> history = tx.execute(status -> finishedJobs(context));
+        JobRef baseline = baselineOf(history);
+        Long baselineId = baseline == null ? context.jobId() : baseline.id();
+        LocalDateTime finishedAt = baseline == null ? null : baseline.finishedAt();
+        return planDelete(lines, baselineId, id -> Objects.equals(id, baselineId) ? finishedAt : null,
+                line -> deleteLine(projectId, line));
+    }
+
+    /**
+     * Splits the imported lines into the ones to delete and the ones to keep (Requirement 13.2). A line with a
+     * cell this section did not write is kept without a date comparison; the others go through
+     * {@link EditedAfterImportPartitioner}, all against the one baseline job. With no baseline
+     * ({@code finishedAt} unknown) nothing can be proven unedited, so every line is kept.
+     */
+    static DeletePlan planDelete(List<ImportedLine> lines, Long baselineJobId,
+                                 Function<Long, LocalDateTime> jobFinishedAt,
+                                 Function<ImportedLine, UnitOutcome> deleter) {
+        List<ImportedLine> candidates = lines.stream().filter(l -> !l.foreignCells()).toList();
+        var parts = EditedAfterImportPartitioner.partition(candidates, l -> baselineJobId,
+                ImportedLine::updatedDate, jobFinishedAt);
+        List<KeptRecord> kept = new ArrayList<>();
+        lines.stream().filter(ImportedLine::foreignCells)
+                .forEach(l -> kept.add(KeptRecord.editedAfterImport(KEPT_ENTITY_TYPE, l.lineId())));
+        parts.kept().forEach(l -> kept.add(KeptRecord.editedAfterImport(KEPT_ENTITY_TYPE, l.lineId())));
+        List<ImportedLine> toDelete = parts.toDelete();
+        return DeletePlan.of(toDelete.size(), kept, i -> deleter.apply(toDelete.get(i)));
+    }
+
+    /**
+     * The job whose {@code finishedAt} is the "edited after import" baseline: the earliest job of the newest
+     * chain of write jobs. The list is newest first. The walk stops after an {@code INITIAL_IMPORT} or
+     * {@code IMPORT_AND_REPLACE} job (it starts a chain) and before a {@code DELETE_IMPORTED} job (everything
+     * older was removed or kept on purpose). Taking the earliest job errs on the side of keeping data.
+     */
+    static JobRef baselineOf(List<JobRef> finishedJobsNewestFirst) {
+        JobRef chosen = null;
+        for (JobRef job : finishedJobsNewestFirst) {
+            if (job.mode() == GdriveImportMode.DELETE_IMPORTED) {
+                break;
+            }
+            chosen = job;
+            if (job.mode() == GdriveImportMode.INITIAL_IMPORT || job.mode() == GdriveImportMode.IMPORT_AND_REPLACE) {
+                break;
+            }
+        }
+        return chosen;
+    }
+
+    /** Finished jobs of the project older than the current one that ran an {@code ESTIMATE} section, newest first. */
+    private List<JobRef> finishedJobs(SectionContext context) {
+        Long current = context.jobId();
+        Long projectId = context.projectId();
+        List<com.foremen.dao.model.GdriveImportJobEntity> jobs = new ArrayList<>(jobDao.findAll(
+                (root, query, cb) -> cb.and(cb.equal(root.get("projectId"), projectId),
+                        cb.isNotNull(root.get("finishedAt")), cb.lessThan(root.<Long>get("id"), current))));
+        jobs.sort(Comparator.comparing(com.foremen.dao.model.GdriveImportJobEntity::getId).reversed());
+        List<JobRef> out = new ArrayList<>();
+        for (var job : jobs) {
+            sectionDao.findByJobIdAndCode(job.getId(), code().name())
+                    .ifPresent(s -> out.add(new JobRef(job.getId(), s.effectiveMode(job.effectiveMode()),
+                            job.getFinishedAt())));
+        }
+        return out;
+    }
+
+    /** Lines that hold at least one cell this section wrote; runs inside a transaction. */
+    private List<ImportedLine> loadImportedLines(Long projectId) {
+        EstimateEntity estimate = estimateDao.findByProjectId(projectId).orElse(null);
+        List<ImportedLine> out = new ArrayList<>();
+        if (estimate == null || estimate.getLines() == null) {
+            return out;
+        }
+        for (EstimateLineEntity line : estimate.getLines()) {
+            List<Long> imported = new ArrayList<>();
+            boolean foreign = false;
+            LocalDateTime updated = line.getUpdatedDate();
+            for (EstimateLineRoomQtyEntity cell : line.getRoomQtys()) {
+                if (isImportedCell(cell.getAiMeta())) {
+                    imported.add(cell.getRoom().getId());
+                    updated = later(updated, cell.getUpdatedDate());
+                } else {
+                    foreign = true;
+                }
+            }
+            if (!imported.isEmpty()) {
+                out.add(new ImportedLine(line.getId(), line.getWorkItem().getId(), List.copyOf(imported), foreign,
+                        updated));
+            }
+        }
+        return out;
+    }
+
+    /** One delete unit: unassigns every imported cell of the line; the line goes with its last room. */
+    private UnitOutcome deleteLine(Long projectId, ImportedLine line) {
+        tx.executeWithoutResult(status -> {
+            for (Long roomId : line.roomIds()) {
+                assignmentService.unassign(projectId, line.workItemId(), roomId);
+            }
+        });
+        return UnitOutcome.SUCCEEDED;
+    }
+
+    /** {@code true} for a cell whose marker was written by this section's import. */
+    static boolean isImportedCell(CellAiMeta meta) {
+        return meta != null && "JOB".equals(meta.origin()) && meta.rationale() != null
+                && meta.rationale().startsWith(RATIONALE_CODE + "|");
+    }
+
+    private static LocalDateTime later(LocalDateTime a, LocalDateTime b) {
+        if (a == null) {
+            return b;
+        }
+        return b != null && b.isAfter(a) ? b : a;
+    }
+
+    /** The section's effective mode: its {@code mode_override}, else the job's mode, else the initial import. */
+    private GdriveImportMode effectiveMode(SectionContext context) {
+        if (context.jobId() == null) {
+            return GdriveImportMode.INITIAL_IMPORT;
+        }
+        GdriveImportMode jobMode = jobDao.findById(context.jobId()).map(j -> j.effectiveMode())
+                .orElse(GdriveImportMode.INITIAL_IMPORT);
+        return sectionDao.findByJobIdAndCode(context.jobId(), code().name())
+                .map(s -> s.effectiveMode(jobMode)).orElse(jobMode);
     }
 
     // ------------------------------------------------------------------ pure helpers

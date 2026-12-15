@@ -7,8 +7,12 @@ package com.foremen.dao.model;
  */
 public enum GdriveImportSectionStage {
     WAITING,
+    /** FOR-05-04c (design C5): the section's delete step of a replace/delete mode. */
+    DELETING,
     PARSING,
     WRITING,
+    /** FOR-05-04c (design G1): the section is paused for a user decision. */
+    AWAITING_DECISION,
     COMPLETED,
     COMPLETED_WITH_WARNINGS,
     FAILED,
