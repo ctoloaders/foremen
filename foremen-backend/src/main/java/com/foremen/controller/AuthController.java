@@ -196,6 +196,19 @@ public class AuthController {
      * {@code MethodArgumentNotValidException} handler, before any rate-limit check or user lookup
      * (Requirement 4.2).
      */
+    /**
+     * Returns the sign-in method for an email so the login page can send clients to the OTP page.
+     * Public ({@code /api/auth/**}); answers {@code OTP} only for a non-deactivated client account,
+     * and {@code PASSWORD} for everything else (unknown email, employee), so nothing is disclosed
+     * about non-client accounts.
+     */
+    @PostMapping("/login-method")
+    public com.foremen.controller.dto.auth.LoginMethodResponse loginMethod(
+            @RequestBody @Valid com.foremen.controller.dto.auth.LoginMethodRequest request) {
+        return new com.foremen.controller.dto.auth.LoginMethodResponse(
+                authService.usesOtpLogin(request.email()) ? "OTP" : "PASSWORD");
+    }
+
     @PostMapping("/otp/request")
     @ResponseStatus(HttpStatus.OK)
     public void otpRequest(@RequestBody @Valid OtpRequestRequest request) {

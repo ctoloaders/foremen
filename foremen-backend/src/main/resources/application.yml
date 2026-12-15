@@ -353,6 +353,7 @@ foremen:
     from: ${MAIL_FROM:${MAIL_USERNAME:}}
     reset-base-url: ${MAIL_RESET_BASE_URL:http://localhost:3000/auth/reset-password}
     invite-base-url: ${MAIL_INVITE_BASE_URL:http://localhost:3000/auth/set-password}
+    client-portal-url: ${MAIL_CLIENT_PORTAL_URL:http://localhost:3000/auth/otp}
   # FOR-07-04 bank ledger (R2.6, R4.3, R4.4, R8.1, R8.2, R15.1, R24.6). Nothing environment-specific
   # is hard-coded: every secret / per-environment value comes from env with a safe empty/off default,
   # so the application starts with no bank provider, no STUB, no AI and no secrets key configured.

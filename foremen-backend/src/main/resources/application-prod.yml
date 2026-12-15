@@ -62,6 +62,7 @@ foremen:
     from: info@foremen.eu
     reset-base-url: https://app.foremen.eu/auth/reset-password
     invite-base-url: https://app.foremen.eu/auth/set-password
+    client-portal-url: https://app.foremen.eu/auth/otp
   # First ADMIN is created on the first start against the empty database only.
   admin:
     create: true

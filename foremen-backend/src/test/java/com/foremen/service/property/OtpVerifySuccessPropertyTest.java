@@ -31,6 +31,7 @@ import com.foremen.service.mail.OtpMailSender;
 import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
 import net.jqwik.api.ForAll;
+import net.jqwik.api.Example;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
 import net.jqwik.api.Tag;
@@ -159,6 +160,22 @@ class OtpVerifySuccessPropertyTest {
         token.setUsed(false);
         token.setAttempts(attempts);
         return token;
+    }
+
+    /** First successful OTP login of an INVITED client activates the account; ACTIVE stays ACTIVE. */
+    @Example
+    void firstSuccessfulLoginActivatesInvitedClient() {
+        Fixture fx = fixture(30, 7);
+        UserEntity client = eligibleClient(1L, "client@example.com");
+        client.setStatus(UserStatus.INVITED);
+        when(fx.userDao().findByEmail(anyString())).thenReturn(Optional.of(client));
+        when(fx.otpTokenDao().findFirstByEmailIgnoreCaseOrderByCreatedDateDesc(anyString()))
+                .thenReturn(Optional.of(validToken("client@example.com", "123456", 0)));
+
+        fx.authService().verifyOtp("client@example.com", "123456");
+
+        assertThat(client.getStatus()).isEqualTo(UserStatus.ACTIVE);
+        Mockito.verify(fx.userDao()).save(client);
     }
 
     // Feature: FOR-03-05-otp-client-auth, Property 7: Verify success marks the code used and issues client-TTL tokens

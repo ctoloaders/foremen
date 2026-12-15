@@ -126,7 +126,7 @@ class OtpSilentSuccessPropertyTest {
      * <ul>
      *   <li>no user at all ({@code Optional.empty()}) — unknown email;</li>
      *   <li>an ACTIVE user whose role code is not CLIENT — non-CLIENT;</li>
-     *   <li>a CLIENT user whose status is not ACTIVE (INVITED / DEACTIVATED) — non-ACTIVE.</li>
+     *   <li>a CLIENT user whose status is not ACTIVE (DEACTIVATED; INVITED clients are eligible, the first OTP login activates them) — non-eligible.</li>
      * </ul>
      * Every generated element fails the Eligible_Email predicate.
      */
@@ -139,7 +139,7 @@ class OtpSilentSuccessPropertyTest {
                 .map(code -> new NonEligibleUser(UserStatus.ACTIVE, code));
 
         Arbitrary<UserStatus> nonActiveStatus =
-                Arbitraries.of(UserStatus.INVITED, UserStatus.DEACTIVATED);
+                Arbitraries.of(UserStatus.DEACTIVATED);
         Arbitrary<NonEligibleUser> nonActiveClient = nonActiveStatus
                 .map(status -> new NonEligibleUser(status, CLIENT_ROLE_CODE));
 

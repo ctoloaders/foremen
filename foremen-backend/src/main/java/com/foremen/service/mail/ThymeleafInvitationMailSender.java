@@ -36,6 +36,7 @@ public class ThymeleafInvitationMailSender implements InvitationMailSender {
     private static final String CLIENT_PORTAL_SUBJECT = "mail.invite.client-portal.subject";
     private static final String CLIENT_PORTAL_BODY = "mail.invite.client-portal.body";
 
+    private static final String CLIENT_PORTAL_BUTTON = "mail.invite.client-portal.button";
     private static final String SET_PASSWORD_TEMPLATE = "mail/invite-set-password";
     private static final String CLIENT_PORTAL_TEMPLATE = "mail/invite-client-portal";
 
@@ -43,15 +44,26 @@ public class ThymeleafInvitationMailSender implements InvitationMailSender {
     private final TemplateEngine templateEngine;
     private final MessageResolver messageResolver;
     private final String from;
+    private final String clientPortalUrl;
 
     public ThymeleafInvitationMailSender(JavaMailSender javaMailSender,
                                          TemplateEngine templateEngine,
                                          MessageResolver messageResolver,
-                                         @Value("${foremen.mail.from:}") String from) {
+                                         @Value("${foremen.mail.from:}") String from,
+                                         @Value("${foremen.mail.client-portal-url:http://localhost:3000/auth/otp}")
+                                         String clientPortalUrl) {
         this.javaMailSender = javaMailSender;
         this.templateEngine = templateEngine;
         this.messageResolver = messageResolver;
         this.from = from;
+        this.clientPortalUrl = clientPortalUrl;
+    }
+
+    /** Client portal login URL with the recipient email prefilled. */
+    private String clientPortalLink(String email) {
+        String separator = clientPortalUrl.indexOf('?') >= 0 ? "&" : "?";
+        return clientPortalUrl + separator + "email="
+                + java.net.URLEncoder.encode(email, StandardCharsets.UTF_8);
     }
 
     @Override
@@ -81,6 +93,8 @@ public class ThymeleafInvitationMailSender implements InvitationMailSender {
         Context context = new Context(locale);
         context.setVariable("subject", subject);
         context.setVariable("bodyText", bodyText);
+        context.setVariable("portalLink", clientPortalLink(user.getEmail()));
+        context.setVariable("buttonText", messageResolver.resolve(CLIENT_PORTAL_BUTTON, null, locale));
 
         String html = templateEngine.process(CLIENT_PORTAL_TEMPLATE, context);
         send(user.getEmail(), subject, html);

@@ -104,7 +104,7 @@ class OtpRateLimitPropertyTest {
             }
             case NON_ACTIVE -> {
                 UserEntity user = eligibleClient(email);
-                user.setStatus(UserStatus.INVITED);
+                user.setStatus(UserStatus.DEACTIVATED);
                 yield Optional.of(user);
             }
         };

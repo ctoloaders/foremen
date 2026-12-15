@@ -331,6 +331,18 @@ public class AuthService {
     }
 
     /**
+     * Tells the login page which sign-in method to offer: true only for an existing, non-deactivated
+     * CLIENT user. Unknown emails and employees return false, so nothing is disclosed about them.
+     */
+    @Transactional(readOnly = true)
+    public boolean usesOtpLogin(String email) {
+        return userDao.findByEmail(email.trim().toLowerCase())
+                .filter(u -> u.getStatus() != UserStatus.DEACTIVATED)
+                .filter(AuthService::isClient)
+                .isPresent();
+    }
+
+    /**
      * Completes an OTP login by verifying the submitted code and issuing a client-TTL token pair
      * (Requirements 6.3, 6.9, 7.3).
      *
@@ -351,6 +363,13 @@ public class AuthService {
     @Transactional
     public TokenResponse verifyOtp(String email, String code) {
         UserEntity user = otpService.verifyCode(email, code);
+
+        // The first successful OTP login of an invited client activates the account: the code was
+        // delivered to the client's own mailbox, which proves ownership of the address.
+        if (user.getStatus() == UserStatus.INVITED) {
+            user.setStatus(UserStatus.ACTIVE);
+            userDao.save(user);
+        }
 
         int accessTtlMinutes = jwtProperties.clientAccessTtlMinutes();
         int refreshTtlDays = jwtProperties.clientRefreshTtlDays();

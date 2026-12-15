@@ -16,9 +16,19 @@
                             <h1 style="margin:0 0 16px;font-size:20px;color:#1a1a1a;" th:text="${subject}">
                                 Foremen client portal invitation
                             </h1>
-                            <p style="margin:0;font-size:15px;line-height:1.5;" th:text="${bodyText}">
-                                You have been invited to the client portal. Log in using the one-time code
-                                sent to your email address.
+                            <p style="margin:0 0 24px;font-size:15px;line-height:1.5;" th:text="${bodyText}">
+                                You have been invited to the client portal. Open the portal, enter your
+                                email and the one-time code sent to it.
+                            </p>
+                            <p style="margin:0 0 24px;">
+                                <a th:href="${portalLink}"
+                                   style="display:inline-block;padding:12px 24px;background-color:#2563eb;color:#ffffff;
+                                          text-decoration:none;border-radius:6px;font-size:15px;"
+                                   th:text="${buttonText}">Open client portal</a>
+                            </p>
+                            <p style="margin:0;font-size:13px;line-height:1.5;color:#666666;">
+                                <a th:href="${portalLink}" th:text="${portalLink}"
+                                   style="color:#2563eb;word-break:break-all;">https://example.com/auth/otp</a>
                             </p>
                         </td>
                     </tr>

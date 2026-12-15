@@ -168,12 +168,13 @@ public class OtpService {
     }
 
     /**
-     * An Eligible_Email maps to exactly one user that is both ACTIVE and has role code
-     * {@code CLIENT} (case-sensitive exact match).
+     * An Eligible_Email maps to exactly one user that is ACTIVE or INVITED (a freshly registered
+     * client is activated by its first successful OTP login, see {@code AuthService#verifyOtp}) and
+     * has role code {@code CLIENT} (case-sensitive exact match). DEACTIVATED users are not eligible.
      */
     private boolean isEligible(Optional<UserEntity> user) {
         return user
-                .filter(u -> u.getStatus() == UserStatus.ACTIVE)
+                .filter(u -> u.getStatus() == UserStatus.ACTIVE || u.getStatus() == UserStatus.INVITED)
                 .filter(u -> u.getRole() != null && CLIENT_ROLE_CODE.equals(u.getRole().getCode()))
                 .isPresent();
     }
