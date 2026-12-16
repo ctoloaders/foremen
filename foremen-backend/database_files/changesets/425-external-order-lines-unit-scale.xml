@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+        FOR-11-03 bug-report Round 5 (#17): the buyer types the NET amount of a whole line; the unit price is
+        that amount / quantity. With 2 decimals 1000 / 3 came back as 999,99. Six decimals keep the typed line
+        total exact after rounding the line to 2 decimals. Schema only: stored values are not recalculated.
+        Idempotent: runs only while the column scale is below 6.
+    -->
+    <changeSet id="425-external-order-lines-unit-scale" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="1">SELECT COUNT(*) FROM information_schema.columns
+                WHERE table_name = 'external_order_lines' AND column_name = 'unit_purchase_net'
+                AND numeric_scale &lt; 6</sqlCheck>
+        </preConditions>
+        <sql dbms="postgresql">ALTER TABLE external_order_lines ALTER COLUMN unit_purchase_net TYPE NUMERIC(18,6)</sql>
+    </changeSet>
+</databaseChangeLog>

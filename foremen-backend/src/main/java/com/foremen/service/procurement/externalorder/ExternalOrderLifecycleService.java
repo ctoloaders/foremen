@@ -109,7 +109,7 @@ public class ExternalOrderLifecycleService {
             if (p.getStatus() != PositionStatus.WITH_BUYER) {
                 throw conflict(ExternalOrderService.POSITION_NOT_PURCHASABLE, p.getId());
             }
-            if (CeilingCheck.exceeds(l.getUnitPurchaseNet(), p.getSalePrice()) && !l.isAboveCeilingAcknowledged()) {
+            if (CeilingCheck.exceeds(l.getUnitPurchaseNet(), p.getSalePrice(), CeilingCheck.saleVatOf(p)) && !l.isAboveCeilingAcknowledged()) {
                 throw conflict(ExternalOrderService.ABOVE_CEILING, p.getId());
             }
         }

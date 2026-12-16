@@ -26,7 +26,7 @@ public class ExternalOrderLineEntity extends BaseEntity {
     @Column(nullable = false, precision = 14, scale = 3)
     private BigDecimal quantity;
 
-    @Column(name = "unit_purchase_net", nullable = false, precision = 14, scale = 2)
+    @Column(name = "unit_purchase_net", nullable = false, precision = 18, scale = 6)
     private BigDecimal unitPurchaseNet;
 
     @ManyToOne(fetch = FetchType.LAZY)

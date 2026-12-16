@@ -170,7 +170,7 @@ public class ExternalOrderController {
                 request.positionIds(), request.sellerByPosition(), request.sellerId(),
                 request.acknowledgedPositionIds(), header,
                 request.quantityByPosition(), request.purchaseNetByPosition(),
-                request.deliveryShareExcludedByPosition())));
+                request.deliveryShareExcludedByPosition(), request.purchaseVatRateByPosition())));
     }
 
     @DeleteMapping("/{id}")
@@ -260,7 +260,8 @@ public class ExternalOrderController {
                                        java.util.Set<Long> acknowledgedPositionIds, @Valid Header header,
                                        java.util.Map<Long, java.math.BigDecimal> quantityByPosition,
                                        java.util.Map<Long, java.math.BigDecimal> purchaseNetByPosition,
-                                       java.util.Map<Long, Boolean> deliveryShareExcludedByPosition) {
+                                       java.util.Map<Long, Boolean> deliveryShareExcludedByPosition,
+                                       java.util.Map<Long, Long> purchaseVatRateByPosition) {
     }
 
     public record CreateRequest(@NotNull Long projectId, @NotNull Long sellerId, Long purchaseRequestId,

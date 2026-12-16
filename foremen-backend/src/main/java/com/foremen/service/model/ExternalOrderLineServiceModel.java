@@ -32,6 +32,8 @@ public class ExternalOrderLineServiceModel {
     private BigDecimal deliveryCostShare;
     /** The position's sale net unit price (the ceiling). */
     private BigDecimal salePrice;
+    /** FOR-11-03 bug-report R5 #17: the sale VAT % of the position (the ceiling is the sale gross). */
+    private BigDecimal saleVatRatePercent;
     private BigDecimal positionQuantity;
     /** Position quantity not covered by lines of OTHER non-cancelled orders (what this line may take). */
     private BigDecimal remainingQuantity;

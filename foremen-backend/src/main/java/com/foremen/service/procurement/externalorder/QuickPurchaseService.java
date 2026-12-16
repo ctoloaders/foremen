@@ -89,20 +89,30 @@ public class QuickPurchaseService {
     public record Request(List<Long> positionIds, Map<Long, Long> sellerByPosition, Long defaultSellerId,
                           Set<Long> acknowledgedPositionIds, Header header,
                           Map<Long, BigDecimal> quantityByPosition, Map<Long, BigDecimal> purchaseNetByPosition,
-                          Map<Long, Boolean> deliveryShareExcludedByPosition) {
+                          Map<Long, Boolean> deliveryShareExcludedByPosition,
+                          Map<Long, Long> purchaseVatRateByPosition) {
+
+        /** Shape before FOR-11-03 bug-report R5 #17: no per-position purchase VAT. */
+        public Request(List<Long> positionIds, Map<Long, Long> sellerByPosition, Long defaultSellerId,
+                       Set<Long> acknowledgedPositionIds, Header header,
+                       Map<Long, BigDecimal> quantityByPosition, Map<Long, BigDecimal> purchaseNetByPosition,
+                       Map<Long, Boolean> deliveryShareExcludedByPosition) {
+            this(positionIds, sellerByPosition, defaultSellerId, acknowledgedPositionIds, header,
+                    quantityByPosition, purchaseNetByPosition, deliveryShareExcludedByPosition, null);
+        }
 
         /** FOR-11-07 shape: no per-position delivery-share exclusion. */
         public Request(List<Long> positionIds, Map<Long, Long> sellerByPosition, Long defaultSellerId,
                        Set<Long> acknowledgedPositionIds, Header header,
                        Map<Long, BigDecimal> quantityByPosition, Map<Long, BigDecimal> purchaseNetByPosition) {
             this(positionIds, sellerByPosition, defaultSellerId, acknowledgedPositionIds, header,
-                    quantityByPosition, purchaseNetByPosition, null);
+                    quantityByPosition, purchaseNetByPosition, null, null);
         }
 
         /** Pre-FOR-11-07 shape: no quantity and price overrides. */
         public Request(List<Long> positionIds, Map<Long, Long> sellerByPosition, Long defaultSellerId,
                        Set<Long> acknowledgedPositionIds, Header header) {
-            this(positionIds, sellerByPosition, defaultSellerId, acknowledgedPositionIds, header, null, null, null);
+            this(positionIds, sellerByPosition, defaultSellerId, acknowledgedPositionIds, header, null, null, null, null);
         }
     }
 
@@ -136,6 +146,8 @@ public class QuickPurchaseService {
                 ? Map.of() : request.purchaseNetByPosition();
         Map<Long, Boolean> excludedByPosition = request.deliveryShareExcludedByPosition() == null
                 ? Map.of() : request.deliveryShareExcludedByPosition();
+        Map<Long, Long> vatByPosition = request.purchaseVatRateByPosition() == null
+                ? Map.of() : request.purchaseVatRateByPosition();
         Map<Long, BigDecimal> coverage = new LinkedHashMap<>();
         if (!quantityByPosition.isEmpty()) {
             for (Object[] row : lineDao.sumQuantityByPositionExcluding(ids, -1L)) {
@@ -174,7 +186,8 @@ public class QuickPurchaseService {
             if (sellerId == null) {
                 throw conflict(SELLER_REQUIRED, p.getId());
             }
-            if (CeilingCheck.exceeds(unitNet(p, netOverride), p.getSalePrice()) && !acknowledged.contains(p.getId())) {
+            if (CeilingCheck.exceeds(unitNet(p, netOverride), p.getSalePrice(), CeilingCheck.saleVatOf(p))
+                    && !acknowledged.contains(p.getId())) {
                 aboveCeiling.add(p.getId());
             }
             groups.computeIfAbsent(sellerId, k -> new ArrayList<>()).add(p);
@@ -205,7 +218,8 @@ public class QuickPurchaseService {
             model.setLines(group.getValue().stream()
                     .map(p -> line(p, acknowledged, quantityByPosition.get(p.getId()),
                             purchaseNetByPosition.get(p.getId()),
-                            Boolean.TRUE.equals(excludedByPosition.get(p.getId()))))
+                            Boolean.TRUE.equals(excludedByPosition.get(p.getId())),
+                            vatByPosition.get(p.getId())))
                     .toList());
             ExternalOrderServiceExtendedModel order = orderService.create(model);
             created.add(new OrderRef(order.getId(), group.getKey(), group.getValue().size()));
@@ -245,18 +259,20 @@ public class QuickPurchaseService {
     }
 
     private static BigDecimal unitNet(PurchasePositionEntity p, BigDecimal override) {
-        return (override != null ? override : p.getPlannedPurchasePrice()).setScale(2, RoundingMode.HALF_UP);
+        return (override != null ? override : p.getPlannedPurchasePrice())
+                .setScale(ExternalOrderService.UNIT_SCALE, RoundingMode.HALF_UP);
     }
 
     private static ExternalOrderLineServiceModel line(PurchasePositionEntity p, Set<Long> acknowledged,
                                                       BigDecimal quantity, BigDecimal netOverride,
-                                                      boolean deliveryShareExcluded) {
+                                                      boolean deliveryShareExcluded, Long purchaseVatRateId) {
         ExternalOrderLineServiceModel l = new ExternalOrderLineServiceModel();
         l.setPositionId(p.getId());
         l.setQuantity(quantity != null ? quantity.setScale(3, RoundingMode.HALF_UP) : p.getQuantity());
         l.setUnitPurchaseNet(unitNet(p, netOverride));
-        // FOR-11-07b bug-report R1 #11: no explicit rate, so the order service applies the 8 % material default.
-        l.setPurchaseVatRateId(null);
+        // FOR-11-03 bug-report R5 #17: the rate the buyer chose (8 % by default in the builder); null lets the
+        // order service apply the position / dictionary default.
+        l.setPurchaseVatRateId(purchaseVatRateId);
         l.setAboveCeilingAcknowledged(acknowledged.contains(p.getId()));
         l.setDeliveryShareExcluded(deliveryShareExcluded);
         return l;

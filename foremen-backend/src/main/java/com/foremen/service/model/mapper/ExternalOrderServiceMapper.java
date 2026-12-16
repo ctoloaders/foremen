@@ -269,10 +269,11 @@ public class ExternalOrderServiceMapper implements ServiceToDaoMapper<ExternalOr
             m.setAboveCeilingAcknowledged(l.isAboveCeilingAcknowledged());
             m.setDeliveryShareExcluded(l.isDeliveryShareExcluded());
             m.setSalePrice(p.getSalePrice());
+            m.setSaleVatRatePercent(CeilingCheck.saleVatOf(p));
             m.setPositionQuantity(p.getQuantity());
             m.setRemainingQuantity(ExternalOrderCoverageValidator.remaining(
                     p.getQuantity(), otherCoverage.get(p.getId())));
-            m.setAboveCeiling(CeilingCheck.exceeds(l.getUnitPurchaseNet(), p.getSalePrice()));
+            m.setAboveCeiling(CeilingCheck.exceeds(l.getUnitPurchaseNet(), p.getSalePrice(), CeilingCheck.saleVatOf(p)));
             m.setMaterialLabel(com.foremen.service.procurement.PositionLabel.of(p,
                     !"ru".equalsIgnoreCase(org.springframework.context.i18n.LocaleContextHolder.getLocale().getLanguage())));
             result.add(m);

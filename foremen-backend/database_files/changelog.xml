@@ -1144,4 +1144,6 @@
     <include file="database_files/changesets/423-supersede-stale-client-suggestions.xml"/>
     <!-- FOR-11-05 bug-report Round 4 (#1): goods_receipts.line_reduced. -->
     <include file="database_files/changesets/424-goods-receipts-line-reduced.xml"/>
+    <!-- FOR-11-03 bug-report Round 5 (#17): unit purchase price with 6 decimals. -->
+    <include file="database_files/changesets/425-external-order-lines-unit-scale.xml"/>
 </databaseChangeLog>

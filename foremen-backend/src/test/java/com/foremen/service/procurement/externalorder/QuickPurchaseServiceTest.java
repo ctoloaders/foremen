@@ -227,7 +227,8 @@ class QuickPurchaseServiceTest {
 
         var lines = createdModels(1).get(0).getLines();
         assertThat(lines.get(0).getQuantity()).isEqualByComparingTo("1.500");
-        assertThat(lines.get(0).getUnitPurchaseNet()).isEqualByComparingTo("42.51");
+        // FOR-11-03 bug-report R5 #17: the unit price keeps 6 decimals.
+        assertThat(lines.get(0).getUnitPurchaseNet()).isEqualByComparingTo("42.505");
         // the position without an override keeps the whole quantity and the planned price
         assertThat(lines.get(1).getQuantity()).isEqualByComparingTo("4");
         assertThat(lines.get(1).getUnitPurchaseNet()).isEqualByComparingTo("50.00");

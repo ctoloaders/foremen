@@ -147,3 +147,40 @@ Note: the recorded gdrive-import 404s (`/api/projects/32/import/gdrive/current`)
 - #12: new `PUT /api/external-orders/{id}/delivery-dates` (any status but CANCELLED; ship after delivery -> 400 `error.externalOrder.deliveryDates.order`; PL + RU messages; ABAC test updated). A "Dostawa" panel on sent orders edits the dates and shows the delivery's carrier, tracking and ETA with "Zmień przewoźnika i ETA" (shipment update). Upcoming deliveries now include positions on a shipment without any date (undated group). Browser: dates saved and shown 17.12 / 19.12; carrier UPS -> DPD saved; position 5233 (PARTIALLY_RECEIVED, no date) is now in `/api/purchase-positions/upcoming`.
 - #13: "Planowana data dostawy" is required (marked "*", "Pole wymagane", no request) in the new-delivery dialog and the shipment form. Browser: submit without a date showed the field error. Left `[~]`: the server does not reject a missing date yet; every integration test and the shipment API create shipments without one, so the server rule needs your decision.
 - Tests: external-order, ABAC, upcoming and mapper backend tests green; frontend vitest green (shipments tests now fill the date).
+
+## Round 5 (2026-12-17)
+
+Screen URLs: https://dev.foremen.eu/deliveries/external-orders/2 (item 12), https://dev.foremen.eu/deliveries/board?order=4 (item 17).
+
+- [x] 12. The tracking number is a link to the carrier's tracking page, opened in a new tab, when the carrier and the number are known (item 12, round 2)
+  - Triage: observed, the Round 4 "Dostawa" panel and the supply drawer show the tracking number as plain text. Expected, when the shipment has a carrier and a tracking number, the number is an `<a target="_blank" rel="noopener noreferrer">` to the carrier's tracking page. The backend already builds that URL (`UpcomingDeliveriesService.trackingPageUrl`, `CarrierTrackingRegistry`; `OTHER` uses the shipment's own `trackingUrl`). Layer: both: expose the tracking page URL on `ShipmentDto` (if it is not there yet) and render it in `OrderDeliveryPanel.tsx`, `SupplyDrawer.tsx` (shipment row), `DeliveryDrawer.tsx`. Without a known URL the number stays text.
+  - _Requirements: FOR-11-04 R12 (tracking), FOR-11-03 (external order)_
+  - _Depends on: none_
+- [x] 17. The supply amount is the invoice amount: the buyer's line totals plus the delivery cost, with no rounding artifacts and no VAT added on top (item 17)
+  - Triage: observed on order #4: the buyer typed 1000 for the first line and 1500 for the second plus 100 delivery; the drawer shows "2599,99 · opłacono 2543,13 z 3197,99". Cause, two things: (a) the supply builder takes the typed amount as the line total and sends `unitPurchaseNet = total / quantity` rounded to 2 places, so a line of e.g. 3 units becomes 333,33 x 3 = 999,99; (b) the typed amounts are treated as net and 23 % VAT is added on top (lines 2499,99 x 1,23 + delivery 100 x 1,23 = 3197,99), so "do zapłaty" is far above the invoice. Expected: the amounts the buyer types are what the supplier invoice says (gross, VAT included); the supply's amount to pay = Σ typed line amounts + delivery = the invoice total; the line total is kept exactly (no unit rounding drift).
+  - Open questions (need your answer before coding): (1) you expect 2700, but 1000 + 1500 + 100 = 2600: is there a third amount (another line, extra, or delivery 200), or should it read 2600? (2) confirm the typed amounts are gross (as on the invoice); the net for margins is then gross / (1 + VAT of the line). (3) existing orders: recompute stored lines, or apply only to new / edited ones (default: new and edited).
+  - Layer: both. Backend: store the line total (or a unit price with 4+ decimals) and treat the purchase amounts as gross; `ExternalOrderMath` payable = Σ line gross + delivery gross; the ledger "paid" check (R16) compares against that; positions' purchase price derived net. Frontend: `delivery-chain/lib/supplyBuilder.ts` (no total / qty rounding), the supply drawer / board / pay dialog labels ("netto" -> amount to pay). Feature-sized: it changes the money model of external orders (FOR-11-03 R11.5) and the proforma / margin numbers that read the purchase price; say if you want it as its own spec.
+  - _Requirements: FOR-11-03 R11.5 (order totals), R16 (paid)_
+  - _Depends on: none_
+  - Decisions (2026-12-17, reporter): (1) the expected total is 2600 (1000 + 1500 + 100). (2) The buyer enters NET amounts; the input must say so explicitly. The purchase VAT is usually 8 %, the default of a supply line becomes 8 % (changeable per line). The ceiling is: purchase net + delivery net must not exceed the proforma total, which is gross (material VAT + delivery VAT); per unit: purchase net <= sale net x (1 + sale VAT). Everywhere an amount is shown, show net, VAT % and gross. (3) No recalculation of existing orders.
+  - Plan: unit purchase price stored with 6 decimals (`external_order_lines.unit_purchase_net` NUMERIC(14,2) -> NUMERIC(18,6), schema only) so a typed line total survives exactly; `from-positions` takes `purchaseVatRateByPosition`; the builder sends the 8 % rate by default; `CeilingCheck` compares with the sale gross; builder, supply drawer, board header and pay dialog show net / VAT / gross.
+- [x] V5. Validate Round 5 in the browser
+  - _Depends on: 12, 17_
+
+## Parallel execution plan (waves) - Round 5
+
+- **Wave 1 (parallel):** 12, 17 - different files (17 touches the money model; 12 only the shipment links).
+- **Wave 2:** V5.
+
+Note: the recorded 409 (link to order #2 not linkable in its status), the gdrive 404s and the 401s (expired session) are not part of these items.
+
+## Round 5 - fixes and validation (2026-12-17)
+
+- #12: the tracking number on the order page ("Dostawa" panel) is a link to the carrier's tracking page (`ShipmentDto.trackingPageUrl`, or the shipment's own URL for "other"), `target="_blank"`; the supply drawer adds "śledź u przewoźnika ↗" next to the shipment. The delivery document already linked it. Browser (local, order #721, DPD 34353453): link present on both, opens tracktrace.dpd.com.pl in a new tab.
+- #17:
+  - Unit purchase price stored with 6 decimals (changeset 425, `NUMERIC(18,6)`, schema only); the builder sends total / quantity unrounded, so a typed line total stays exact.
+  - Supply lines take 8 % purchase VAT by default and the buyer can change it per line (`from-positions` accepts `purchaseVatRateByPosition`). The input is labelled "Kwota zakupu netto (cała pozycja)" and each line shows VAT and gross.
+  - The ceiling / limit is the client's gross (sale net x (1 + sale VAT)): `CeilingCheck` server side, the builder, the picker and the draft grid ("Limit: cena dla klienta netto + VAT = brutto", shown as net + VAT % = gross). The builder margin is that gross minus purchase net and delivery net.
+  - Supply drawer, board card and pay dialog show "netto · VAT % (dostawa %) · brutto".
+  - Browser (local, project 2): two lines typed 1000 (3 units) and 1500 plus 100 delivery -> builder "Koszt własny 2600,00", "Do zapłaty brutto 2823,00"; the stored order #724 has lines net 2500,00 (1000,00 exactly, unit 333,333333), VAT 8 %, lines gross 2700,00, delivery 100 net / 123 gross, payable 2823,00; the drawer shows "netto 2600,00 · VAT 8% (dostawa 23%) · brutto 2823,00". Test order deleted afterwards.
+- Tests: external-order backend tests (ceiling with sale VAT, 6-decimal unit) and the frontend delivery-chain / external-orders / purchase-planner / shipments suites green.

@@ -98,6 +98,8 @@ public class ExternalOrderService implements ProjectScopedService<ExternalOrderS
 
     /** The VAT rate a purchase falls back to when neither the line nor the position names one (R12.5). */
     static final BigDecimal DEFAULT_PURCHASE_VAT_PERCENT = new BigDecimal("23");
+    /** Scale of a stored unit purchase price (FOR-11-03 bug-report R5 #17). */
+    public static final int UNIT_SCALE = 6;
     /** FOR-11-07b bug-report R1 #11: material lines of a supply default to 8 % (the delivery keeps 23 %). */
 
     private static final Set<String> CLEARABLE_PROPERTIES =
@@ -401,8 +403,9 @@ public class ExternalOrderService implements ProjectScopedService<ExternalOrderS
             }
             BigDecimal quantity = in.getQuantity().setScale(3, RoundingMode.HALF_UP);
             ExternalOrderCoverageValidator.check(p.getQuantity(), otherCoverage.get(p.getId()), quantity);
-            BigDecimal unitNet = in.getUnitPurchaseNet().setScale(2, RoundingMode.HALF_UP);
-            if (CeilingCheck.exceeds(unitNet, p.getSalePrice()) && !in.isAboveCeilingAcknowledged()) {
+            // FOR-11-03 bug-report R5 #17: 6 decimals so a typed line total (unit x quantity) stays exact.
+            BigDecimal unitNet = in.getUnitPurchaseNet().setScale(UNIT_SCALE, RoundingMode.HALF_UP);
+            if (CeilingCheck.exceeds(unitNet, p.getSalePrice(), CeilingCheck.saleVatOf(p)) && !in.isAboveCeilingAcknowledged()) {
                 throw conflict(ABOVE_CEILING, p.getId());
             }
             ExternalOrderLineEntity line = new ExternalOrderLineEntity();

@@ -141,6 +141,10 @@ class ExternalOrderPureRulesTest {
         assertThat(CeilingCheck.exceeds(bd("10.00"), bd("10.00"))).isFalse();
         assertThat(CeilingCheck.exceeds(bd("10.01"), bd("10.00"))).isTrue();
         assertThat(CeilingCheck.exceeds(bd("9.99"), bd("10.0"))).isFalse();
+        // FOR-11-03 bug-report R5 #17: with the sale VAT the ceiling is the sale gross.
+        assertThat(CeilingCheck.exceeds(bd("10.80"), bd("10.00"), bd("8"))).isFalse();
+        assertThat(CeilingCheck.exceeds(bd("10.81"), bd("10.00"), bd("8"))).isTrue();
+        assertThat(CeilingCheck.exceeds(bd("10.01"), bd("10.00"), null)).isTrue();
         assertThat(CeilingCheck.exceeds(bd("10.00"), null)).isFalse();
         assertThat(CeilingCheck.exceeds(null, bd("1"))).isFalse();
         assertThat(CeilingCheck.exceeds(bd("0"), bd("0"))).isFalse();
