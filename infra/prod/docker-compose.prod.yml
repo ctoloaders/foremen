@@ -67,6 +67,9 @@ services:
       FOREMEN_OCR_LLM_API_KEY: ${FOREMEN_OCR_LLM_API_KEY:-}
       FOREMEN_BOT_IDENTITY_SECRET: ${FOREMEN_BOT_IDENTITY_SECRET}
       FOREMEN_BOT_SITE_KEY: ${FOREMEN_BOT_SITE_KEY:-}
+      # FOR-05-04b Google Drive import: the VM service account has the drive.readonly scope (ADC off
+      # the metadata server, no key file). Share Drive folders with foremen-dev-vm@ (Viewer).
+      FOREMEN_GDRIVE_IMPORT_ENABLED: ${FOREMEN_GDRIVE_IMPORT_ENABLED:-true}
       FINTABLE_ENABLED: ${FINTABLE_ENABLED:-false}
       FINTABLE_API_TOKEN: ${FINTABLE_API_TOKEN:-}
       FINTABLE_TOKEN_EXPIRES_ON: ${FINTABLE_TOKEN_EXPIRES_ON:-}
