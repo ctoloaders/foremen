@@ -309,6 +309,23 @@ class ProjectServiceProjectionTest {
         assertThat(dto.id()).isEqualTo(PROJECT_ID);
     }
 
+    @Test
+    @DisplayName("FOR-05-04c bug-report R1 #15: imported is true for staff on an imported project, false for a CLIENT")
+    void importedFlagFollowsSourceFileAndHidesFromClient() throws Exception {
+        ProjectEntity project = projectWithTeam();
+        project.setSourceFileId("drive-file-1");
+
+        authenticate("1", "ROLE_MANAGER");
+        assertThat(invokeToReadDto(project).imported()).isTrue();
+
+        authenticate("1", "ROLE_CLIENT");
+        assertThat(invokeToReadDto(project).imported()).isFalse();
+
+        authenticate("1", "ROLE_MANAGER");
+        project.setSourceFileId(null);
+        assertThat(invokeToReadDto(project).imported()).isFalse();
+    }
+
     // --- creation restriction with rollback (Req 26 via createProject) -------
 
     private static CreateProjectRequest requestWithMember(Long userId, Long projectRoleId, Long workerTypeId) {

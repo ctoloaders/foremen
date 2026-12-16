@@ -53,7 +53,9 @@ public record ProjectReadDto(
         /** FOR-11-06b: true when {@link #workExecutorBankAccountId} is set. */
         boolean bankAccountResolved,
         /** FOR-11-06b: the accounts of the project's executor; ADMIN and MANAGER callers only. */
-        List<ProjectExecutorBankAccountDto> executorBankAccounts
+        List<ProjectExecutorBankAccountDto> executorBankAccounts,
+        /** FOR-05-04c bug-report R1 #15: the project was created by a Drive import (source file set); staff only. */
+        boolean imported
 ) {
     /** The shape before FOR-11-06b, for callers that do not carry the account choice. */
     public ProjectReadDto(Long id, String name, String address, String googlePlaceId, String formattedAddress,
@@ -64,6 +66,6 @@ public record ProjectReadDto(
                           Long workExecutorId) {
         this(id, name, address, googlePlaceId, formattedAddress, latitude, longitude, area, startDate, endDate,
                 status, members, clients, client, bankAccount, vatRateId, packageApplied, offerPackageId,
-                workExecutorId, null, false, null);
+                workExecutorId, null, false, null, false);
     }
 }

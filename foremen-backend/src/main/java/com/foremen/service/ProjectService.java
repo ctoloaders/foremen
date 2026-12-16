@@ -571,7 +571,9 @@ public class ProjectService
                         ? null : entity.getWorkExecutorBankAccount().getId(),
                 entity != null && entity.getWorkExecutorBankAccount() != null,
                 (entity != null && (callerHasRole("ADMIN") || callerHasRole("MANAGER")))
-                        ? executorBankAccountOptions(entity) : null);
+                        ? executorBankAccountOptions(entity) : null,
+                !clientCaller && entity != null && entity.getSourceFileId() != null
+                        && !entity.getSourceFileId().isBlank());
     }
 
     /** The accounts of the project's executor with masked numbers (FOR-11-06b); empty without an executor. */
