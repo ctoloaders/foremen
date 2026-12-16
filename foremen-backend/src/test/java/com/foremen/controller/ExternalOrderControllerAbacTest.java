@@ -60,6 +60,7 @@ class ExternalOrderControllerAbacTest {
         Map<String, String> expected = Map.ofEntries(
                 Map.entry("find", "READ"), Map.entry("findById", "READ"), Map.entry("create", "CREATE"),
                 Map.entry("createFromPositions", "CREATE"), Map.entry("setPaymentLink", "UPDATE"),
+                Map.entry("setDeliveryDates", "UPDATE"),
                 Map.entry("update", "UPDATE"), Map.entry("replaceLines", "UPDATE"),
                 Map.entry("replaceDocuments", "UPDATE"), Map.entry("delete", "DELETE"),
                 Map.entry("send", "UPDATE"), Map.entry("cancel", "UPDATE"),

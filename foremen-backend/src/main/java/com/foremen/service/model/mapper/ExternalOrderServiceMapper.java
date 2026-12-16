@@ -92,6 +92,8 @@ public class ExternalOrderServiceMapper implements ServiceToDaoMapper<ExternalOr
         ExternalOrderServiceModel target = new ExternalOrderServiceModel();
         fillHeader(source, target);
         fillTotals(source, target, loadLines(source));
+        BigDecimal ledgerPaid = source.getId() == null ? null : linkDao.sumAmountByExternalOrderId(source.getId());
+        target.setLedgerPaidGross(ledgerPaid == null ? BigDecimal.ZERO.setScale(2) : ledgerPaid);
         extrasAssembler.enrich(List.of(target));
         return target;
     }
@@ -109,6 +111,12 @@ public class ExternalOrderServiceMapper implements ServiceToDaoMapper<ExternalOr
                 byOrder.computeIfAbsent(l.getExternalOrder().getId(), k -> new ArrayList<>()).add(l);
             }
         }
+        Map<Long, BigDecimal> paidByOrder = new HashMap<>();
+        if (!ids.isEmpty()) {
+            for (Object[] row : linkDao.sumAmountByExternalOrderIds(ids)) {
+                paidByOrder.put((Long) row[0], (BigDecimal) row[1]);
+            }
+        }
         List<ExternalOrderServiceModel> result = new ArrayList<>(sources.size());
         for (ExternalOrderEntity s : sources) {
             if (s == null) {
@@ -118,6 +126,7 @@ public class ExternalOrderServiceMapper implements ServiceToDaoMapper<ExternalOr
             ExternalOrderServiceModel target = new ExternalOrderServiceModel();
             fillHeader(s, target);
             fillTotals(s, target, byOrder.getOrDefault(s.getId(), List.of()));
+            target.setLedgerPaidGross(paidByOrder.getOrDefault(s.getId(), BigDecimal.ZERO.setScale(2)));
             result.add(target);
         }
         extrasAssembler.enrich(result.stream().filter(java.util.Objects::nonNull).toList());

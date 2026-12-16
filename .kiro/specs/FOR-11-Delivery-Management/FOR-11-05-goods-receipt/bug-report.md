@@ -123,3 +123,25 @@ Screen URL: https://dev.foremen.eu/deliveries/receipt?position=47&project=32&shi
 - #1: a MISSING receipt on a shipment now reduces that shipment line (removed at zero, shipment closed when it has no lines or all lines are resolved). Changeset 424 adds `goods_receipts.line_reduced`; the ledger adds reduced units back to the shipped total so its numbers do not change, and per-line "resolved" sums skip them. Void restores the line. `to-receive` returns `missingQuantity`; the card shows "Było X, zostało Y". Re-delivery keeps the order of the origin shipment.
 - API check on local data (project 2, shipment 1138): MISSING 1 of 2 -> line 2 -> 1, re-delivery created, ledger unchanged; MISSING of the rest -> line removed; void -> line back, re-delivery cancelled, ledger consistent. Backend tests for receipts, shipments and approvals green. Browser (`/deliveries/receipt?project=2&shipment=1138`): the card of the reduced line shows "W tej dostawie: 1 szt." and "Było: 2 szt., zostało: 1 szt."; the re-delivery #1141 is a separate group.
 - A shipment closed because its last line was resolved stays closed after a void (as before).
+
+## Round 5 (2026-12-16)
+
+Screen URL: https://dev.foremen.eu/deliveries/receipt?position=42&project=32&shipment=5
+
+- [x] 14. See the receipt and all linked deliveries; show the receipt history in the delivery document (item 14)
+  - Triage: observed, the history row ("Brak 1 szt. ...", `history-row-6`) is a flat list of events; the linked deliveries (the ones received fine, and the re-delivery planned automatically after a partial receipt) are not shown, and the delivery document (shipment drawer) has no receipt history. Expected: (a) in the receipt history, each event shows its delivery and, for a partial receipt, the automatically planned re-delivery with its status and ETA, both linked; (b) the shipment document lists the full receipt history of that delivery: every operation with kind, quantity, author, date, comment and photos. Layer: both. Backend: the receipt DTO needs `redeliveryShipmentIds` (shipments with `originReceiptId`), the shipment read needs its receipts (the list endpoint already filters by `shipmentId`). Frontend: `goods-receipt/components/ReceiptHistory.tsx`, the shipment drawer in `delivery-chain/components/drawers`. Feature-sized in part (new section in the delivery document); say if you want it split into a spec.
+  - _Requirements: FOR-11-05 R9, R10_
+  - _Depends on: none_
+- [x] V5. Validate Round 5 in the browser
+  - _Depends on: 14_
+
+## Parallel execution plan (waves) - Round 5
+
+- **Wave 1:** 14.
+- **Wave 2:** V5.
+
+## Round 5 - fixes and validation (2026-12-16)
+
+- #14: `GoodsReceiptDto` carries `shipment` (the delivery of the event) and `redeliveries` (shipments created from it, one batch query `findByOriginReceiptIdIn`). The receipt history shows both as links that open the delivery document. The delivery document (`DeliveryDrawer`) has a "Historia odbioru" section with every event of that delivery (kind, quantity, author, date, comment, photos, voids, re-deliveries). The receipt page mounts the document drawer.
+- Browser (local, project 2, position 5233): history rows show "Dostawa #1138 · Doręczona · ETA 10.12.2026" and "Ponowna dostawa (automatyczna) #1142 · Utworzona" (#1143 · Anulowana for the voided one); clicking the delivery opened its document with the receipt history listed.
+- Side effect to know: on the receipt page the drawer uses the `shipment` URL parameter, which is also the page's shipment filter, so opening a delivery also filters the list to it.

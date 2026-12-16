@@ -23,8 +23,6 @@ public class ExternalOrderServiceExtendedModel extends ExternalOrderServiceModel
     // --- derived, output only ---
     /** R24.5: proformas of the order's positions through ACTIVE proforma lines. */
     private List<ExternalOrderProformaRefServiceModel> proformas;
-    /** Σ {@code EXTERNAL_ORDER_PAYMENT} link amounts (R11.5). */
-    private BigDecimal ledgerPaidGross;
     /** R16.2: at least one document and every document paid. */
     private boolean documentsPaid;
 }

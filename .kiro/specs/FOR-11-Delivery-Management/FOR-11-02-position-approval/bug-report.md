@@ -212,3 +212,27 @@ Screen URL: https://dev.foremen.eu/projects/32/positionApprovals (also `?positio
 - #4 (link in a new tab in `ApprovalHistory`) and #5 ("Wariant końcowy" block in `DecideOnBehalfDialog`): implemented, type-checked, vitest green. Not checked in the browser: no local position has an open round with options.
 
 Browser follow-up (local, project 1096): after an analog round was proposed and accepted on behalf, the "Decyzja klienta zapisana przez menedżera" dialog showed the "Wariant końcowy" block (model, producer, price 100,00, link). The material card history (`?position=900002`) lists the product link of each round (`Otwórz link: ...`), rendered as `<a target="_blank" rel="noopener noreferrer">`.
+
+## Round 6 (2026-12-16)
+
+Screen URL: https://dev.foremen.eu/projects/32/positionApprovals. Follow-up of Round 5 #2 (session item 2), rejected in the browser.
+
+- [x] 1. "Accept" on a client suggestion takes the client's variant as the main one; the dialog opens only when no price is known (item 2, round 2)
+  - Triage: observed, "Akceptuj" always opens the full analog dialog (material search, shop price, comment), which reads as "open the analog search". Expected, accepting means "choose the variant the client suggested": one click moves the position to ready-for-proforma. Only when the suggestion has no price (a link-only suggestion; a catalog pick has an indicative net) a small dialog opens: a mini card of the client's variant (picture, model, link) and one price field the manager fills in by hand (shop gross; net and client price follow the Round 5 #3 rule). No material search, no deadline, no comment field to fill (a default comment is sent). Layer: both. Frontend: `SuggestionsInbox.tsx`, `ProposeAnalogDialog.tsx` (accept mode becomes a new small `AcceptSuggestionDialog`), a direct accept path for priced suggestions. Backend: `PositionApprovalService.acceptSuggestion` needs the suggestion's own material (a link-only suggestion has none: create the project material from the link, as the client-link import does) and the picture for the mini card (suggestion DTO `photoUrl`). Open question: for a link-only suggestion, is the model name taken from the page (existing link import) or typed by the manager; default is the link import with a typed fallback.
+  - _Requirements: FOR-11-02 R19.6_
+  - _Depends on: none_
+- [x] V6. Validate Round 6 in the browser
+  - Priced catalog suggestion: one click, position goes to ready-for-proforma. Link-only suggestion: mini card with picture and link, price entered, accepted.
+  - _Depends on: 1_
+
+## Parallel execution plan (waves) - Round 6
+
+- **Wave 1:** 1.
+- **Wave 2:** V6.
+
+## Round 6 - fixes and validation (2026-12-16)
+
+- #1: "Akceptuj" no longer opens the analog search. A suggestion with a known price (a catalog pick with an indicative net) is accepted in one click (`acceptSuggestion` with that material and net; purchase = net x 1.23). Only a bare link opens `AcceptSuggestionDialog`: the link is read with the existing staff import (`/api/project-materials/ai/import`), a mini card shows the picture, model, link and the client's comment, and one field takes the shop gross (prefilled when the page has a price); net and client price are shown. If the page cannot be read, "Wybierz materiał ręcznie" opens the full dialog in accept mode. No backend change.
+- Browser (local, project 1096): catalog suggestion 3260 -> one click, no dialog; position 900001 ACCEPTED at 80,00, analog round 3261 ACCEPTED on behalf. Link suggestion 3259 (bel-pol.pl) -> mini card with model "Panele podłogowe Dąb Predaia miodowy 8 mm AC4, 1783831", link and comment, price 149,51 prefilled, "Netto 121,55 · dla klienta 131,27"; accepted -> position 900002 ACCEPTED at 121,55.
+- The import returned no picture for that page locally, so the card showed the empty placeholder; the picture appears when the import finds one.
+- Vitest: PurchasesApprovals covers both paths.

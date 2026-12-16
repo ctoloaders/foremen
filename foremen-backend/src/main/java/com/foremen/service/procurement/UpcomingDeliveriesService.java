@@ -50,6 +50,10 @@ public class UpcomingDeliveriesService {
     static final Set<PositionStatus> STAGES = EnumSet.of(PositionStatus.WITH_BUYER, PositionStatus.ORDERED,
             PositionStatus.SUPPLIER_PAID, PositionStatus.IN_DELIVERY, PositionStatus.PARTIALLY_RECEIVED);
 
+    /** Stages in which a position sits on a shipment; listed even without a planned date. */
+    static final Set<PositionStatus> ON_SHIPMENT = EnumSet.of(PositionStatus.IN_DELIVERY,
+            PositionStatus.PARTIALLY_RECEIVED);
+
     private final EntityManager entityManager;
     private final ProcurementProjectAccess projectAccess;
     private final CarrierTrackingRegistry trackingRegistry;
@@ -88,8 +92,11 @@ public class UpcomingDeliveriesService {
                 + "LEFT JOIN FETCH p.actualMaterial am LEFT JOIN FETCH am.producer "
                 + "JOIN FETCH p.unit u "
                 + "LEFT JOIN FETCH p.purchaseRequest "
-                + "WHERE p.status IN :stages AND p.plannedDeliveryDate IS NOT NULL "
-                + "AND p.plannedDeliveryDate <= :limit ");
+                // FOR-11-03 bug-report R4 #12: a position already on a shipment but without any date is listed
+                // too (undated group), so a shipment without dates does not disappear from planned deliveries.
+                + "WHERE p.status IN :stages AND ((p.plannedDeliveryDate IS NOT NULL "
+                + "AND p.plannedDeliveryDate <= :limit) OR (p.plannedDeliveryDate IS NULL "
+                + "AND p.status IN :onShipment)) ");
         if (shipmentId != null) {
             jpql.append("AND p.id IN (SELECT sl.position.id FROM ShipmentLineEntity sl "
                     + "WHERE sl.shipment.id = :shipmentId) ");
@@ -97,10 +104,12 @@ public class UpcomingDeliveriesService {
         if (projectIds != null) {
             jpql.append("AND pr.id IN :projectIds ");
         }
-        jpql.append("ORDER BY p.plannedDeliveryDate, pr.name, p.id");
+        jpql.append("ORDER BY CASE WHEN p.plannedDeliveryDate IS NULL THEN 1 ELSE 0 END, p.plannedDeliveryDate, "
+                + "pr.name, p.id");
         var query = entityManager.createQuery(jpql.toString(), PurchasePositionEntity.class)
                 .setParameter("stages", STAGES)
-                .setParameter("limit", limit);
+                .setParameter("limit", limit)
+                .setParameter("onShipment", ON_SHIPMENT);
         if (projectIds != null) {
             query.setParameter("projectIds", projectIds);
         }
@@ -182,7 +191,7 @@ public class UpcomingDeliveriesService {
         return new UpcomingDeliveryDto(
                 p.getId(), p.getProject().getId(), p.getProject().getName(), m == null ? PositionLabel.of(p, pl) : m.getModel(), producer,
                 p.getQuantity(), unitName, p.getPlannedDeliveryDate(), p.getStatus(),
-                p.getPlannedDeliveryDate().isBefore(today),
+                p.getPlannedDeliveryDate() != null && p.getPlannedDeliveryDate().isBefore(today),
                 p.getPurchaseRequest() == null ? null : p.getPurchaseRequest().getId(),
                 s == null ? null : s.getId(),
                 s == null ? null : s.getStatus(),

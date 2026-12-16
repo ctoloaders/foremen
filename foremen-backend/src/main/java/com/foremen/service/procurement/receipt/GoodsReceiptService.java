@@ -818,6 +818,11 @@ public class GoodsReceiptService {
         };
     }
 
+    private static GoodsReceiptDto.ShipmentRef shipmentRef(ShipmentEntity s) {
+        return new GoodsReceiptDto.ShipmentRef(s.getId(), s.getStatus(), s.getEtaDate(), s.getCarrierCode(),
+                s.getTrackingNumber());
+    }
+
     private List<GoodsReceiptDto> toDtos(List<GoodsReceiptEntity> rows) {
         if (rows.isEmpty()) {
             return List.of();
@@ -838,6 +843,11 @@ public class GoodsReceiptService {
         if (!delegationIds.isEmpty()) {
             delegationDao.findAllById(delegationIds).forEach(d -> delegationsById.put(d.getId(), d));
         }
+        Map<Long, List<GoodsReceiptDto.ShipmentRef>> redeliveries = new HashMap<>();
+        for (ShipmentEntity s : shipmentDao.findByOriginReceiptIdIn(
+                rows.stream().map(GoodsReceiptEntity::getId).toList())) {
+            redeliveries.computeIfAbsent(s.getOriginReceiptId(), k -> new ArrayList<>()).add(shipmentRef(s));
+        }
         List<GoodsReceiptDto> result = new ArrayList<>();
         for (GoodsReceiptEntity r : rows) {
             GoodsReceiptDelegationEntity d = r.getDelegationId() == null ? null
@@ -852,7 +862,9 @@ public class GoodsReceiptService {
                     r.getVoidedAt(), r.getVoidedBy() == null ? null : r.getVoidedBy().getName(), r.getVoidReason(),
                     media.getOrDefault(r.getId(), List.of()), allowedToChange, allowedToChange,
                     r.getDelegationId(),
-                    d == null || d.getDelegatedBy() == null ? null : d.getDelegatedBy().getName()));
+                    d == null || d.getDelegatedBy() == null ? null : d.getDelegatedBy().getName(),
+                    r.getShipment() == null ? null : shipmentRef(r.getShipment()),
+                    redeliveries.getOrDefault(r.getId(), List.of())));
         }
         return result;
     }

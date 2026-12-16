@@ -54,6 +54,8 @@ public class ExternalOrderLifecycleService {
     static final String CANCEL_HAS_PAYMENTS = "error.externalOrder.cancel.hasPayments";
     static final String CANCEL_POSITIONS_IN_DELIVERY = "error.externalOrder.cancel.positionsInDelivery";
     static final String PAYMENT_LINK_LOCKED = "error.externalOrder.paymentLink.locked";
+    static final String DELIVERY_DATES_LOCKED = "error.externalOrder.deliveryDates.locked";
+    static final String DELIVERY_DATES_ORDER = "error.externalOrder.deliveryDates.order";
     static final int MAX_TEXT_LENGTH = 500;
 
     private final EntityManager entityManager;
@@ -245,6 +247,33 @@ public class ExternalOrderLifecycleService {
             events.publishEvent(new ExternalOrderPaymentLinkChangedEvent(
                     id, order.getProject().getId(), currentUserId()));
         }
+        return mapper.toServiceExtendedModel(order);
+    }
+
+    /**
+     * FOR-11-03 bug-report R4 #12: the planned ship and delivery dates stay editable after the order left DRAFT
+     * (they are planning data, not content); refused only on a cancelled order. Ship date after delivery is a 400.
+     */
+    @Transactional
+    public ExternalOrderServiceExtendedModel setDeliveryDates(Long id, java.time.LocalDate ship,
+                                                             java.time.LocalDate delivery) {
+        ExternalOrderEntity order = lock(id);
+        if (order.getStatus() == ExternalOrderStatus.CANCELLED) {
+            throw new ForemenApiException(HttpStatus.CONFLICT, DELIVERY_DATES_LOCKED);
+        }
+        if (ship != null && delivery != null && ship.isAfter(delivery)) {
+            throw new ForemenApiException(HttpStatus.BAD_REQUEST, DELIVERY_DATES_ORDER)
+                    .withField("expectedDeliveryDate");
+        }
+        if (java.util.Objects.equals(order.getExpectedShipDate(), ship)
+                && java.util.Objects.equals(order.getExpectedDeliveryDate(), delivery)) {
+            return mapper.toServiceExtendedModel(order);
+        }
+        String before = orderService.serializeEntity(order);
+        order.setExpectedShipDate(ship);
+        order.setExpectedDeliveryDate(delivery);
+        entityManager.flush();
+        orderService.saveAuditWithSnapshot(before, order, "UPDATE");
         return mapper.toServiceExtendedModel(order);
     }
 

@@ -143,6 +143,16 @@ public class ExternalOrderController {
         return ResponseEntity.ok(lifecycleService.setPaymentLink(id, request.paymentLink()));
     }
 
+    /** FOR-11-03 bug-report R4 #12: planned ship / delivery dates, editable in every status but CANCELLED. */
+    @PutMapping("/{id}/delivery-dates")
+    @RequiresPermission(resource = RESOURCE, operation = UPDATE)
+    @Operation(summary = "Set the planned ship and delivery dates of an order")
+    public ResponseEntity<ExternalOrderServiceExtendedModel> setDeliveryDates(
+            @PathVariable Long id, @RequestBody DeliveryDatesRequest request) {
+        return ResponseEntity.ok(lifecycleService.setDeliveryDates(id, request.expectedShipDate(),
+                request.expectedDeliveryDate()));
+    }
+
     @PostMapping("/from-positions")
     @RequiresPermission(resource = RESOURCE, operation = CREATE)
     @Operation(summary = "Quick purchase: one DRAFT order per seller from WITH_BUYER positions of one project")
@@ -238,6 +248,9 @@ public class ExternalOrderController {
     }
 
     /** Body of {@code PUT /{id}/payment-link}; {@code null} or blank clears the link. */
+    public record DeliveryDatesRequest(LocalDate expectedShipDate, LocalDate expectedDeliveryDate) {
+    }
+
     public record PaymentLinkRequest(@Size(max = 1000) String paymentLink) {
     }
 

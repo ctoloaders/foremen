@@ -31,5 +31,15 @@ public record GoodsReceiptDto(
         boolean canVoid,
         boolean canEditMedia,
         Long delegationId,
-        String delegatedByName) {
+        String delegatedByName,
+        ShipmentRef shipment,
+        List<ShipmentRef> redeliveries) {
+
+    /**
+     * FOR-11-05 bug-report R5 #14: the delivery the event was recorded on, and the re-deliveries planned
+     * automatically because of it (missing / door return).
+     */
+    public record ShipmentRef(Long id, com.foremen.dao.model.ShipmentStatus status, java.time.LocalDate etaDate,
+                              String carrierCode, String trackingNumber) {
+    }
 }

@@ -43,6 +43,11 @@ public interface BankTransactionLinkDao extends AdminDao<BankTransactionLinkEnti
             + "WHERE l.procurementDocument.id = :documentId")
     BigDecimal sumAmountByProcurementDocumentId(@Param("documentId") Long documentId);
 
+    /** FOR-11-03 bug-report R4 #8: Σ link amount per external order, rows of {@code [orderId, sum]}. */
+    @Query("SELECT l.externalOrder.id, SUM(l.amount) FROM BankTransactionLinkEntity l "
+            + "WHERE l.externalOrder.id IN :orderIds GROUP BY l.externalOrder.id")
+    java.util.List<Object[]> sumAmountByExternalOrderIds(@Param("orderIds") java.util.Collection<Long> orderIds);
+
     /** FOR-11-03 (R16): Σ link amount to an external order; 0 when none. */
     @Query("SELECT COALESCE(SUM(l.amount), 0) FROM BankTransactionLinkEntity l "
             + "WHERE l.externalOrder.id = :orderId")

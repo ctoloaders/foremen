@@ -52,6 +52,11 @@ public class ExternalOrderServiceModel {
     private BigDecimal linesGross;
     private BigDecimal deliveryGross;
     private BigDecimal payableGross;
+    /**
+     * Σ {@code EXTERNAL_ORDER_PAYMENT} link amounts (R11.5). Filled on list reads too (FOR-11-03 bug-report R4 #8:
+     * the board shows paid / total).
+     */
+    private BigDecimal ledgerPaidGross;
     private boolean overdue;
     // --- FOR-11-07b (R21.2): read-only extras of the supplies tab, filled on reads ---
     /** Latest non-cancelled shipment carrying a position of the order. */
