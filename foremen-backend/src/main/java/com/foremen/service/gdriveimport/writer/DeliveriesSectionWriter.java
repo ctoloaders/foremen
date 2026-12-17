@@ -21,10 +21,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.foremen.config.gdrive.GdriveImportProperties;
 import com.foremen.dao.DeliveryCategoryDao;
 import com.foremen.dao.FinishingMaterialDao;
 import com.foremen.dao.GdriveImportJobDao;
@@ -149,7 +151,16 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
      */
     public record Plan(List<Item> items, Map<String, OrderMeta> orders, Map<String, Long> requestIds,
                        Map<String, Long> categories, Long importCategory, Long importMaterial, Stats stats,
-                       NaturalKeyIndex<DeliveryRow> existing, AtomicInteger alreadyPresent) {
+                       NaturalKeyIndex<DeliveryRow> existing, AtomicInteger alreadyPresent,
+                       DeliveryLinkImports links) {
+
+        /** A plan without background link imports. */
+        public Plan(List<Item> items, Map<String, OrderMeta> orders, Map<String, Long> requestIds,
+                    Map<String, Long> categories, Long importCategory, Long importMaterial, Stats stats,
+                    NaturalKeyIndex<DeliveryRow> existing, AtomicInteger alreadyPresent) {
+            this(items, orders, requestIds, categories, importCategory, importMaterial, stats, existing,
+                    alreadyPresent, null);
+        }
 
         /** The rows that are written: all of them, less those whose natural key already exists. */
         List<Item> written() {
@@ -169,6 +180,8 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
     private final GdriveImportJobDao jobDao;
     private final GdriveImportSectionDao sectionDao;
     private final TransactionTemplate tx;
+    private final ProductLinkImporter linkImporter;
+    private final boolean aiStub;
 
     public DeliveriesSectionWriter(PurchaseRequestService requestService, PurchasePositionService positionService,
                                    ProjectMaterialService materialService, MeasurementUnitDao unitDao,
@@ -176,6 +189,32 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
                                    PurchaseRequestDao requestDao, PurchasePositionDao positionDao,
                                    FinishingMaterialDao materialDao, GdriveImportJobDao jobDao,
                                    GdriveImportSectionDao sectionDao, PlatformTransactionManager transactionManager) {
+        this(requestService, positionService, materialService, unitDao, deliveryCategoryDao, entityManager,
+                requestDao, positionDao, materialDao, jobDao, sectionDao, transactionManager, null, true);
+    }
+
+    @Autowired
+    public DeliveriesSectionWriter(PurchaseRequestService requestService, PurchasePositionService positionService,
+                                   ProjectMaterialService materialService, MeasurementUnitDao unitDao,
+                                   DeliveryCategoryDao deliveryCategoryDao, EntityManager entityManager,
+                                   PurchaseRequestDao requestDao, PurchasePositionDao positionDao,
+                                   FinishingMaterialDao materialDao, GdriveImportJobDao jobDao,
+                                   GdriveImportSectionDao sectionDao, PlatformTransactionManager transactionManager,
+                                   ProductLinkImporter linkImporter, GdriveImportProperties props) {
+        this(requestService, positionService, materialService, unitDao, deliveryCategoryDao, entityManager,
+                requestDao, positionDao, materialDao, jobDao, sectionDao, transactionManager, linkImporter,
+                props.aiStub() || props.driveStub());
+    }
+
+    DeliveriesSectionWriter(PurchaseRequestService requestService, PurchasePositionService positionService,
+                            ProjectMaterialService materialService, MeasurementUnitDao unitDao,
+                            DeliveryCategoryDao deliveryCategoryDao, EntityManager entityManager,
+                            PurchaseRequestDao requestDao, PurchasePositionDao positionDao,
+                            FinishingMaterialDao materialDao, GdriveImportJobDao jobDao,
+                            GdriveImportSectionDao sectionDao, PlatformTransactionManager transactionManager,
+                            ProductLinkImporter linkImporter, boolean aiStub) {
+        this.linkImporter = linkImporter;
+        this.aiStub = aiStub;
         this.requestService = requestService;
         this.positionService = positionService;
         this.materialService = materialService;
@@ -244,7 +283,8 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
                     NaturalKeyIndexes.Deliveries.load(requestDao, positionDao, context.projectId()));
         }
         return new Plan(List.copyOf(items), orders, new ConcurrentHashMap<>(), categories, category, material,
-                new Stats(), existing, new AtomicInteger());
+                new Stats(), existing, new AtomicInteger(), new DeliveryLinkImports(linkImporter, aiStub,
+                        DeliveryLinkImports.DEFAULT_THREADS, DeliveryLinkImports.DEFAULT_TIMEOUT));
     }
 
     /** The section's effective mode: its {@code mode_override}, else the job's mode, else the initial import. */
@@ -407,6 +447,7 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
         }
         boolean[] requestCreated = {false};
         Long[] requestIdHolder = {null};
+        Long[] materialIdHolder = {null};
 
         tx.executeWithoutResult(status -> {
             Long requestId = item.orderKey() == null ? null : plan.requestIds().get(item.orderKey());
@@ -417,6 +458,7 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
             requestIdHolder[0] = requestId;
 
             Long materialId = createMaterial(context, projectId, plan, row);
+            materialIdHolder[0] = materialId;
             Long positionId = createPosition(context, projectId, plan, item, materialId);
             var request = requestId == null ? null : requestService.getDao().findById(requestId).orElseThrow();
             boolean ordered = item.status().status() == PositionStatus.ORDERED;
@@ -432,6 +474,11 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
             plan.stats().requests.incrementAndGet();
         }
         plan.stats().positions.incrementAndGet();
+        // FOR-05-04d 3.2: the product page of the link fills producer and picture in the background; never fails the row
+        if (plan.links() != null && materialLink(row) != null) {
+            plan.links().submit(context, new DeliveryLinkImports.Task(materialIdHolder[0], materialLink(row),
+                    materialName(row), row.row() == null ? 0 : row.row()));
+        }
         return item.status().recognized() && item.quantityParsed() ? UnitOutcome.SUCCEEDED : UnitOutcome.WARNED;
     }
 
@@ -504,6 +551,9 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
 
     @Override
     public List<Checkpoint> checkpoints(SectionContext context, Plan plan) {
+        if (plan.links() != null) {
+            plan.links().drain(context); // FOR-05-04d 3.2: wait for the link imports, stops them on cancel
+        }
         List<Item> written = plan.written();
         int rows = written.size();
         int created = plan.stats().positions.get();

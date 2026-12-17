@@ -38,7 +38,7 @@ after another, and a failing seeded script makes `ScriptCatalogRunner` generate 
       note. Report entries for rows whose link could not be stored.
     - Unit tests: link kept as is, long link kept, comment copied, row without link/comment unchanged.
     - _Requirements: FOR-05-04b R13 (deliveries section)_
-  - [~] 3.2 Import the product by its link (producer and picture)
+  - [x] 3.2 Import the product by its link (producer and picture)
     - For a row that has a link, reuse the existing "import by link" component of the product catalogue
       (see `MaterialAiController` `/api/project-materials/ai/import` and the apply-analog flow of
       `PositionVariantController`) instead of writing new scraping code, to fill the producer and download the
