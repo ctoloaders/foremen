@@ -30,7 +30,7 @@ after another, and a failing seeded script makes `ScriptCatalogRunner` generate 
   - _Requirements: 1.1, 1.2_
 
 - [ ] 3. Harmonogram dostaw: keep the product link and its comment, import the product by link
-  - [~] 3.1 Persist the Link column and the row comment
+  - [x] 3.1 Persist the Link column and the row comment
     - In `DeliveriesSectionWriter` (and the `DOSTAW` parser script if the column is not extracted) make sure
       every row's product link (usually column "Link") is always stored on the created material and on the
       purchase position, so it can be reused later; a link longer than the column must not be dropped

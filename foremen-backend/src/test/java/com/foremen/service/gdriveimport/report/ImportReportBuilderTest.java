@@ -22,7 +22,7 @@ class ImportReportBuilderTest {
                 "annexEmpty", "reconciliation.estimateTotalMismatch", "dependencyFailed", "sectionFailed")) {
             assertTrue(ReportCodes.isKnown(c), c);
         }
-        assertEquals(42, ReportCodes.ALL.size());
+        assertEquals(43, ReportCodes.ALL.size());
         assertFalse(ReportCodes.isKnown("nope"));
     }
 

@@ -61,6 +61,7 @@ public final class ProblemCatalog {
             Map.entry(ReportCodes.PAYMENT_WITHOUT_DATE, "enterMissingDates"),
             Map.entry(ReportCodes.DELIVERY_STATUS_UNKNOWN, "reviewDeliveries"),
             Map.entry(ReportCodes.DELIVERY_QUANTITY_UNPARSED, "reviewDeliveries"),
+            Map.entry(ReportCodes.DELIVERY_LINK_NOT_STORED, "reviewDeliveries"),
             Map.entry(ReportCodes.DEPENDENCY_FAILED, "retryImport"),
             Map.entry(ReportCodes.SECTION_FAILED, "retryImport"),
             Map.entry(VALIDATOR_FAILED, "reviewTotals"),

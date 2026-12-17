@@ -49,6 +49,11 @@
         "executionId": "47845421-ff32-4dfe-bd54-992326d7c723",
         "chatSessionId": "sess_7dc2a1db-766f-40ae-a6bb-3d3c76db89bd",
         "timestamp": 1797509698561
+      },
+      {
+        "executionId": "47845421-ff32-4dfe-bd54-992326d7c723",
+        "chatSessionId": "sess_7dc2a1db-766f-40ae-a6bb-3d3c76db89bd",
+        "timestamp": 1797509726727
       }
     ],
     "3.2 Import the product by its link (producer and picture)": [

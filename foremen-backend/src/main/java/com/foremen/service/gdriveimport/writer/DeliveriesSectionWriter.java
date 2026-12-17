@@ -398,6 +398,13 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
             return UnitOutcome.SKIPPED;
         }
         Long projectId = context.projectId();
+        if (!linkStored(row)) {
+            Map<String, Object> params = new LinkedHashMap<>();
+            params.put("name", materialName(row));
+            params.put("length", row.link().trim().length());
+            context.report().entry(ReportCodes.DELIVERY_LINK_NOT_STORED, SHEET, row.row() == null ? 0 : row.row(),
+                    params);
+        }
         boolean[] requestCreated = {false};
         Long[] requestIdHolder = {null};
 
@@ -449,9 +456,7 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
         model.setMaterialId(plan.importMaterial());
         model.setUnitId(unitId(row.qtyNote()));
         model.setModel(cut(materialName(row), MAX_MODEL));
-        if (row.link() != null && row.link().length() <= MAX_LINK) {
-            model.setLink(row.link());
-        }
+        model.setLink(materialLink(row));
         BigDecimal net = purchaseNet(row);
         model.setPurchasePrice(net);
         model.setRetailNet(net);
@@ -644,17 +649,34 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
         return model == null || model.equalsIgnoreCase(product) ? product : product + " " + model;
     }
 
-    private static String notes(DeliveryRow row) {
+    static String notes(DeliveryRow row) {
         List<String> parts = new ArrayList<>();
         add(parts, null, row.qtyNote());
         add(parts, "Lokalizacja", row.location());
         add(parts, "Sklep", row.shop());
         add(parts, null, row.comment());
         add(parts, "Proforma", row.proFormaStatus());
-        if (row.link() != null && row.link().length() > MAX_LINK) {
-            add(parts, "Link", row.link());
+        String joined = String.join("; ", parts);
+        String link = trimToNull(row.link());
+        if (link != null && link.length() > MAX_LINK && linkStored(row)) {
+            // a link that does not fit the material column goes first, so the cut of a long note never reaches it
+            joined = joined.isEmpty() ? LINK_LABEL + link : LINK_LABEL + link + "; " + joined;
         }
-        return parts.isEmpty() ? null : cut(String.join("; ", parts), MAX_NOTES);
+        return joined.isEmpty() ? null : cut(joined, MAX_NOTES);
+    }
+
+    private static final String LINK_LABEL = "Link: ";
+
+    /** The link for the material link column, or {@code null} when the row has no link or it is too long. */
+    static String materialLink(DeliveryRow row) {
+        String link = trimToNull(row.link());
+        return link != null && link.length() <= MAX_LINK ? link : null;
+    }
+
+    /** True unless the row has a link that fits neither the material link column nor the position note. */
+    static boolean linkStored(DeliveryRow row) {
+        String link = trimToNull(row.link());
+        return link == null || link.length() <= MAX_LINK || link.length() + LINK_LABEL.length() <= MAX_NOTES;
     }
 
     private static void add(List<String> parts, String label, String value) {
