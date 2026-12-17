@@ -102,6 +102,11 @@
         "executionId": "47845421-ff32-4dfe-bd54-992326d7c723",
         "chatSessionId": "sess_7dc2a1db-766f-40ae-a6bb-3d3c76db89bd",
         "timestamp": 1797509698631
+      },
+      {
+        "executionId": "0db20b60-7642-49de-92f3-320d8c47797b",
+        "chatSessionId": "sess_7dc2a1db-766f-40ae-a6bb-3d3c76db89bd",
+        "timestamp": 1797512168078
       }
     ],
     "3. Harmonogram dostaw: keep the product link and its comment, import the product by link": [
@@ -121,6 +126,13 @@
         "executionId": "0db20b60-7642-49de-92f3-320d8c47797b",
         "chatSessionId": "sess_7dc2a1db-766f-40ae-a6bb-3d3c76db89bd",
         "timestamp": 1797511998304
+      }
+    ],
+    "4. Harmonogram dostaw: import planned materials that have no first variant yet": [
+      {
+        "executionId": "0db20b60-7642-49de-92f3-320d8c47797b",
+        "chatSessionId": "sess_7dc2a1db-766f-40ae-a6bb-3d3c76db89bd",
+        "timestamp": 1797512163822
       }
     ]
   }
