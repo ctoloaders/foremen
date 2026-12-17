@@ -1,0 +1,26 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Detection-only parse path in `StatusSignalReader`": [
+      {
+        "executionId": "ed281194-0958-4c42-82d4-76889f0cd8f3",
+        "chatSessionId": "sess_7dc2a1db-766f-40ae-a6bb-3d3c76db89bd",
+        "timestamp": 1797496956129
+      }
+    ],
+    "1.2 Honour `cancel_requested` in the parse loops": [
+      {
+        "executionId": "ed281194-0958-4c42-82d4-76889f0cd8f3",
+        "chatSessionId": "sess_7dc2a1db-766f-40ae-a6bb-3d3c76db89bd",
+        "timestamp": 1797496956166
+      }
+    ],
+    "2. Author test-cases.md": [
+      {
+        "executionId": "ed281194-0958-4c42-82d4-76889f0cd8f3",
+        "chatSessionId": "sess_7dc2a1db-766f-40ae-a6bb-3d3c76db89bd",
+        "timestamp": 1797496956213
+      }
+    ]
+  }
+}
