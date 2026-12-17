@@ -41,6 +41,13 @@ public final class ReportCodes {
     public static final String DELIVERY_LINK_NOT_STORED = "deliveryLinkNotStored";
     /** FOR-05-04d 3.2 - the product page of a delivery row link could not be imported (producer, picture); WARNING. */
     public static final String DELIVERY_LINK_IMPORT_FAILED = "deliveryLinkImportFailed";
+    /** FOR-05-04d 4.2 - the room of a planned material is not a room of the project; the row is skipped; WARNING. */
+    public static final String PLANNED_MATERIAL_ROOM_UNRESOLVED = "plannedMaterialRoomUnresolved";
+    /** FOR-05-04d 4.2 - the type of a planned material is no finishing material type; the row is skipped; WARNING. */
+    public static final String PLANNED_MATERIAL_TYPE_UNRESOLVED = "plannedMaterialTypeUnresolved";
+    /** FOR-05-04d 4.2 - no unique work for a planned material (several works: link left automatic; no estimate
+     *  line: row skipped); WARNING. */
+    public static final String PLANNED_MATERIAL_WORK_UNRESOLVED = "plannedMaterialWorkUnresolved";
     public static final String DEPENDENCY_FAILED = "dependencyFailed";
     public static final String SECTION_FAILED = "sectionFailed";
     /** FOR-05-04c (Requirement 17.4) - a natural-key match skipped without modification. */
@@ -69,7 +76,8 @@ public final class ReportCodes {
             WORKER_GENERIC_NAME, WORKER_LINE_UNMATCHED, SCHEDULE_WITHOUT_DATES, GANTT_DATE_MISMATCH,
             PROGRESS_WITHOUT_WORKER, PURCHASE_WITHOUT_DATE, PURCHASE_LINK_REJECTED, PURCHASE_FILE_COPY_FAILED,
             PAYMENT_ROW_SKIPPED, PAYMENT_WITHOUT_DATE, DELIVERY_STATUS_UNKNOWN, DELIVERY_QUANTITY_UNPARSED,
-            DELIVERY_LINK_NOT_STORED, DELIVERY_LINK_IMPORT_FAILED, DEPENDENCY_FAILED, SECTION_FAILED, ALREADY_PRESENT,
+            DELIVERY_LINK_NOT_STORED, DELIVERY_LINK_IMPORT_FAILED, PLANNED_MATERIAL_ROOM_UNRESOLVED,
+            PLANNED_MATERIAL_TYPE_UNRESOLVED, PLANNED_MATERIAL_WORK_UNRESOLVED, DEPENDENCY_FAILED, SECTION_FAILED, ALREADY_PRESENT,
             ROOM_TYPE_DETECTED, VALIDATOR_MINOR_DEVIATION, ESTIMATE_TOTAL_DECIDED, PROJECT_STATUS_AMBIGUOUS,
             PROJECT_STATUS_UNDETECTED, ANNEX_SKIPPED_DRAFT_PROJECT, PAYMENT_SKIPPED_DRAFT_PROJECT,
             WORKER_LINE_FUZZY_MATCHED, WORKER_LINE_STAGE_CONFLICT, WORKER_LINE_OVER_ASSIGNED,

@@ -100,7 +100,7 @@ class ReviewBuilderTest {
                 "linesMatchedToEstimate", "quantitiesVsProgress", "noApprovedReports", "purchasesCreated",
                 "filesCopied", "linksRejected", "totalMatchesSheet", "datesPresent", "tranchesCreated",
                 "paidMarked", "rowsUnderstood", "totalsMatchSummary", "positionsCreated", "requestsCreated",
-                "statusesRecognized", "quantitiesParsed");
+                "statusesRecognized", "quantitiesParsed", "plannedPositionsCreated");
     }
 
     @Test
@@ -249,7 +249,7 @@ class ReviewBuilderTest {
 
         assertThat(review.verdict()).isEqualTo(Review.PARTIAL);
         assertThat(review.checkpoints().stream().filter(c -> c.section() == GdriveImportSectionCode.DELIVERIES))
-                .hasSize(4).allMatch(c -> c.result() == Checkpoint.Result.SKIPPED);
+                .hasSize(5).allMatch(c -> c.result() == Checkpoint.Result.SKIPPED);
         assertThat(review.problems()).hasSize(1);
         Problem p = review.problems().get(0);
         assertThat(p.code()).isEqualTo(ReportCodes.SECTION_FAILED);

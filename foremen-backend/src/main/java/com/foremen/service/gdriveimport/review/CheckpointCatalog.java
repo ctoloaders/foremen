@@ -102,7 +102,8 @@ public final class CheckpointCatalog {
             d("positionsCreated", DELIVERIES, Kind.RATIO),
             d("requestsCreated", DELIVERIES, Kind.RATIO),
             d("statusesRecognized", DELIVERIES, Kind.RATIO),
-            d("quantitiesParsed", DELIVERIES, Kind.RATIO));
+            d("quantitiesParsed", DELIVERIES, Kind.RATIO),
+            d("plannedPositionsCreated", DELIVERIES, Kind.RATIO));
 
     private static final Map<String, Definition> BY_CODE = ALL.stream()
             .collect(Collectors.toMap(Definition::code, Function.identity(), (a, b) -> a, LinkedHashMap::new));

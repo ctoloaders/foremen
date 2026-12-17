@@ -55,12 +55,23 @@ after another, and a failing seeded script makes `ScriptCatalogRunner` generate 
       the material type (and quantity, comment, link if present).
     - Unit tests on a fixture with and without the block.
     - _Requirements: FOR-05-04b R13_
-  - [~] 4.2 Create positions for the approval workflow
+  - [x] 4.2 Create positions for the approval workflow
     - In `DeliveriesSectionWriter` create a purchase position for each planned row, in the stage used by the
       existing position-approval workflow for positions without a first variant, linked to the room and the
       material type. Determine the work the material is expected for from room plus material type through the
-      work/material-consumption norms, set the position's work link when the match is unique, el      work/material   report `plannedMaterialWorkUnresolved`. Idempotent (natural key), tagged for the sectio      work/material-consumption norms, set the posRussian      work/material-consumption norms, set the position's work link when the match is unique, eles.
+      work/material-consumption norms, set the position's work link when the match is unique, else leave it unset and
+      report `plannedMaterialWorkUnresolved`. Idempotent (natural key), tagged for the section's delete, counted in the
+      section totals and shown in the report.
     - _Requirements: FOR-05-04b R13, FOR-11 position approvals_
+  - [~] 4.3 Refresh the seeded parser script when the packaged one changes
+    - `ScriptCatalogSeeder` skips a group that already has a version, so databases that already hold the
+      `DOSTAW` seed never get the planned-materials parser of 4.1. At startup compare the packaged script
+      source with the ACTIVE `SEED` version (hash); when it differs and that version has no AI-generated
+      successor in use, insert the packaged source as a new `SEED` version and make it ACTIVE (older versions
+      stay as history). Idempotent, logged, covered for every group.
+    - Unit tests: unchanged source does nothing, changed source adds a new active SEED version, AI versions are
+      not touched.
+    - _Requirements: FOR-05-04c R1_
 - [~] 5. Extend test-cases.md
   - Add the scenarios for tasks 3 and 4 to `test-cases.md` (link stored, producer and picture imported, planned
     positions created and visible in the approval list, rerun idempotency), following the
@@ -79,7 +90,8 @@ after another, and a failing seeded script makes `ScriptCatalogRunner` generate 
     { "id": 4, "tasks": ["3.2"] },
     { "id": 5, "tasks": ["4.1"] },
     { "id": 6, "tasks": ["4.2"] },
-    { "id": 7, "tasks": ["5"] }
+    { "id": 7, "tasks": ["4.3"] },
+    { "id": 8, "tasks": ["5"] }
   ]
 }
 ```
