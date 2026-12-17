@@ -62,6 +62,7 @@ public class SheetParseOrchestrator {
     private static final String FLOOR_AREA = "FLOOR_AREA";
 
     private final BiFunction<ParseGroup, Path, ParseResult> script;
+    private final BiFunction<ParseGroup, Path, ParseResult> detectionScript;
     private final Validators validators;
     private final AiReparseClient ai;
     private final Tolerances tolerances;
@@ -69,7 +70,7 @@ public class SheetParseOrchestrator {
     @Autowired
     public SheetParseOrchestrator(ScriptCatalogRunner scriptRunner, Validators validators, AiReparseClient ai,
                                   GdriveImportProperties props) {
-        this(scriptRunner::run, validators, ai, Tolerances.from(props));
+        this(scriptRunner::run, scriptRunner::runDetection, validators, ai, Tolerances.from(props));
     }
 
     /** The reference groups the validators of {@code group} read besides the group itself. */
@@ -80,7 +81,14 @@ public class SheetParseOrchestrator {
     /** Test seam: the script step is a function. */
     public SheetParseOrchestrator(BiFunction<ParseGroup, Path, ParseResult> script, Validators validators,
                                   AiReparseClient ai, Tolerances tolerances) {
+        this(script, script, validators, ai, tolerances);
+    }
+    /** FOR-05-04d: also takes the detection-only script step (active scripts only, no generation). */
+    public SheetParseOrchestrator(BiFunction<ParseGroup, Path, ParseResult> script,
+                                  BiFunction<ParseGroup, Path, ParseResult> detectionScript, Validators validators,
+                                  AiReparseClient ai, Tolerances tolerances) {
         this.script = script;
+        this.detectionScript = detectionScript;
         this.validators = validators;
         this.ai = ai;
         this.tolerances = tolerances;
@@ -89,7 +97,8 @@ public class SheetParseOrchestrator {
     /** The cache of one job: each group is parsed (and re-parsed) at most once. */
     public ParseCache newCache(Path workbook) {
         ParseCache[] holder = new ParseCache[1];
-        holder[0] = ParseCache.ofOutcomes(group -> parse(group, workbook, holder[0]));
+        holder[0] = ParseCache.ofOutcomes(group -> parse(group, workbook, holder[0]),
+                group -> detect(group, workbook, holder[0]));
         return holder[0];
     }
 
@@ -180,6 +189,31 @@ public class SheetParseOrchestrator {
                 reported, messages, aiFailure);
     }
 
+    /**
+     * FOR-05-04d: parses one group for status detection only. Uses the detection script step (active catalogue
+     * scripts, no generation) and the validators; never calls the AI. Reference groups are read in detection
+     * mode too.
+     *
+     * @throws GroupParseFailedException when the script does not read the group or a validator fails
+     */
+    public ParseOutcome detect(ParseGroup group, Path workbook, ParseCache references) {
+        ParseResult result = null;
+        String failure = "detection:notOk";
+        try {
+            result = detectionScript.apply(group, workbook);
+        } catch (ScriptRunException e) {
+            failure = "script:" + e.code();
+            log.debug("Gdrive import: detection script of {} failed: {}", group, e.code());
+        }
+        if (result != null && result.ok()) {
+            List<ValidationResult> results = validate(group, result, references, true);
+            if (noFailure(results)) {
+                return new ParseOutcome(result, ParseOutcome.SCRIPT, results, List.of(), false, null);
+            }
+            failure = "detection:validatorsFailed";
+        }
+        throw new GroupParseFailedException(group, ParseOutcome.SCRIPT, List.of(), List.of(failure), "detectionOnly");
+    }
     private static Set<String> failingCodes(List<ValidationResult> results) {
         Set<String> out = new LinkedHashSet<>();
         for (ValidationResult r : results) {
@@ -237,11 +271,15 @@ public class SheetParseOrchestrator {
     }
 
     private List<ValidationResult> validate(ParseGroup group, ParseResult result, ParseCache references) {
+        return validate(group, result, references, false);
+    }
+    private List<ValidationResult> validate(ParseGroup group, ParseResult result, ParseCache references,
+                                            boolean detection) {
         Map<ParseGroup, ParseResult> available = new EnumMap<>(ParseGroup.class);
         available.put(group, result);
         for (ParseGroup ref : REFERENCES.getOrDefault(group, List.of())) {
             try {
-                ParseResult reference = references.get(ref);
+                ParseResult reference = detection ? references.detect(ref).result() : references.get(ref);
                 if (reference != null) {
                     available.put(ref, reference);
                 }

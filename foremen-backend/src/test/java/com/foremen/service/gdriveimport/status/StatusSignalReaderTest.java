@@ -60,6 +60,25 @@ class StatusSignalReaderTest {
         assertThat(s.codes()).isEmpty();
     }
 
+    /** FOR-05-04d: detection never uses the full (AI) loader and a failing detection gives no signal. */
+    @Test
+    void detectionUsesDetectionLoaderOnlyAndFailureGivesNoSignal() {
+        java.util.concurrent.atomic.AtomicInteger full = new java.util.concurrent.atomic.AtomicInteger();
+        ParseCache cache = ParseCache.ofOutcomes(g -> {
+            full.incrementAndGet();
+            throw new IllegalStateException("full path (AI) must not run");
+        }, g -> {
+            if (g == ParseGroup.WORKERS) {
+                return ParseOutcome.unchecked(new ParseResult(g, 1, true,
+                        new WorkersData(List.of(worker("Ivan", ONE)), List.of()), List.of()));
+            }
+            throw new IllegalStateException("seeded script failed: " + g);
+        });
+        StatusSignals s = reader.read(new SectionContext(1L, 1L, 1L, null, cache, null, null, () -> false), REF);
+        assertThat(full.get()).isZero();
+        assertThat(s.groupsRead()).containsExactly(ParseGroup.WORKERS);
+        assertThat(s.s2MoneyReceived()).isFalse();
+    }
     @Test
     void failedGroupGivesNoSignalAndIsNotRead() {
         put(ParseGroup.WORKERS, new WorkersData(List.of(worker("Ivan", ONE)), List.of()));

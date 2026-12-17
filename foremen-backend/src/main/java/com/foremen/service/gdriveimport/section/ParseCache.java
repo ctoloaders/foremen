@@ -20,6 +20,7 @@ import com.foremen.service.gdriveimport.parse.ParseResult;
 public class ParseCache {
 
     private final Function<ParseGroup, ParseOutcome> loader;
+    private final Function<ParseGroup, ParseOutcome> detectionLoader;
     private final Map<ParseGroup, Slot> slots = new EnumMap<>(ParseGroup.class);
 
     public ParseCache(Function<ParseGroup, ParseResult> loader) {
@@ -27,7 +28,11 @@ public class ParseCache {
     }
 
     private ParseCache(Function<ParseGroup, ParseOutcome> loader, boolean internal) {
+        this(loader, (Function<ParseGroup, ParseOutcome>) null);
+    }
+    private ParseCache(Function<ParseGroup, ParseOutcome> loader, Function<ParseGroup, ParseOutcome> detectionLoader) {
         this.loader = loader;
+        this.detectionLoader = detectionLoader;
         for (ParseGroup g : ParseGroup.values()) {
             slots.put(g, new Slot());
         }
@@ -38,6 +43,14 @@ public class ParseCache {
         return new ParseCache(loader, true);
     }
 
+    /**
+     * FOR-05-04d: a cache with a second, detection-only loader (catalogue scripts only, no AI) used by
+     * {@link #detect}.
+     */
+    public static ParseCache ofOutcomes(Function<ParseGroup, ParseOutcome> loader,
+                                        Function<ParseGroup, ParseOutcome> detectionLoader) {
+        return new ParseCache(loader, detectionLoader);
+    }
     private static Function<ParseGroup, ParseOutcome> wrap(Function<ParseGroup, ParseResult> loader) {
         return g -> {
             ParseResult r = loader.apply(g);
@@ -70,7 +83,33 @@ public class ParseCache {
         }
     }
 
+    /**
+     * FOR-05-04d: the outcome of a group for status detection. Uses the job's cached outcome when the group was
+     * already parsed (or throws its cached failure); otherwise runs the detection-only loader, which never
+     * generates scripts or calls the AI. A detection failure is not cached, so the full parse path of a writing
+     * section is unaffected. A detection success is kept apart from the full-path slot. Without a detection
+     * loader this is the same as {@link #outcome}.
+     */
+    public ParseOutcome detect(ParseGroup group) {
+        if (detectionLoader == null) {
+            return outcome(group);
+        }
+        Slot slot = slots.get(group);
+        synchronized (slot) {
+            if (slot.failure != null) {
+                throw slot.failure;
+            }
+            if (slot.loaded) {
+                return slot.outcome;
+            }
+            if (slot.detected == null) {
+                slot.detected = detectionLoader.apply(group);
+            }
+            return slot.detected;
+        }
+    }
     private static final class Slot {
+        private ParseOutcome detected;
         private ParseOutcome outcome;
         private boolean loaded;
         private RuntimeException failure;

@@ -152,6 +152,58 @@ public class ScriptCatalogRunner {
         return best(catalogAttempts, generated);
     }
 
+    /**
+     * FOR-05-04d: the detection-only run used by status detection. Tries the {@code ACTIVE} versions in order and
+     * returns the first passing result, or {@code null}. Never generates a script, never calls the AI, does not
+     * use the generation budget and records nothing: no attempt counters, no {@code FAILED} marks, no version
+     * usage for the report. Reference groups for the validators are read in detection mode too.
+     */
+    public ParseResult runDetection(ParseGroup group, Path workbook) {
+        ScriptCatalogContext.Scope scope = ScriptCatalogContext.current();
+        Long projectId = scope == null ? null : scope.projectId();
+        ParseCache references = scope == null ? null : scope.parseCache();
+        List<ScriptVersionEntity> order = catalog.attemptOrder(group, projectId);
+        if (order.isEmpty()) {
+            try {
+                return scriptRunner.run(group, workbook);
+            } catch (ScriptRunException e) {
+                return null;
+            }
+        }
+        for (ScriptVersionEntity version : order) {
+            if (version.getOrigin() == ScriptVersionOrigin.AI && !staticCheck.verify(version.getSource()).ok()) {
+                continue;
+            }
+            ParseResult result;
+            try {
+                result = scriptRunner.run(group, workbook, version.getSource());
+            } catch (ScriptRunException e) {
+                continue;
+            }
+            if (result == null || !result.ok()) {
+                continue;
+            }
+            Map<ParseGroup, ParseResult> available = new EnumMap<>(ParseGroup.class);
+            available.put(group, result);
+            if (references != null) {
+                for (ParseGroup ref : SheetParseOrchestrator.referencesOf(group)) {
+                    try {
+                        ParseResult reference = references.detect(ref).result();
+                        if (reference != null) {
+                            available.put(ref, reference);
+                        }
+                    } catch (RuntimeException e) {
+                        log.debug("Gdrive import: reference group {} unavailable for {}", ref, group);
+                    }
+                }
+            }
+            List<ValidationResult> validation = validators.run(group, new ValidationContext(available, tolerances));
+            if (validation.stream().noneMatch(ValidationResult::failed)) {
+                return result;
+            }
+        }
+        return null;
+    }
     /** Reports the version usage of the group for the section report (design B7). */
     private void publish(ParseGroup group, Long versionId, Integer versionNo, int attemptsTried,
             Long generatedVersionId, Integer generatedVersionNo, String generationOutcome) {

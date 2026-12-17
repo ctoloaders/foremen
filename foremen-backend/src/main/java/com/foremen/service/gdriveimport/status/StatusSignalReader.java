@@ -33,7 +33,7 @@ import com.foremen.service.gdriveimport.validate.OfertaVsSumaTotal;
 import com.foremen.service.gdriveimport.writer.DeliveryStatusMap;
 
 /**
- * FOR-05-04c (design H1, Requirement 27.4) - reads the signal groups through {@link SectionContext#parseOutcome}
+ * FOR-05-04c (design H1, Requirement 27.4) - reads the signal groups through {@link SectionContext#detectOutcome} (no AI)
  * and turns them into {@link StatusSignals}. Each group is read in its own try block: a group that fails to
  * parse is left out of {@code groupsRead} and gives no signal. Reading never fails the section.
  */
@@ -77,7 +77,7 @@ public class StatusSignalReader {
     private static <T extends ParseData> Group<T> load(SectionContext context, ParseGroup group, Class<T> type,
                                                        List<ParseGroup> read) {
         try {
-            ParseOutcome outcome = context.parseOutcome(group);
+            ParseOutcome outcome = context.detectOutcome(group);
             if (outcome == null || outcome.result() == null || !outcome.result().ok()
                     || outcome.result().data() == null) {
                 return Group.empty();

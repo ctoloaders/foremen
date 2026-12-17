@@ -10,7 +10,7 @@ after another, and a failing seeded script makes `ScriptCatalogRunner` generate 
 ## Tasks
 
 - [ ] 1. Status detection without AI and with cancellation
-  - [~] 1.1 Detection-only parse path in `StatusSignalReader`
+  - [x] 1.1 Detection-only parse path in `StatusSignalReader`
     - Status detection must not trigger AI script generation or the AI re-parse. Use the active catalogue
       scripts only (or the job's cached `ParseOutcome`); a group whose script fails is "not read" (no signal,
       not in `groupsRead`). The writing sections keep the full AI path unchanged.
