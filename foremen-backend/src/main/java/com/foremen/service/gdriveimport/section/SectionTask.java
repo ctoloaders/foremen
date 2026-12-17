@@ -35,6 +35,8 @@ public class SectionTask implements Runnable {
     /** Failure code of a section that threw outside a unit. */
     public static final String SECTION_ERROR = "error.gdriveImport.sectionFailed";
 
+    /** FOR-05-04d: the parse loops read the job's cancel flag at most this often. */
+    private static final long CANCEL_CHECK_MILLIS = 1_000L;
     private final GdriveImportSectionStore store;
     private final SectionWriter<?> writer;
     private final GdriveImportSectionStore.JobInfo job;
@@ -79,7 +81,8 @@ public class SectionTask implements Runnable {
         own.setAuthentication(authentication);
         SecurityContextHolder.setContext(own);
         try (var ignored = com.foremen.service.gdriveimport.script.catalog.ScriptCatalogContext
-                .open(job.projectId(), job.jobId(), parseCache)) {
+                .open(job.projectId(), job.jobId(), parseCache,
+                        new ThrottledCancel(() -> store.isCancelRequested(job.jobId()), CANCEL_CHECK_MILLIS))) {
             execute();
         } catch (RuntimeException e) {
             log.error("Gdrive import {}: section {} could not be finished", job.jobId(), code(), e);
@@ -122,6 +125,9 @@ public class SectionTask implements Runnable {
             }
             status = outcome.status();
             failureCode = outcome.failureCode();
+        } catch (JobCancelledException e) {
+            // FOR-05-04d: cancelled inside a parse loop; parsing precedes writing, so nothing is half-written
+            status = GdriveImportSectionStatus.CANCELLED;
         } catch (SectionFailedException e) {
             status = GdriveImportSectionStatus.FAILED;
             failureCode = e.failureCode();

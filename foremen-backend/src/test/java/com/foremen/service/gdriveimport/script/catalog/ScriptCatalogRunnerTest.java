@@ -242,6 +242,82 @@ class ScriptCatalogRunnerTest {
     }
 
     @Test
+    @DisplayName("FOR-05-04d: detection with a failing seed never calls the generator, records nothing, keeps the budget")
+    void detectionNeverGeneratesAndRecordsNothing() throws IOException {
+        Catalog catalog = new Catalog();
+        ScriptVersionEntity seed = catalog.add(ParseGroup.OFERTA, ScriptVersionOrigin.SEED,
+                ScriptVersionStatus.ACTIVE, "seed");
+        ScriptRunner runner = mock(ScriptRunner.class);
+        when(runner.run(eq(ParseGroup.OFERTA), any(Path.class), any(String.class)))
+                .thenReturn(notOk(ParseGroup.OFERTA));
+        ScriptGenerator generator = mock(ScriptGenerator.class);
+        when(generator.isEnabled()).thenReturn(true);
+        when(generator.generate(any(), any(), any(), any())).thenReturn(ScriptGenerationOutcome.success("gen"));
+        ScriptCatalogRunner sut = new ScriptCatalogRunner(runner, catalog.service, catalog.dao, passingCheck(),
+                generator, noValidators(), props(1));
+        Path workbook = Files.writeString(tmp.resolve("w.xlsx"), "x");
+        try (ScriptCatalogContext.Handle ignored = ScriptCatalogContext.open(1L, 5L, null)) {
+            assertThat(sut.runDetection(ParseGroup.OFERTA, workbook)).isNull();
+            verify(generator, never()).generate(any(), any(), any(), any());
+            verify(catalog.service, never()).recordAttempt(anyLong(), anyBoolean());
+            assertThat(seed.getStatus()).isEqualTo(ScriptVersionStatus.ACTIVE);
+            assertThat(catalog.byOrigin(ScriptVersionOrigin.AI)).isEmpty();
+            assertThat(ScriptCatalogContext.usageOf(ParseGroup.OFERTA.code())).isNull();
+            // the writing path of the same job still has its full generation budget
+            sut.run(ParseGroup.OFERTA, workbook);
+        }
+        verify(generator, times(1)).generate(eq(ParseGroup.OFERTA), any(), any(), any());
+    }
+    @Test
+    @DisplayName("FOR-05-04d: cancel during the first generation stops the runner, no second generator call")
+    void cancelStopsGenerationBetweenAttempts() throws IOException {
+        Catalog catalog = new Catalog();
+        catalog.add(ParseGroup.OFERTA, ScriptVersionOrigin.SEED, ScriptVersionStatus.ACTIVE, "seed");
+        ScriptRunner runner = mock(ScriptRunner.class);
+        when(runner.run(eq(ParseGroup.OFERTA), any(Path.class), any(String.class)))
+                .thenReturn(notOk(ParseGroup.OFERTA));
+        java.util.concurrent.atomic.AtomicBoolean cancelled = new java.util.concurrent.atomic.AtomicBoolean();
+        ScriptGenerator generator = mock(ScriptGenerator.class);
+        when(generator.isEnabled()).thenReturn(true);
+        when(generator.generate(any(), any(), any(), any())).thenAnswer(inv -> {
+            cancelled.set(true); // the user cancels while the first (long) generation runs
+            return ScriptGenerationOutcome.success("generated");
+        });
+        ScriptCatalogRunner sut = new ScriptCatalogRunner(runner, catalog.service, catalog.dao, passingCheck(),
+                generator, noValidators(), props(3));
+        Path workbook = Files.writeString(tmp.resolve("w.xlsx"), "x");
+
+        try (ScriptCatalogContext.Handle ignored = ScriptCatalogContext.open(1L, 6L, null, cancelled::get)) {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> sut.run(ParseGroup.OFERTA, workbook))
+                    .isInstanceOf(com.foremen.service.gdriveimport.section.JobCancelledException.class);
+        }
+
+        verify(generator, times(1)).generate(any(), any(), any(), any());
+        assertThat(catalog.byOrigin(ScriptVersionOrigin.AI)).isEmpty(); // the generated source is dropped
+    }
+
+    @Test
+    @DisplayName("FOR-05-04d: cancel set before the run makes no generator call and no script attempt")
+    void cancelBeforeRunMakesNoCalls() throws IOException {
+        Catalog catalog = new Catalog();
+        catalog.add(ParseGroup.OFERTA, ScriptVersionOrigin.SEED, ScriptVersionStatus.ACTIVE, "seed");
+        ScriptRunner runner = mock(ScriptRunner.class);
+        ScriptGenerator generator = mock(ScriptGenerator.class);
+        when(generator.isEnabled()).thenReturn(true);
+        ScriptCatalogRunner sut = new ScriptCatalogRunner(runner, catalog.service, catalog.dao, passingCheck(),
+                generator, noValidators(), props(3));
+        Path workbook = Files.writeString(tmp.resolve("w.xlsx"), "x");
+
+        try (ScriptCatalogContext.Handle ignored = ScriptCatalogContext.open(1L, 6L, null, () -> true)) {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> sut.run(ParseGroup.OFERTA, workbook))
+                    .isInstanceOf(com.foremen.service.gdriveimport.section.JobCancelledException.class);
+        }
+
+        verify(generator, never()).generate(any(), any(), any(), any());
+        verify(runner, never()).run(any(), any(Path.class), any(String.class));
+    }
+
+    @Test
     @DisplayName("the version's source reaches the run directory before the script executes")
     void versionSourceIsSwappedIntoTheRunDirectory() throws IOException {
         assumeTrue(pythonReady, "python3 is not available");

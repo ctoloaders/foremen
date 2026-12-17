@@ -103,6 +103,29 @@ class SheetParseOrchestratorTest {
         return o.parse(g, WB, new ParseCache(x -> null));
     }
 
+    /** FOR-05-04d: a failing detection script never reaches the AI and the full script step. */
+    @Test
+    void detectionFailureNeverCallsAiNorTheFullScriptStep() {
+        RecordingAi ai = new RecordingAi(AiReparseOutcome.success(ok(ParseGroup.OFERTA, true)));
+        int[] fullCalls = {0};
+        SheetParseOrchestrator o = new SheetParseOrchestrator((g, wb) -> {
+            fullCalls[0]++;
+            return ok(g, true);
+        }, (g, wb) -> null, new Validators(List.of()), ai, Tolerances.defaults());
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> o.detect(ParseGroup.OFERTA, WB, new ParseCache(x -> null)))
+                .isInstanceOf(GroupParseFailedException.class);
+        assertThat(ai.messages).isEmpty();
+        assertThat(fullCalls[0]).isZero();
+    }
+    @Test
+    void detectionAcceptsAPassingDetectionScript() {
+        SheetParseOrchestrator o = new SheetParseOrchestrator((g, wb) -> null, (g, wb) -> ok(g, true),
+                new Validators(List.of()), new RecordingAi(AiReparseOutcome.failed(AiReparseOutcome.DISABLED)),
+                Tolerances.defaults());
+        assertThat(o.detect(ParseGroup.OFERTA, WB, new ParseCache(x -> null)).parseMethod())
+                .isEqualTo(ParseOutcome.SCRIPT);
+    }
     @Test
     void scriptResultThatPassesIsAcceptedWithoutAi() {
         RecordingAi ai = new RecordingAi(AiReparseOutcome.failed(AiReparseOutcome.CALL_FAILED));

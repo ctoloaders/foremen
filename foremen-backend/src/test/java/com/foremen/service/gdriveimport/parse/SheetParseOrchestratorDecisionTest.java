@@ -94,6 +94,20 @@ class SheetParseOrchestratorDecisionTest {
         }, new Validators(new ArrayList<>(List.of(vs))), ai, Tolerances.defaults());
     }
 
+    /** FOR-05-04d: a failing group of a cancelled job is not re-parsed by the AI. */
+    @Test
+    void cancelSkipsTheAiReparse() {
+        Ai ai = aiStillWrong(ParseGroup.OFERTA);
+        SheetParseOrchestrator o = orchestrator(new AtomicInteger(), ai,
+                always(OfertaVsSumaTotal.CODE, ParseGroup.OFERTA, true));
+        try (var ignored = com.foremen.service.gdriveimport.script.catalog.ScriptCatalogContext
+                .open(1L, 1L, null, () -> true)) {
+            assertThatThrownBy(() -> parse(o, ParseGroup.OFERTA))
+                    .isInstanceOf(com.foremen.service.gdriveimport.section.JobCancelledException.class);
+        }
+        assertThat(ai.calls.get()).isZero();
+    }
+
     private static ParseOutcome parse(SheetParseOrchestrator o, ParseGroup g) {
         return o.parse(g, WB, new ParseCache(x -> null));
     }

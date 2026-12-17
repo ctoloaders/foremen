@@ -72,6 +72,13 @@ public class SectionContext {
     }
 
     /**
+     * FOR-05-04d: the outcome of a reference group for status detection only. Never generates scripts and never
+     * calls the AI; throws when the active catalogue scripts do not read the group. Records nothing in the report.
+     */
+    public ParseOutcome detectOutcome(ParseGroup group) {
+        return parseCache.detect(group);
+    }
+    /**
      * The group this section owns: like {@link #parse} but also records the parse method and the
      * validator results in the section's report (also when the group is not accepted, then the
      * failure is rethrown). Reference groups are read with {@link #parse}.
@@ -199,6 +206,13 @@ public class SectionContext {
     /** {@code true} once the job's cancel flag is set. */
     public boolean isCancelled() {
         return cancelled.getAsBoolean();
+    }
+
+    /** FOR-05-04d: stops a parse loop at once when the job is cancelled. */
+    public void throwIfCancelled() {
+        if (isCancelled()) {
+            throw new JobCancelledException();
+        }
     }
 
     /** {@code SCRIPT} or {@code AI}; stored on the section row. */

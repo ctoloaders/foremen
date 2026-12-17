@@ -156,6 +156,38 @@ class SectionTaskTest {
         assertThat(ended.get()).isEqualTo(1);
     }
 
+    /** FOR-05-04d: a parse loop that stops with JobCancelledException ends the section as CANCELLED, not FAILED. */
+    @Test
+    void jobCancelledExceptionFromParseEndsSectionCancelled() {
+        AtomicInteger written = new AtomicInteger();
+        TestWriter w = new TestWriter(5, (ctx, i) -> {
+            written.incrementAndGet();
+            return UnitOutcome.SUCCEEDED;
+        });
+        w.parse = ctx -> {
+            throw new JobCancelledException();
+        };
+        task(w).run();
+        InMemorySectionStore.Row row = store.row(CODE);
+        assertThat(written.get()).isZero();
+        assertThat(row.status).isEqualTo(GdriveImportSectionStatus.CANCELLED);
+        assertThat(row.failureCode).isNull();
+        assertThat(ended.get()).isEqualTo(1);
+    }
+
+    /** FOR-05-04d: the scope the task publishes carries the job's cancel flag for the script runner and the AI. */
+    @Test
+    void taskScopeExposesTheJobCancelFlagToParseLoops() {
+        TestWriter w = new TestWriter(1, (ctx, i) -> UnitOutcome.SUCCEEDED);
+        w.parse = ctx -> {
+            store.cancel.set(true);
+            com.foremen.service.gdriveimport.script.catalog.ScriptCatalogContext.throwIfCancelled();
+            return 1;
+        };
+        task(w).run();
+        assertThat(store.row(CODE).status).isEqualTo(GdriveImportSectionStatus.CANCELLED);
+    }
+
     @Test
     void cancelDuringParseWritesNothing() {
         AtomicInteger written = new AtomicInteger();

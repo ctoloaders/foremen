@@ -4,7 +4,9 @@ import com.foremen.config.gdrive.GdriveImportProperties;
 import com.foremen.service.gdriveimport.ai.AiReparseClient;
 import com.foremen.service.gdriveimport.ai.AiReparseOutcome;
 import com.foremen.service.gdriveimport.script.ScriptRunException;
+import com.foremen.service.gdriveimport.script.catalog.ScriptCatalogContext;
 import com.foremen.service.gdriveimport.script.catalog.ScriptCatalogRunner;
+import com.foremen.service.gdriveimport.section.JobCancelledException;
 import com.foremen.service.gdriveimport.section.ParseCache;
 import com.foremen.service.gdriveimport.validate.OfertaVsSumaCategories;
 import com.foremen.service.gdriveimport.validate.OfertaVsSumaTotal;
@@ -62,6 +64,7 @@ public class SheetParseOrchestrator {
     private static final String FLOOR_AREA = "FLOOR_AREA";
 
     private final BiFunction<ParseGroup, Path, ParseResult> script;
+    private final BiFunction<ParseGroup, Path, ParseResult> detectionScript;
     private final Validators validators;
     private final AiReparseClient ai;
     private final Tolerances tolerances;
@@ -69,7 +72,7 @@ public class SheetParseOrchestrator {
     @Autowired
     public SheetParseOrchestrator(ScriptCatalogRunner scriptRunner, Validators validators, AiReparseClient ai,
                                   GdriveImportProperties props) {
-        this(scriptRunner::run, validators, ai, Tolerances.from(props));
+        this(scriptRunner::run, scriptRunner::runDetection, validators, ai, Tolerances.from(props));
     }
 
     /** The reference groups the validators of {@code group} read besides the group itself. */
@@ -80,7 +83,14 @@ public class SheetParseOrchestrator {
     /** Test seam: the script step is a function. */
     public SheetParseOrchestrator(BiFunction<ParseGroup, Path, ParseResult> script, Validators validators,
                                   AiReparseClient ai, Tolerances tolerances) {
+        this(script, script, validators, ai, tolerances);
+    }
+    /** FOR-05-04d: also takes the detection-only script step (active scripts only, no generation). */
+    public SheetParseOrchestrator(BiFunction<ParseGroup, Path, ParseResult> script,
+                                  BiFunction<ParseGroup, Path, ParseResult> detectionScript, Validators validators,
+                                  AiReparseClient ai, Tolerances tolerances) {
         this.script = script;
+        this.detectionScript = detectionScript;
         this.validators = validators;
         this.ai = ai;
         this.tolerances = tolerances;
@@ -89,7 +99,8 @@ public class SheetParseOrchestrator {
     /** The cache of one job: each group is parsed (and re-parsed) at most once. */
     public ParseCache newCache(Path workbook) {
         ParseCache[] holder = new ParseCache[1];
-        holder[0] = ParseCache.ofOutcomes(group -> parse(group, workbook, holder[0]));
+        holder[0] = ParseCache.ofOutcomes(group -> parse(group, workbook, holder[0]),
+                group -> detect(group, workbook, holder[0]));
         return holder[0];
     }
 
@@ -180,6 +191,31 @@ public class SheetParseOrchestrator {
                 reported, messages, aiFailure);
     }
 
+    /**
+     * FOR-05-04d: parses one group for status detection only. Uses the detection script step (active catalogue
+     * scripts, no generation) and the validators; never calls the AI. Reference groups are read in detection
+     * mode too.
+     *
+     * @throws GroupParseFailedException when the script does not read the group or a validator fails
+     */
+    public ParseOutcome detect(ParseGroup group, Path workbook, ParseCache references) {
+        ParseResult result = null;
+        String failure = "detection:notOk";
+        try {
+            result = detectionScript.apply(group, workbook);
+        } catch (ScriptRunException e) {
+            failure = "script:" + e.code();
+            log.debug("Gdrive import: detection script of {} failed: {}", group, e.code());
+        }
+        if (result != null && result.ok()) {
+            List<ValidationResult> results = validate(group, result, references, true);
+            if (noFailure(results)) {
+                return new ParseOutcome(result, ParseOutcome.SCRIPT, results, List.of(), false, null);
+            }
+            failure = "detection:validatorsFailed";
+        }
+        throw new GroupParseFailedException(group, ParseOutcome.SCRIPT, List.of(), List.of(failure), "detectionOnly");
+    }
     private static Set<String> failingCodes(List<ValidationResult> results) {
         Set<String> out = new LinkedHashSet<>();
         for (ValidationResult r : results) {
@@ -225,11 +261,14 @@ public class SheetParseOrchestrator {
     }
 
     private AiReparseOutcome reparse(ParseGroup group, Path workbook, ParseResult previous, List<String> messages) {
+        ScriptCatalogContext.throwIfCancelled(); // FOR-05-04d: no AI re-parse for a cancelled job
         if (!ai.isEnabled()) {
             return AiReparseOutcome.failed(AiReparseOutcome.DISABLED);
         }
         try {
             return ai.reparse(group, workbook, previous, messages);
+        } catch (JobCancelledException e) {
+            throw e;
         } catch (RuntimeException e) {
             log.warn("Gdrive import: AI re-parse of {} threw {}", group, e.toString());
             return AiReparseOutcome.failed(AiReparseOutcome.CALL_FAILED);
@@ -237,14 +276,20 @@ public class SheetParseOrchestrator {
     }
 
     private List<ValidationResult> validate(ParseGroup group, ParseResult result, ParseCache references) {
+        return validate(group, result, references, false);
+    }
+    private List<ValidationResult> validate(ParseGroup group, ParseResult result, ParseCache references,
+                                            boolean detection) {
         Map<ParseGroup, ParseResult> available = new EnumMap<>(ParseGroup.class);
         available.put(group, result);
         for (ParseGroup ref : REFERENCES.getOrDefault(group, List.of())) {
             try {
-                ParseResult reference = references.get(ref);
+                ParseResult reference = detection ? references.detect(ref).result() : references.get(ref);
                 if (reference != null) {
                     available.put(ref, reference);
                 }
+            } catch (JobCancelledException e) {
+                throw e;
             } catch (RuntimeException e) {
                 // a failed reference group is missing for the validator (inputMissing)
                 log.debug("Gdrive import: reference group {} unavailable for {}: {}", ref, group, e.toString());

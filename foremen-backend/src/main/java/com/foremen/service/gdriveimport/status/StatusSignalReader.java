@@ -28,12 +28,13 @@ import com.foremen.service.gdriveimport.parse.ParseModel.Worker;
 import com.foremen.service.gdriveimport.parse.ParseModel.WorkerLine;
 import com.foremen.service.gdriveimport.parse.ParseModel.WorkersData;
 import com.foremen.service.gdriveimport.parse.ParseOutcome;
+import com.foremen.service.gdriveimport.section.JobCancelledException;
 import com.foremen.service.gdriveimport.section.SectionContext;
 import com.foremen.service.gdriveimport.validate.OfertaVsSumaTotal;
 import com.foremen.service.gdriveimport.writer.DeliveryStatusMap;
 
 /**
- * FOR-05-04c (design H1, Requirement 27.4) - reads the signal groups through {@link SectionContext#parseOutcome}
+ * FOR-05-04c (design H1, Requirement 27.4) - reads the signal groups through {@link SectionContext#detectOutcome} (no AI)
  * and turns them into {@link StatusSignals}. Each group is read in its own try block: a group that fails to
  * parse is left out of {@code groupsRead} and gives no signal. Reading never fails the section.
  */
@@ -76,8 +77,9 @@ public class StatusSignalReader {
 
     private static <T extends ParseData> Group<T> load(SectionContext context, ParseGroup group, Class<T> type,
                                                        List<ParseGroup> read) {
+        context.throwIfCancelled(); // FOR-05-04d: before each group, the remaining groups are not read
         try {
-            ParseOutcome outcome = context.parseOutcome(group);
+            ParseOutcome outcome = context.detectOutcome(group);
             if (outcome == null || outcome.result() == null || !outcome.result().ok()
                     || outcome.result().data() == null) {
                 return Group.empty();
@@ -85,6 +87,8 @@ public class StatusSignalReader {
             T data = outcome.result().dataAs(type);
             read.add(group);
             return new Group<>(Optional.of(data), Optional.of(outcome));
+        } catch (JobCancelledException e) {
+            throw e;
         } catch (RuntimeException e) {
             return Group.empty();
         }
