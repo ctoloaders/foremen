@@ -9,7 +9,7 @@ after another, and a failing seeded script makes `ScriptCatalogRunner` generate 
 
 ## Tasks
 
-- [ ] 1. Status detection without AI and with cancellation
+- [x] 1. Status detection without AI and with cancellation
   - [x] 1.1 Detection-only parse path in `StatusSignalReader`
     - Status detection must not trigger AI script generation or the AI re-parse. Use the active catalogue
       scripts only (or the job's cached `ParseOutcome`); a group whose script fails is "not read" (no signal,
@@ -22,7 +22,7 @@ after another, and a failing seeded script makes `ScriptCatalogRunner` generate 
       stop promptly and end the section through the existing mechanism, with no new status.
     - Unit test: cancel before or between groups stops the reader and the runner without further generator calls.
     - _Requirements: 8 (job cancellation)_
-- [~] 2. Author test-cases.md
+- [x] 2. Author test-cases.md
   - Create `test-cases.md` in the spec folder following the `.kiro/steering/test-cases.md` standard (feature
     grouping, step-by-step scenarios, repeatability via generator/clean-up, regression group, MD report
     template). API scenarios against the Dockerized app: import start, cancel while the PROJECT section runs,
