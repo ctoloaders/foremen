@@ -43,6 +43,41 @@
         "chatSessionId": "sess_7dc2a1db-766f-40ae-a6bb-3d3c76db89bd",
         "timestamp": 1797497514503
       }
+    ],
+    "3.1 Persist the Link column and the row comment": [
+      {
+        "executionId": "47845421-ff32-4dfe-bd54-992326d7c723",
+        "chatSessionId": "sess_7dc2a1db-766f-40ae-a6bb-3d3c76db89bd",
+        "timestamp": 1797509698561
+      }
+    ],
+    "3.2 Import the product by its link (producer and picture)": [
+      {
+        "executionId": "47845421-ff32-4dfe-bd54-992326d7c723",
+        "chatSessionId": "sess_7dc2a1db-766f-40ae-a6bb-3d3c76db89bd",
+        "timestamp": 1797509698584
+      }
+    ],
+    "4.1 Detect and parse the planned-materials block": [
+      {
+        "executionId": "47845421-ff32-4dfe-bd54-992326d7c723",
+        "chatSessionId": "sess_7dc2a1db-766f-40ae-a6bb-3d3c76db89bd",
+        "timestamp": 1797509698599
+      }
+    ],
+    "4.2 Create positions for the approval workflow": [
+      {
+        "executionId": "47845421-ff32-4dfe-bd54-992326d7c723",
+        "chatSessionId": "sess_7dc2a1db-766f-40ae-a6bb-3d3c76db89bd",
+        "timestamp": 1797509698615
+      }
+    ],
+    "5. Extend test-cases.md": [
+      {
+        "executionId": "47845421-ff32-4dfe-bd54-992326d7c723",
+        "chatSessionId": "sess_7dc2a1db-766f-40ae-a6bb-3d3c76db89bd",
+        "timestamp": 1797509698631
+      }
     ]
   }
 }

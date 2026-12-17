@@ -29,6 +29,44 @@ after another, and a failing seeded script makes `ScriptCatalogRunner` generate 
     detection with a non-matching workbook.
   - _Requirements: 1.1, 1.2_
 
+- [ ] 3. Harmonogram dostaw: keep the product link and its comment, import the product by link
+  - [~] 3.1 Persist the Link column and the row comment
+    - In `DeliveriesSectionWriter` (and the `DOSTAW` parser script if the column is not extracted) make sure
+      every row's product link (usually column "Link") is always stored on the created material and on the
+      purchase position, so it can be reused later; a link longer than the column must not be dropped
+      (store it in a dedicated long field or the note). Carry over the row comment text into the position
+      note. Report entries for rows whose link could not be stored.
+    - Unit tests: link kept as is, long link kept, comment copied, row without link/comment unchanged.
+    - _Requirements: FOR-05-04b R13 (deliveries section)_
+  - [~] 3.2 Import the product by its link (producer and picture)
+    - For a row that has a link, reuse the existing "import by link" component of the product catalogue
+      (see `MaterialAiController` `/api/project-materials/ai/import` and the apply-analog flow of
+      `PositionVariantController`) instead of writing new scraping code, to fill the producer and download the
+      picture of the created material. Run it in the background of the section so a slow or failing shop page
+      never blocks or fails the import: soft-fail with a report entry, keep the link. Respect the AI feature
+      configuration rule (`AiFeatureCatalog`) if a new Gemini call is needed, and the stub switches.
+    - Unit tests: producer and image filled on success, the section continues and reports on failure/timeout,
+      cancel stops further link imports.
+    - _Requirements: FOR-05-04b R13_
+- [ ] 4. Harmonogram dostaw: import planned materials that have no first variant yet
+  - [~] 4.1 Detect and parse the planned-materials block
+    - At the bottom of the sheet there can be planned materials at the earliest stage that have no first
+      variant (no product yet). Extend the `DOSTAW` parser to detect that block and return rows with the room and
+      the material type (and quantity, comment, link if present).
+    - Unit tests on a fixture with and without the block.
+    - _Requirements: FOR-05-04b R13_
+  - [~] 4.2 Create positions for the approval workflow
+    - In `DeliveriesSectionWriter` create a purchase position for each planned row, in the stage used by the
+      existing position-approval workflow for positions without a first variant, linked to the room and the
+      material type. Determine the work the material is expected for from room plus material type through the
+      work/material-consumption norms, set the position's work link when the match is unique, el      work/material   report `plannedMaterialWorkUnresolved`. Idempotent (natural key), tagged for the sectio      work/material-consumption norms, set the posRussian      work/material-consumption norms, set the position's work link when the match is unique, eles.
+    - _Requirements: FOR-05-04b R13, FOR-11 position approvals_
+- [~] 5. Extend test-cases.md
+  - Add the scenarios for tasks 3 and 4 to `test-cases.md` (link stored, producer and picture imported, planned
+    positions created and visible in the approval list, rerun idempotency), following the
+    `.kiro/steering/test-cases.md` standard.
+  - _Requirements: FOR-05-04b R13_
+
 ## Task Dependency Graph
 
 ```json
@@ -36,7 +74,12 @@ after another, and a failing seeded script makes `ScriptCatalogRunner` generate 
   "waves": [
     { "id": 0, "tasks": ["1.1"] },
     { "id": 1, "tasks": ["1.2"] },
-    { "id": 2, "tasks": ["2"] }
+    { "id": 2, "tasks": ["2"] },
+    { "id": 3, "tasks": ["3.1"] },
+    { "id": 4, "tasks": ["3.2"] },
+    { "id": 5, "tasks": ["4.1"] },
+    { "id": 6, "tasks": ["4.2"] },
+    { "id": 7, "tasks": ["5"] }
   ]
 }
 ```
