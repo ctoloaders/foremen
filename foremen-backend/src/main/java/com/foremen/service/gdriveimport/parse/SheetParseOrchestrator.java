@@ -4,7 +4,9 @@ import com.foremen.config.gdrive.GdriveImportProperties;
 import com.foremen.service.gdriveimport.ai.AiReparseClient;
 import com.foremen.service.gdriveimport.ai.AiReparseOutcome;
 import com.foremen.service.gdriveimport.script.ScriptRunException;
+import com.foremen.service.gdriveimport.script.catalog.ScriptCatalogContext;
 import com.foremen.service.gdriveimport.script.catalog.ScriptCatalogRunner;
+import com.foremen.service.gdriveimport.section.JobCancelledException;
 import com.foremen.service.gdriveimport.section.ParseCache;
 import com.foremen.service.gdriveimport.validate.OfertaVsSumaCategories;
 import com.foremen.service.gdriveimport.validate.OfertaVsSumaTotal;
@@ -259,11 +261,14 @@ public class SheetParseOrchestrator {
     }
 
     private AiReparseOutcome reparse(ParseGroup group, Path workbook, ParseResult previous, List<String> messages) {
+        ScriptCatalogContext.throwIfCancelled(); // FOR-05-04d: no AI re-parse for a cancelled job
         if (!ai.isEnabled()) {
             return AiReparseOutcome.failed(AiReparseOutcome.DISABLED);
         }
         try {
             return ai.reparse(group, workbook, previous, messages);
+        } catch (JobCancelledException e) {
+            throw e;
         } catch (RuntimeException e) {
             log.warn("Gdrive import: AI re-parse of {} threw {}", group, e.toString());
             return AiReparseOutcome.failed(AiReparseOutcome.CALL_FAILED);
@@ -283,6 +288,8 @@ public class SheetParseOrchestrator {
                 if (reference != null) {
                     available.put(ref, reference);
                 }
+            } catch (JobCancelledException e) {
+                throw e;
             } catch (RuntimeException e) {
                 // a failed reference group is missing for the validator (inputMissing)
                 log.debug("Gdrive import: reference group {} unavailable for {}: {}", ref, group, e.toString());

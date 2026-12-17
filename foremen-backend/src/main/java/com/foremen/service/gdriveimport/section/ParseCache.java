@@ -74,6 +74,8 @@ public class ParseCache {
                 try {
                     slot.outcome = loader.apply(group);
                     slot.loaded = true;
+                } catch (JobCancelledException e) {
+                    throw e; // FOR-05-04d: a cancel is not a group failure and is not cached
                 } catch (RuntimeException e) {
                     slot.failure = e;
                     throw e;

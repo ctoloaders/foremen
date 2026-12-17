@@ -16,7 +16,7 @@ after another, and a failing seeded script makes `ScriptCatalogRunner` generate 
       not in `groupsRead`). The writing sections keep the full AI path unchanged.
     - Unit test: a failing seeded script during detection never calls the generator or the AI.
     - _Requirements: 27 (project status detection), 22 (script catalogue)_
-  - [~] 1.2 Honour `cancel_requested` in the parse loops
+  - [x] 1.2 Honour `cancel_requested` in the parse loops
     - Check the job's cancel flag between groups in `StatusSignalReader` and between generation attempts in
       `ScriptCatalogRunner` (and between AI re-parse steps in `SheetParseOrchestrator` when simple). On cancel
       stop promptly and end the section through the existing mechanism, with no new status.

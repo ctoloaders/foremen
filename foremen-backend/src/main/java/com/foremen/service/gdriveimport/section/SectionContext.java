@@ -208,6 +208,13 @@ public class SectionContext {
         return cancelled.getAsBoolean();
     }
 
+    /** FOR-05-04d: stops a parse loop at once when the job is cancelled. */
+    public void throwIfCancelled() {
+        if (isCancelled()) {
+            throw new JobCancelledException();
+        }
+    }
+
     /** {@code SCRIPT} or {@code AI}; stored on the section row. */
     public String parseMethod() {
         return parseMethod;

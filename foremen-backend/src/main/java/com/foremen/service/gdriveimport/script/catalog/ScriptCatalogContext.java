@@ -2,7 +2,9 @@ package com.foremen.service.gdriveimport.script.catalog;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
 
+import com.foremen.service.gdriveimport.section.JobCancelledException;
 import com.foremen.service.gdriveimport.section.ParseCache;
 
 /**
@@ -27,10 +29,15 @@ public final class ScriptCatalogContext {
     }
 
     /** What the running section task publishes. */
-    public record Scope(Long projectId, Long jobId, ParseCache parseCache, Map<String, VersionUsage> usages) {
+    public record Scope(Long projectId, Long jobId, ParseCache parseCache, Map<String, VersionUsage> usages,
+            BooleanSupplier cancelled) {
 
         public Scope(Long projectId, Long jobId, ParseCache parseCache) {
-            this(projectId, jobId, parseCache, new ConcurrentHashMap<>());
+            this(projectId, jobId, parseCache, new ConcurrentHashMap<>(), () -> false);
+        }
+
+        public Scope(Long projectId, Long jobId, ParseCache parseCache, BooleanSupplier cancelled) {
+            this(projectId, jobId, parseCache, new ConcurrentHashMap<>(), cancelled);
         }
     }
 
@@ -63,6 +70,24 @@ public final class ScriptCatalogContext {
         Scope previous = CURRENT.get();
         CURRENT.set(new Scope(projectId, jobId, parseCache));
         return new Handle(previous);
+    }
+
+    /** Like {@link #open(Long, Long, ParseCache)} with the (cheap, throttled) cancel flag of the job. */
+    public static Handle open(Long projectId, Long jobId, ParseCache parseCache, BooleanSupplier cancelled) {
+        Scope previous = CURRENT.get();
+        CURRENT.set(new Scope(projectId, jobId, parseCache, cancelled));
+        return new Handle(previous);
+    }
+
+    /**
+     * FOR-05-04d: throws {@link JobCancelledException} when the job of the running section task is cancelled;
+     * no-op outside a section task.
+     */
+    public static void throwIfCancelled() {
+        Scope scope = CURRENT.get();
+        if (scope != null && scope.cancelled() != null && scope.cancelled().getAsBoolean()) {
+            throw new JobCancelledException();
+        }
     }
 
     /** Restores the previous scope. */

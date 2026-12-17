@@ -23,6 +23,7 @@ import com.foremen.service.gdriveimport.parse.SheetParseOrchestrator;
 import com.foremen.service.gdriveimport.script.ScriptRunException;
 import com.foremen.service.gdriveimport.script.ScriptRunner;
 import com.foremen.service.gdriveimport.script.ScriptStaticCheck;
+import com.foremen.service.gdriveimport.section.JobCancelledException;
 import com.foremen.service.gdriveimport.section.ParseCache;
 import com.foremen.service.gdriveimport.validate.Tolerances;
 import com.foremen.service.gdriveimport.validate.ValidationContext;
@@ -121,6 +122,7 @@ public class ScriptCatalogRunner {
                     continue; // not an attempt
                 }
             }
+            ScriptCatalogContext.throwIfCancelled(); // FOR-05-04d
             Attempt attempt = attempt(group, workbook, version.getSource(), version.getId(), references);
             record(version.getId(), attempt.passed());
             if (attempt.passed()) {
@@ -227,7 +229,11 @@ public class ScriptCatalogRunner {
             Long failingVersionId, List<Attempt> generatedAttempts) {
         Attempt current = failing;
         Long currentVersionId = failingVersionId;
-        while (generator.isEnabled() && takeGeneration(jobId, group)) {
+        while (generator.isEnabled()) {
+            ScriptCatalogContext.throwIfCancelled(); // FOR-05-04d: before an attempt, without using the budget
+            if (!takeGeneration(jobId, group)) {
+                break;
+            }
             ScriptGenerationOutcome outcome;
             try {
                 outcome = generator.generate(group, current.source(), current.messages(), workbook);
@@ -240,6 +246,7 @@ public class ScriptCatalogRunner {
                         outcome == null ? "noOutcome" : outcome.failureCode());
                 return null;
             }
+            ScriptCatalogContext.throwIfCancelled(); // FOR-05-04d: the generation call is long; drop its result
             ScriptVersionEntity created = store(group, jobId, currentVersionId, current.messages(),
                     outcome.source());
             if (created == null) {
@@ -329,6 +336,8 @@ public class ScriptCatalogRunner {
                     if (reference != null) {
                         available.put(ref, reference);
                     }
+                } catch (JobCancelledException e) {
+                    throw e;
                 } catch (RuntimeException e) {
                     log.debug("Gdrive import: reference group {} unavailable for {}: {}", ref, group, e.toString());
                 }

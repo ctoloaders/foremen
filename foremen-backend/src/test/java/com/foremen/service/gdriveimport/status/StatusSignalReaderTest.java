@@ -79,6 +79,32 @@ class StatusSignalReaderTest {
         assertThat(s.groupsRead()).containsExactly(ParseGroup.WORKERS);
         assertThat(s.s2MoneyReceived()).isFalse();
     }
+    /** FOR-05-04d: cancel before the first group reads nothing; cancel between groups stops the rest. */
+    @Test
+    void cancelStopsReaderWithoutReadingRemainingGroups() {
+        java.util.List<ParseGroup> loaded = new java.util.ArrayList<>();
+        java.util.concurrent.atomic.AtomicBoolean cancelled = new java.util.concurrent.atomic.AtomicBoolean(true);
+        ParseCache cache = ParseCache.ofOutcomes(g -> {
+            throw new IllegalStateException("full path must not run");
+        }, g -> {
+            loaded.add(g);
+            if (loaded.size() == 2) {
+                cancelled.set(true); // cancel arrives while the second group is read
+            }
+            throw new IllegalStateException("not read: " + g);
+        });
+        SectionContext before = new SectionContext(1L, 1L, 1L, null, cache, null, null, cancelled::get);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> reader.read(before, REF))
+                .isInstanceOf(com.foremen.service.gdriveimport.section.JobCancelledException.class);
+        assertThat(loaded).isEmpty();
+
+        cancelled.set(false);
+        SectionContext between = new SectionContext(1L, 1L, 1L, null, cache, null, null, cancelled::get);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> reader.read(between, REF))
+                .isInstanceOf(com.foremen.service.gdriveimport.section.JobCancelledException.class);
+        assertThat(loaded).containsExactly(ParseGroup.WORKERS, ParseGroup.OFERTA);
+    }
+
     @Test
     void failedGroupGivesNoSignalAndIsNotRead() {
         put(ParseGroup.WORKERS, new WorkersData(List.of(worker("Ivan", ONE)), List.of()));
