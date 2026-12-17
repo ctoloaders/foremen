@@ -29,7 +29,7 @@ after another, and a failing seeded script makes `ScriptCatalogRunner` generate 
     detection with a non-matching workbook.
   - _Requirements: 1.1, 1.2_
 
-- [ ] 3. Harmonogram dostaw: keep the product link and its comment, import the product by link
+- [x] 3. Harmonogram dostaw: keep the product link and its comment, import the product by link
   - [x] 3.1 Persist the Link column and the row comment
     - In `DeliveriesSectionWriter` (and the `DOSTAW` parser script if the column is not extracted) make sure
       every row's product link (usually column "Link") is always stored on the created material and on the
@@ -49,7 +49,7 @@ after another, and a failing seeded script makes `ScriptCatalogRunner` generate 
       cancel stops further link imports.
     - _Requirements: FOR-05-04b R13_
 - [ ] 4. Harmonogram dostaw: import planned materials that have no first variant yet
-  - [~] 4.1 Detect and parse the planned-materials block
+  - [x] 4.1 Detect and parse the planned-materials block
     - At the bottom of the sheet there can be planned materials at the earliest stage that have no first
       variant (no product yet). Extend the `DOSTAW` parser to detect that block and return rows with the room and
       the material type (and quantity, comment, link if present).

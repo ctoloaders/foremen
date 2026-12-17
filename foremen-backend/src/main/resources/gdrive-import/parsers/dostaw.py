@@ -14,6 +14,12 @@ values in prices (`#VALUE!`) and free text (`хз`) give null plus a diagnostic.
 
 Skipped silently: rows without a product and without a model, sum rows, and template rows (a product
 name only: no model, no order, no quantity, no link, no price).
+
+Planned materials (FOR-05-04d 4.1): a template row that names a room (`Lokalizacja`, layout B) is a
+planned material at the earliest stage, with no product chosen yet. It is not a delivery row; it goes to
+`data.plannedMaterials` as {room, materialType (the product cell), category, quantity, unit, comment,
+link, row}. The list is empty when the sheet has no such rows. Sum rows (`sum` in the room column) and
+rows without a room (layout A) are not planned materials.
 """
 
 import re
@@ -110,6 +116,7 @@ def parse(wb, ctx):
         return ctx.num(raw, ref)
 
     rows = []
+    planned = []
     skipped = 0
     for r in range(first, sheet.max_row + 1):
         if not sheet.row_has_data(r):
@@ -136,7 +143,22 @@ def parse(wb, ctx):
 
         if model is None and order_ref is None and qty_raw is None and not found_links \
                 and not any(v for v in (gross23, net, gross8, value)):
-            skipped += 1  # template placeholder row
+            # template placeholder row. With a room it is a planned material at the earliest stage
+            # (room + material type, no product chosen yet): it goes to `plannedMaterials`.
+            location = text(r, "location")
+            if location is not None:
+                planned_qty, planned_unit = parse_qty(ctx, qty_raw_cell, qty_ref)
+                planned.append({
+                    "room": location,
+                    "materialType": product,
+                    "category": text(r, "category"),
+                    "quantity": planned_qty,
+                    "unit": planned_unit,
+                    "comment": links.strip_urls(get(r, "comment")[0]),
+                    "link": None,
+                    "row": r,
+                })
+            skipped += 1
             continue
 
         qty, qty_note = parse_qty(ctx, qty_raw_cell, qty_ref)
@@ -184,4 +206,4 @@ def parse(wb, ctx):
             "proFormaStatus": text(r, "proFormaStatus"),
             "row": r,
         })
-    return {"layout": layout, "rows": rows, "skippedRows": skipped}
+    return {"layout": layout, "rows": rows, "plannedMaterials": planned, "skippedRows": skipped}

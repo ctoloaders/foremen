@@ -339,9 +339,26 @@ public final class ParseModel {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record DostawData(
             String layout,
-            @JsonProperty(value = "rows", required = true) List<DeliveryRow> rows) implements ParseData {
+            @JsonProperty(value = "rows", required = true) List<DeliveryRow> rows,
+            List<PlannedMaterialRow> plannedMaterials) implements ParseData {
         public DostawData {
             rows = mandatory(rows, "rows");
+            plannedMaterials = plannedMaterials == null ? List.of() : List.copyOf(plannedMaterials);
         }
+
+        /** A sheet without the planned-materials block. */
+        public DostawData(String layout, List<DeliveryRow> rows) {
+            this(layout, rows, List.of());
+        }
+    }
+
+    /**
+     * A planned material at the earliest stage (no product chosen yet) from the bottom block of the
+     * delivery sheet: a room and a material type, plus quantity, unit, comment and link when present.
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record PlannedMaterialRow(
+            String room, String materialType, String category,
+            BigDecimal quantity, String unit, String comment, String link, Integer row) {
     }
 }
