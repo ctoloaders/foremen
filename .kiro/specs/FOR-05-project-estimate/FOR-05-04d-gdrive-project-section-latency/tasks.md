@@ -48,7 +48,7 @@ after another, and a failing seeded script makes `ScriptCatalogRunner` generate 
     - Unit tests: producer and image filled on success, the section continues and reports on failure/timeout,
       cancel stops further link imports.
     - _Requirements: FOR-05-04b R13_
-- [ ] 4. Harmonogram dostaw: import planned materials that have no first variant yet
+- [x] 4. Harmonogram dostaw: import planned materials that have no first variant yet
   - [x] 4.1 Detect and parse the planned-materials block
     - At the bottom of the sheet there can be planned materials at the earliest stage that have no first
       variant (no product yet). Extend the `DOSTAW` parser to detect that block and return rows with the room and
@@ -72,7 +72,7 @@ after another, and a failing seeded script makes `ScriptCatalogRunner` generate 
     - Unit tests: unchanged source does nothing, changed source adds a new active SEED version, AI versions are
       not touched.
     - _Requirements: FOR-05-04c R1_
-- [~] 5. Extend test-cases.md
+- [x] 5. Extend test-cases.md
   - Add the scenarios for tasks 3 and 4 to `test-cases.md` (link stored, producer and picture imported, planned
     positions created and visible in the approval list, rerun idempotency), following the
     `.kiro/steering/test-cases.md` standard.
