@@ -42,13 +42,21 @@ class ScriptCatalogSeederTest {
     private ScriptVersionDao dao;
     /** In-memory rows keyed by group code, backing the mocked DAO. */
     private final Map<String, ScriptVersionEntity> rows = new LinkedHashMap<>();
+    /** Every stored version (all groups, all statuses). */
+    private final java.util.List<ScriptVersionEntity> all = new java.util.ArrayList<>();
 
     @BeforeEach
     void setUp() {
         dao = mock(ScriptVersionDao.class);
-        when(dao.existsByGroupCode(anyString())).thenAnswer(i -> rows.containsKey(i.<String>getArgument(0)));
+        when(dao.findByGroupCodeOrderByVersionNoDesc(anyString())).thenAnswer(i -> all.stream()
+                .filter(e -> e.getGroupCode().equals(i.<String>getArgument(0)))
+                .sorted(java.util.Comparator.comparingInt(ScriptVersionEntity::getVersionNo).reversed())
+                .toList());
         when(dao.save(any(ScriptVersionEntity.class))).thenAnswer(i -> {
             ScriptVersionEntity e = i.getArgument(0);
+            if (!all.contains(e)) {
+                all.add(e);
+            }
             rows.put(e.getGroupCode(), e);
             return e;
         });
@@ -106,9 +114,10 @@ class ScriptCatalogSeederTest {
         existing.setGroupCode("SUMA");
         existing.setVersionNo(3);
         existing.setOrigin(ScriptVersionOrigin.SEED);
-        existing.setStatus(ScriptVersionStatus.ACTIVE);
+        existing.setStatus(ScriptVersionStatus.INACTIVE);
         existing.setSource("# edited by admin");
         rows.put("SUMA", existing);
+        all.add(existing);
 
         int inserted = seeder().seed();
 
@@ -117,6 +126,78 @@ class ScriptCatalogSeederTest {
         assertThat(existing.getSource()).isEqualTo("# edited by admin");
         assertThat(existing.getVersionNo()).isEqualTo(3);
         verify(dao, never()).save(existing);
+    }
+
+    private ScriptVersionEntity existing(String group, int no, ScriptVersionOrigin origin,
+            ScriptVersionStatus status, String source) {
+        ScriptVersionEntity e = new ScriptVersionEntity();
+        e.setGroupCode(group);
+        e.setVersionNo(no);
+        e.setOrigin(origin);
+        e.setStatus(status);
+        e.setSource(source);
+        all.add(e);
+        rows.put(group, e);
+        return e;
+    }
+
+    private long count(String group) {
+        return all.stream().filter(e -> e.getGroupCode().equals(group)).count();
+    }
+
+    @Test
+    void unchangedSourceDoesNothing() throws Exception {
+        writeAll();
+        ScriptVersionEntity v = existing("SUMA", 1, ScriptVersionOrigin.SEED, ScriptVersionStatus.ACTIVE, "# SUMA\n");
+        int inserted = seeder().seed();
+        assertThat(inserted).isEqualTo(ParseGroup.values().length - 1);
+        verify(dao, never()).save(v);
+        assertThat(count("SUMA")).isEqualTo(1);
+        assertThat(v.getStatus()).isEqualTo(ScriptVersionStatus.ACTIVE);
+    }
+
+    @Test
+    void changedSourceWithActiveSeedAddsNewActiveSeedAndSupersedesOld() throws Exception {
+        writeAll();
+        ScriptVersionEntity old = existing("SUMA", 9, ScriptVersionOrigin.SEED, ScriptVersionStatus.ACTIVE, "# old");
+        old.setSuccessCount(5);
+        seeder().seed();
+        assertThat(count("SUMA")).isEqualTo(2);
+        ScriptVersionEntity fresh = all.stream()
+                .filter(e -> e.getGroupCode().equals("SUMA") && e.getVersionNo() == 10).findFirst().orElseThrow();
+        assertThat(fresh).isNotSameAs(old);
+        assertThat(fresh.getVersionNo()).isEqualTo(10);
+        assertThat(fresh.getOrigin()).isEqualTo(ScriptVersionOrigin.SEED);
+        assertThat(fresh.getStatus()).isEqualTo(ScriptVersionStatus.ACTIVE);
+        assertThat(fresh.getSource()).isEqualTo("# SUMA");
+        assertThat(fresh.getSuccessCount()).isZero();
+        assertThat(fresh.getFailureCount()).isZero();
+        assertThat(old.getStatus()).isEqualTo(ScriptVersionStatus.INACTIVE);
+        assertThat(old.getSource()).isEqualTo("# old");
+    }
+
+    @Test
+    void activeAiVersionIsLeftUntouched() throws Exception {
+        writeAll();
+        ScriptVersionEntity seed = existing("OFERTA", 1, ScriptVersionOrigin.SEED, ScriptVersionStatus.INACTIVE, "# old");
+        ScriptVersionEntity ai = existing("OFERTA", 2, ScriptVersionOrigin.AI, ScriptVersionStatus.ACTIVE, "# ai");
+        seeder().seed();
+        assertThat(count("OFERTA")).isEqualTo(2);
+        assertThat(ai.getStatus()).isEqualTo(ScriptVersionStatus.ACTIVE);
+        assertThat(seed.getStatus()).isEqualTo(ScriptVersionStatus.INACTIVE);
+        verify(dao, never()).save(ai);
+        verify(dao, never()).save(seed);
+    }
+
+    @Test
+    void secondRunAfterRefreshIsNoOp() throws Exception {
+        writeAll();
+        existing("SUMA", 9, ScriptVersionOrigin.SEED, ScriptVersionStatus.ACTIVE, "# old");
+        ScriptCatalogSeeder seeder = seeder();
+        seeder.seed();
+        int second = seeder.seed();
+        assertThat(second).isZero();
+        assertThat(count("SUMA")).isEqualTo(2);
     }
 
     @Test
@@ -134,7 +215,7 @@ class ScriptCatalogSeederTest {
     @Test
     void daoFailureForOneGroupDoesNotStopOthers() throws Exception {
         writeAll();
-        when(dao.existsByGroupCode("WYMIARY")).thenThrow(new IllegalStateException("db down"));
+        when(dao.findByGroupCodeOrderByVersionNoDesc("WYMIARY")).thenThrow(new IllegalStateException("db down"));
 
         int inserted = seeder().seed();
 

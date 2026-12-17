@@ -43,6 +43,97 @@
         "chatSessionId": "sess_7dc2a1db-766f-40ae-a6bb-3d3c76db89bd",
         "timestamp": 1797497514503
       }
+    ],
+    "3.1 Persist the Link column and the row comment": [
+      {
+        "executionId": "47845421-ff32-4dfe-bd54-992326d7c723",
+        "chatSessionId": "sess_7dc2a1db-766f-40ae-a6bb-3d3c76db89bd",
+        "timestamp": 1797509698561
+      },
+      {
+        "executionId": "47845421-ff32-4dfe-bd54-992326d7c723",
+        "chatSessionId": "sess_7dc2a1db-766f-40ae-a6bb-3d3c76db89bd",
+        "timestamp": 1797509726727
+      }
+    ],
+    "3.2 Import the product by its link (producer and picture)": [
+      {
+        "executionId": "47845421-ff32-4dfe-bd54-992326d7c723",
+        "chatSessionId": "sess_7dc2a1db-766f-40ae-a6bb-3d3c76db89bd",
+        "timestamp": 1797509698584
+      },
+      {
+        "executionId": "47845421-ff32-4dfe-bd54-992326d7c723",
+        "chatSessionId": "sess_7dc2a1db-766f-40ae-a6bb-3d3c76db89bd",
+        "timestamp": 1797509893928
+      }
+    ],
+    "4.1 Detect and parse the planned-materials block": [
+      {
+        "executionId": "47845421-ff32-4dfe-bd54-992326d7c723",
+        "chatSessionId": "sess_7dc2a1db-766f-40ae-a6bb-3d3c76db89bd",
+        "timestamp": 1797509698599
+      },
+      {
+        "executionId": "47845421-ff32-4dfe-bd54-992326d7c723",
+        "chatSessionId": "sess_7dc2a1db-766f-40ae-a6bb-3d3c76db89bd",
+        "timestamp": 1797510271582
+      }
+    ],
+    "4.2 Create positions for the approval workflow": [
+      {
+        "executionId": "47845421-ff32-4dfe-bd54-992326d7c723",
+        "chatSessionId": "sess_7dc2a1db-766f-40ae-a6bb-3d3c76db89bd",
+        "timestamp": 1797509698615
+      },
+      {
+        "executionId": "47845421-ff32-4dfe-bd54-992326d7c723",
+        "chatSessionId": "sess_7dc2a1db-766f-40ae-a6bb-3d3c76db89bd",
+        "timestamp": 1797510820317
+      },
+      {
+        "executionId": "0db20b60-7642-49de-92f3-320d8c47797b",
+        "chatSessionId": "sess_7dc2a1db-766f-40ae-a6bb-3d3c76db89bd",
+        "timestamp": 1797511311069
+      }
+    ],
+    "5. Extend test-cases.md": [
+      {
+        "executionId": "47845421-ff32-4dfe-bd54-992326d7c723",
+        "chatSessionId": "sess_7dc2a1db-766f-40ae-a6bb-3d3c76db89bd",
+        "timestamp": 1797509698631
+      },
+      {
+        "executionId": "0db20b60-7642-49de-92f3-320d8c47797b",
+        "chatSessionId": "sess_7dc2a1db-766f-40ae-a6bb-3d3c76db89bd",
+        "timestamp": 1797512168078
+      }
+    ],
+    "3. Harmonogram dostaw: keep the product link and its comment, import the product by link": [
+      {
+        "executionId": "47845421-ff32-4dfe-bd54-992326d7c723",
+        "chatSessionId": "sess_7dc2a1db-766f-40ae-a6bb-3d3c76db89bd",
+        "timestamp": 1797510263742
+      }
+    ],
+    "4.3 Refresh the seeded parser script when the packaged one changes": [
+      {
+        "executionId": "47845421-ff32-4dfe-bd54-992326d7c723",
+        "chatSessionId": "sess_7dc2a1db-766f-40ae-a6bb-3d3c76db89bd",
+        "timestamp": 1797510791134
+      },
+      {
+        "executionId": "0db20b60-7642-49de-92f3-320d8c47797b",
+        "chatSessionId": "sess_7dc2a1db-766f-40ae-a6bb-3d3c76db89bd",
+        "timestamp": 1797511998304
+      }
+    ],
+    "4. Harmonogram dostaw: import planned materials that have no first variant yet": [
+      {
+        "executionId": "0db20b60-7642-49de-92f3-320d8c47797b",
+        "chatSessionId": "sess_7dc2a1db-766f-40ae-a6bb-3d3c76db89bd",
+        "timestamp": 1797512163822
+      }
     ]
   }
 }

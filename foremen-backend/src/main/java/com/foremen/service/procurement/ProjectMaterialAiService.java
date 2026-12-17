@@ -656,6 +656,69 @@ public class ProjectMaterialAiService {
 
     /** The import of a product page's HTML (opened by our server, or sent by the user's browser). */
     private Imported importHtml(ProjectEntity project, String url, String html) {
+        PageRead read = readHtml(url, html, true);
+        return createMaterial(project, read.link(), read.fields(), read.photoKey());
+    }
+    /** What was read of a product page: the product fields (manufacturer resolved) and the stored picture key. */
+    private record PageRead(String link, Extracted fields, String photoKey) {
+    }
+    /** What {@link #fillFromUrl} changed on an existing material. */
+    public record Filled(boolean producer, boolean photo) {
+        public boolean any() {
+            return producer || photo;
+        }
+    }
+    /** True while the material lacks a producer or a picture (FOR-05-04d 3.2: nothing to do otherwise). */
+    @Transactional(readOnly = true)
+    public boolean needsLinkFill(Long materialId) {
+        FinishingMaterialEntity material = materialId == null ? null
+                : entityManager.find(FinishingMaterialEntity.class, materialId);
+        return material != null && (material.getProducer() == null || material.getPhoto() == null
+                || material.getPhoto().isBlank());
+    }
+    /**
+     * FOR-05-04d 3.2: the same product-page read as {@link #importUrl}, applied to an existing material: fills the
+     * producer and the picture that are still empty, and creates no new material, seller or position.
+     */
+    @Transactional
+    public Filled fillFromUrl(Long materialId, String url) {
+        FinishingMaterialEntity material = materialId == null ? null
+                : entityManager.find(FinishingMaterialEntity.class, materialId);
+        if (material == null) {
+            throw new ForemenApiException(HttpStatus.NOT_FOUND, "error.entity.not.found", materialId);
+        }
+        boolean needProducer = material.getProducer() == null;
+        boolean needPhoto = material.getPhoto() == null || material.getPhoto().isBlank();
+        if (!needProducer && !needPhoto) {
+            return new Filled(false, false);
+        }
+        Opened first = openPage(url, 600_000);
+        if (first == null) {
+            throw new ForemenApiException(HttpStatus.UNPROCESSABLE_ENTITY, "error.materialAi.import.unreachable");
+        }
+        if (first.html() == null) {
+            throw new ForemenApiException(HttpStatus.UNPROCESSABLE_ENTITY, "error.materialAi.import.refused",
+                    first.status());
+        }
+        PageRead read = readHtml(first.finalUrl(), first.html(), needPhoto);
+        boolean producerFilled = false;
+        boolean photoFilled = false;
+        String manufacturer = read.fields().manufacturer();
+        if (needProducer && manufacturer != null && !manufacturer.isBlank()) {
+            material.setProducer(reuseProducer(manufacturer.strip()));
+            producerFilled = true;
+        }
+        if (needPhoto && read.photoKey() != null) {
+            material.setPhoto(read.photoKey());
+            photoFilled = true;
+        }
+        if (producerFilled || photoFilled) {
+            entityManager.flush();
+        }
+        return new Filled(producerFilled, photoFilled);
+    }
+    /** Extracts the product of a page and, when asked, downloads its picture into our bucket. */
+    private PageRead readHtml(String url, String html, boolean storePicture) {
         String page = pageText(html);
         // FOR-11-07b bug-report R2 #16, stage 3: the manufacturer and the seller are parsed only here.
         String raw = ask(EXTRACT_PROMPT + "\n" + page, false).text();
@@ -666,11 +729,14 @@ public class ProjectMaterialAiService {
         if (link == null && fields.url() != null && publicHttp(fields.url())) {
             link = fields.url();
         }
-        String imageUrl = link == null ? null : imageCandidate(html, product, link);
-        if (imageUrl == null) {
-            log.warn("Product page has no usable picture: {}", link);
+        String photoKey = null;
+        if (storePicture) {
+            String imageUrl = link == null ? null : imageCandidate(html, product, link);
+            if (imageUrl == null) {
+                log.warn("Product page has no usable picture: {}", link);
+            }
+            photoKey = storePageImage(imageUrl);
         }
-        String photoKey = storePageImage(imageUrl);
         String manufacturer = fields.manufacturer() != null ? fields.manufacturer()
                 : unescape(firstText(brandOf(product), metaBrand(html)));
         BigDecimal price = fields.price();
@@ -681,7 +747,7 @@ public class ProjectMaterialAiService {
                 price = shown;
             }
         }
-        return createMaterial(project, link, new Extracted(fields.model(), manufacturer, fields.sellerName(),
+        return new PageRead(link, new Extracted(fields.model(), manufacturer, fields.sellerName(),
                 fields.nip(), price, fields.url()), photoKey);
     }
 

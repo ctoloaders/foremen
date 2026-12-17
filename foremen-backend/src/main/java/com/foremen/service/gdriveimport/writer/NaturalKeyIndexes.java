@@ -393,4 +393,38 @@ public final class NaturalKeyIndexes {
             return WorkMatcher.normalizeName(s);
         }
     }
+
+    /**
+     * FOR-05-04d 4.2, {@code DELIVERIES} planned materials: (room, finishing type) of every position of the
+     * project that has no product yet and hangs on a finishing estimate line, whoever created it.
+     */
+    public static final class PlannedPositions implements NaturalKeyIndex<PlannedPositionPlanner.Key> {
+        private final Set<PlannedPositionPlanner.Key> keys = new HashSet<>();
+
+        PlannedPositions(Collection<PlannedPositionPlanner.Key> existing) {
+            this.keys.addAll(existing);
+        }
+
+        /** Reads the project's positions without a planned material that reference an estimate line. */
+        static PlannedPositions load(PurchasePositionDao positionDao, Long projectId) {
+            List<PlannedPositionPlanner.Key> keys = new ArrayList<>();
+            for (PurchasePositionEntity position : positionDao.findAll((root, query, cb) -> cb.and(
+                    cb.equal(root.get("project").get("id"), projectId),
+                    cb.isNull(root.get("plannedMaterial")),
+                    cb.isNotNull(root.get("estimateReference"))))) {
+                var bom = position.getEstimateReference();
+                if (bom.getRoomQty() != null && bom.getRoomQty().getRoom() != null
+                        && bom.getFinishingType() != null) {
+                    keys.add(new PlannedPositionPlanner.Key(bom.getRoomQty().getRoom().getId(),
+                            bom.getFinishingType().getId()));
+                }
+            }
+            return new PlannedPositions(keys);
+        }
+
+        @Override
+        public boolean exists(PlannedPositionPlanner.Key item) {
+            return keys.contains(item);
+        }
+    }
 }

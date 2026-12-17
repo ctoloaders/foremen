@@ -21,10 +21,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.foremen.config.gdrive.GdriveImportProperties;
 import com.foremen.dao.DeliveryCategoryDao;
 import com.foremen.dao.FinishingMaterialDao;
 import com.foremen.dao.GdriveImportJobDao;
@@ -97,6 +99,8 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
     public static final String CHECKPOINT_REQUESTS = "requestsCreated";
     public static final String CHECKPOINT_STATUSES = "statusesRecognized";
     public static final String CHECKPOINT_QUANTITIES = "quantitiesParsed";
+    /** FOR-05-04d 4.2: positions created from the planned materials, of those not already present. */
+    public static final String CHECKPOINT_PLANNED_POSITIONS = "plannedPositionsCreated";
 
     /** Report code of a row skipped because the natural key already exists (Requirement 17.2). */
     public static final String ALREADY_PRESENT = "alreadyPresent";
@@ -133,6 +137,8 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
     public static final class Stats {
         final AtomicInteger positions = new AtomicInteger();
         final AtomicInteger requests = new AtomicInteger();
+        /** FOR-05-04d 4.2: positions created from the planned materials. */
+        final AtomicInteger plannedPositions = new AtomicInteger();
     }
 
     /**
@@ -149,7 +155,25 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
      */
     public record Plan(List<Item> items, Map<String, OrderMeta> orders, Map<String, Long> requestIds,
                        Map<String, Long> categories, Long importCategory, Long importMaterial, Stats stats,
-                       NaturalKeyIndex<DeliveryRow> existing, AtomicInteger alreadyPresent) {
+                       NaturalKeyIndex<DeliveryRow> existing, AtomicInteger alreadyPresent,
+                       DeliveryLinkImports links, List<PlannedPositionPlanner.Planned> planned,
+                       NaturalKeyIndex<PlannedPositionPlanner.Key> plannedExisting) {
+
+        /** A plan without background link imports and without planned materials. */
+        public Plan(List<Item> items, Map<String, OrderMeta> orders, Map<String, Long> requestIds,
+                    Map<String, Long> categories, Long importCategory, Long importMaterial, Stats stats,
+                    NaturalKeyIndex<DeliveryRow> existing, AtomicInteger alreadyPresent) {
+            this(items, orders, requestIds, categories, importCategory, importMaterial, stats, existing,
+                    alreadyPresent, null, List.of(), null);
+        }
+
+        /** A plan with background link imports and without planned materials. */
+        public Plan(List<Item> items, Map<String, OrderMeta> orders, Map<String, Long> requestIds,
+                    Map<String, Long> categories, Long importCategory, Long importMaterial, Stats stats,
+                    NaturalKeyIndex<DeliveryRow> existing, AtomicInteger alreadyPresent, DeliveryLinkImports links) {
+            this(items, orders, requestIds, categories, importCategory, importMaterial, stats, existing,
+                    alreadyPresent, links, List.of(), null);
+        }
 
         /** The rows that are written: all of them, less those whose natural key already exists. */
         List<Item> written() {
@@ -169,6 +193,8 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
     private final GdriveImportJobDao jobDao;
     private final GdriveImportSectionDao sectionDao;
     private final TransactionTemplate tx;
+    private final ProductLinkImporter linkImporter;
+    private final boolean aiStub;
 
     public DeliveriesSectionWriter(PurchaseRequestService requestService, PurchasePositionService positionService,
                                    ProjectMaterialService materialService, MeasurementUnitDao unitDao,
@@ -176,6 +202,32 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
                                    PurchaseRequestDao requestDao, PurchasePositionDao positionDao,
                                    FinishingMaterialDao materialDao, GdriveImportJobDao jobDao,
                                    GdriveImportSectionDao sectionDao, PlatformTransactionManager transactionManager) {
+        this(requestService, positionService, materialService, unitDao, deliveryCategoryDao, entityManager,
+                requestDao, positionDao, materialDao, jobDao, sectionDao, transactionManager, null, true);
+    }
+
+    @Autowired
+    public DeliveriesSectionWriter(PurchaseRequestService requestService, PurchasePositionService positionService,
+                                   ProjectMaterialService materialService, MeasurementUnitDao unitDao,
+                                   DeliveryCategoryDao deliveryCategoryDao, EntityManager entityManager,
+                                   PurchaseRequestDao requestDao, PurchasePositionDao positionDao,
+                                   FinishingMaterialDao materialDao, GdriveImportJobDao jobDao,
+                                   GdriveImportSectionDao sectionDao, PlatformTransactionManager transactionManager,
+                                   ProductLinkImporter linkImporter, GdriveImportProperties props) {
+        this(requestService, positionService, materialService, unitDao, deliveryCategoryDao, entityManager,
+                requestDao, positionDao, materialDao, jobDao, sectionDao, transactionManager, linkImporter,
+                props.aiStub() || props.driveStub());
+    }
+
+    DeliveriesSectionWriter(PurchaseRequestService requestService, PurchasePositionService positionService,
+                            ProjectMaterialService materialService, MeasurementUnitDao unitDao,
+                            DeliveryCategoryDao deliveryCategoryDao, EntityManager entityManager,
+                            PurchaseRequestDao requestDao, PurchasePositionDao positionDao,
+                            FinishingMaterialDao materialDao, GdriveImportJobDao jobDao,
+                            GdriveImportSectionDao sectionDao, PlatformTransactionManager transactionManager,
+                            ProductLinkImporter linkImporter, boolean aiStub) {
+        this.linkImporter = linkImporter;
+        this.aiStub = aiStub;
         this.requestService = requestService;
         this.positionService = positionService;
         this.materialService = materialService;
@@ -243,8 +295,53 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
             existing = tx.execute(status ->
                     NaturalKeyIndexes.Deliveries.load(requestDao, positionDao, context.projectId()));
         }
+        List<PlannedPositionPlanner.Planned> planned = List.of();
+        NaturalKeyIndex<PlannedPositionPlanner.Key> plannedExisting = null;
+        if (!data.plannedMaterials().isEmpty()) {
+            planned = tx.execute(status -> PlannedPositionPlanner.planAll(data.plannedMaterials(),
+                    loadRooms(context.projectId()), loadTypes(), loadSlots(context.projectId())));
+            if (effectiveMode(context) == GdriveImportMode.IMPORT_AND_ADD) {
+                plannedExisting = tx.execute(status ->
+                        NaturalKeyIndexes.PlannedPositions.load(positionDao, context.projectId()));
+            }
+        }
         return new Plan(List.copyOf(items), orders, new ConcurrentHashMap<>(), categories, category, material,
-                new Stats(), existing, new AtomicInteger());
+                new Stats(), existing, new AtomicInteger(), new DeliveryLinkImports(linkImporter, aiStub,
+                        DeliveryLinkImports.DEFAULT_THREADS, DeliveryLinkImports.DEFAULT_TIMEOUT),
+                List.copyOf(planned), plannedExisting);
+    }
+
+    // ------------------------------------------------------------------ planned materials (FOR-05-04d 4.2)
+
+    private List<PlannedPositionPlanner.RoomRef> loadRooms(Long projectId) {
+        return entityManager.createQuery("select r.id, r.label from RoomEntity r where r.project.id = :pid "
+                + "order by r.sortOrder, r.id", Object[].class).setParameter("pid", projectId).getResultList()
+                .stream().map(r -> new PlannedPositionPlanner.RoomRef((Long) r[0], (String) r[1])).toList();
+    }
+
+    private List<PlannedPositionPlanner.TypeRef> loadTypes() {
+        return entityManager.createQuery("select t.id, t.code, t.nameRU, t.namePL from MaterialTypeEntity t "
+                + "where t.active = true order by t.id", Object[].class).getResultList().stream()
+                .map(t -> new PlannedPositionPlanner.TypeRef((Long) t[0], (String) t[1], (String) t[2], (String) t[3]))
+                .toList();
+    }
+
+    /**
+     * The finishing material lines of the project's estimate with the room of their cell, their type and the
+     * active work category of their work. The lines are seeded from the work-material-consumption norms
+     * ({@code work_material_consumptions}, finishing branch) when a work is assigned to a room, so a line with
+     * a type in a room says "the work of this line consumes this type here".
+     */
+    private List<PlannedPositionPlanner.Slot> loadSlots(Long projectId) {
+        return entityManager.createQuery("select m.id, rm.id, ft.id, wc.id, wc.active "
+                + "from EstimateLineRoomMaterialEntity m join m.roomQty q join q.room rm join q.line l "
+                + "join l.estimate e join m.finishingType ft left join l.workItem wi left join wi.workCategory wc "
+                + "where e.project.id = :pid and m.branch = :branch order by m.id", Object[].class)
+                .setParameter("pid", projectId)
+                .setParameter("branch", com.foremen.dao.model.ConsumptionBranch.finishing).getResultList().stream()
+                .map(s -> new PlannedPositionPlanner.Slot((Long) s[0], (Long) s[1], (Long) s[2],
+                        s[3] != null && Boolean.TRUE.equals(s[4]) ? (Long) s[3] : null))
+                .toList();
     }
 
     /** The section's effective mode: its {@code mode_override}, else the job's mode, else the initial import. */
@@ -378,13 +475,16 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
 
     @Override
     public int total(Plan parsed) {
-        return parsed.items().size();
+        return parsed.items().size() + parsed.planned().size();
     }
 
     // ------------------------------------------------------------------ write
 
     @Override
     public UnitOutcome writeUnit(SectionContext context, Plan plan, int index) {
+        if (index >= plan.items().size()) {
+            return writePlanned(context, plan, plan.planned().get(index - plan.items().size()));
+        }
         Item item = plan.items().get(index);
         DeliveryRow row = item.row();
         if (plan.existing() != null && plan.existing().exists(row)) {
@@ -398,8 +498,16 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
             return UnitOutcome.SKIPPED;
         }
         Long projectId = context.projectId();
+        if (!linkStored(row)) {
+            Map<String, Object> params = new LinkedHashMap<>();
+            params.put("name", materialName(row));
+            params.put("length", row.link().trim().length());
+            context.report().entry(ReportCodes.DELIVERY_LINK_NOT_STORED, SHEET, row.row() == null ? 0 : row.row(),
+                    params);
+        }
         boolean[] requestCreated = {false};
         Long[] requestIdHolder = {null};
+        Long[] materialIdHolder = {null};
 
         tx.executeWithoutResult(status -> {
             Long requestId = item.orderKey() == null ? null : plan.requestIds().get(item.orderKey());
@@ -410,6 +518,7 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
             requestIdHolder[0] = requestId;
 
             Long materialId = createMaterial(context, projectId, plan, row);
+            materialIdHolder[0] = materialId;
             Long positionId = createPosition(context, projectId, plan, item, materialId);
             var request = requestId == null ? null : requestService.getDao().findById(requestId).orElseThrow();
             boolean ordered = item.status().status() == PositionStatus.ORDERED;
@@ -425,7 +534,104 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
             plan.stats().requests.incrementAndGet();
         }
         plan.stats().positions.incrementAndGet();
+        // FOR-05-04d 3.2: the product page of the link fills producer and picture in the background; never fails the row
+        if (plan.links() != null && materialLink(row) != null) {
+            plan.links().submit(context, new DeliveryLinkImports.Task(materialIdHolder[0], materialLink(row),
+                    materialName(row), row.row() == null ? 0 : row.row()));
+        }
         return item.status().recognized() && item.quantityParsed() ? UnitOutcome.SUCCEEDED : UnitOutcome.WARNED;
+    }
+
+    /**
+     * FOR-05-04d 4.2: one planned material (room and material type, no product) becomes a position in the stage
+     * the approval workflow starts from: {@code AGREED}, {@code PLANNED}, no planned material, hanging on the
+     * finishing estimate line of the room that names the type (FOR-11-07b slot). That is exactly what
+     * {@code PurchasePositionService.create} accepts for a position without a product, and what the staff
+     * approval list and "send for approval" select ({@code ApprovalStageGuard}: SEND needs AGREED and PLANNED).
+     * The work link is stored only when the work is unique; otherwise the planner's automatic link stays.
+     */
+    private UnitOutcome writePlanned(SectionContext context, Plan plan, PlannedPositionPlanner.Planned planned) {
+        var row = planned.row();
+        int rowNo = planned.rowNo();
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("room", row.room());
+        params.put("type", trimToNull(row.materialType()) != null ? row.materialType() : row.category());
+        switch (planned.status()) {
+            case ROOM_UNRESOLVED -> {
+                context.report().entry(ReportCodes.PLANNED_MATERIAL_ROOM_UNRESOLVED, SHEET, rowNo, params);
+                return UnitOutcome.WARNED;
+            }
+            case TYPE_UNRESOLVED -> {
+                context.report().entry(ReportCodes.PLANNED_MATERIAL_TYPE_UNRESOLVED, SHEET, rowNo, params);
+                return UnitOutcome.WARNED;
+            }
+            case NO_SLOT -> {
+                params.put("reason", "noEstimateLine");
+                context.report().entry(ReportCodes.PLANNED_MATERIAL_WORK_UNRESOLVED, SHEET, rowNo, params);
+                return UnitOutcome.WARNED;
+            }
+            default -> {
+                // READY or DUPLICATE: the same room and type already hold a position, in the sheet or the project
+                if (isAlreadyPresent(plan, planned)) {
+                    plan.alreadyPresent().incrementAndGet();
+                    if (ReportCodes.isKnown(ALREADY_PRESENT)) {
+                        Map<String, Object> present = new LinkedHashMap<>();
+                        present.put("name", params.get("type") + " / " + params.get("room"));
+                        context.report().entry(ALREADY_PRESENT, SHEET, rowNo, present);
+                    }
+                    return UnitOutcome.SKIPPED;
+                }
+            }
+        }
+        tx.executeWithoutResult(status -> createPlannedPosition(context, context.projectId(), plan, planned));
+        plan.stats().plannedPositions.incrementAndGet();
+        if (planned.work() == PlannedPositionPlanner.Work.AMBIGUOUS) {
+            params.put("reason", "ambiguous");
+            params.put("candidates", planned.candidates());
+            context.report().entry(ReportCodes.PLANNED_MATERIAL_WORK_UNRESOLVED, SHEET, rowNo, params);
+            return UnitOutcome.WARNED;
+        }
+        return UnitOutcome.SUCCEEDED;
+    }
+
+    /** The same room and type already hold a position: earlier in the sheet, or (add mode) in the project. */
+    private static boolean isAlreadyPresent(Plan plan, PlannedPositionPlanner.Planned planned) {
+        return planned.status() == PlannedPositionPlanner.Status.DUPLICATE
+                || planned.status() == PlannedPositionPlanner.Status.READY && plan.plannedExisting() != null
+                && plan.plannedExisting().exists(planned.key());
+    }
+
+    private Long createPlannedPosition(SectionContext context, Long projectId, Plan plan,
+                                       PlannedPositionPlanner.Planned planned) {
+        var row = planned.row();
+        PurchasePositionServiceExtendedModel model = new PurchasePositionServiceExtendedModel();
+        model.setProjectId(projectId);
+        model.setKind(PositionKind.FINISHING);
+        model.setSourcingPath(SourcingPath.AGREED);
+        model.setEstimateReferenceId(planned.bomId());
+        model.setWorkCategoryId(planned.workCategoryId());
+        model.setQuantity(row.quantity() != null && row.quantity().signum() > 0
+                ? row.quantity().setScale(3, RoundingMode.HALF_UP) : BigDecimal.ONE);
+        model.setUnitId(unitId(row.unit()));
+        String category = fold(row.category());
+        model.setDeliveryCategoryId(category.isEmpty() ? null : plan.categories().get(category));
+        model.setNotes(plannedNotes(row));
+        Long id = positionService.create(model).getId();
+        tagCreated(PurchasePositionEntity.class, "purchase_positions", id, context);
+        return id;
+    }
+
+    /** The room and the sheet's comment and link of a planned material; the position has no material to keep them. */
+    static String plannedNotes(com.foremen.service.gdriveimport.parse.ParseModel.PlannedMaterialRow row) {
+        List<String> parts = new ArrayList<>();
+        add(parts, "Lokalizacja", row.room());
+        add(parts, null, row.comment());
+        String link = trimToNull(row.link());
+        if (link != null) {
+            parts.add(LINK_LABEL + link);
+        }
+        String joined = String.join("; ", parts);
+        return joined.isEmpty() ? null : cut(joined, MAX_NOTES);
     }
 
     private Long createRequest(SectionContext context, Long projectId, OrderMeta meta) {
@@ -449,9 +655,7 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
         model.setMaterialId(plan.importMaterial());
         model.setUnitId(unitId(row.qtyNote()));
         model.setModel(cut(materialName(row), MAX_MODEL));
-        if (row.link() != null && row.link().length() <= MAX_LINK) {
-            model.setLink(row.link());
-        }
+        model.setLink(materialLink(row));
         BigDecimal net = purchaseNet(row);
         model.setPurchasePrice(net);
         model.setRetailNet(net);
@@ -499,6 +703,9 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
 
     @Override
     public List<Checkpoint> checkpoints(SectionContext context, Plan plan) {
+        if (plan.links() != null) {
+            plan.links().drain(context); // FOR-05-04d 3.2: wait for the link imports, stops them on cancel
+        }
         List<Item> written = plan.written();
         int rows = written.size();
         int created = plan.stats().positions.get();
@@ -513,6 +720,11 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
         out.add(checkpoint(CHECKPOINT_REQUESTS, requests, orders));
         out.add(checkpoint(CHECKPOINT_STATUSES, recognized, withStatus));
         out.add(checkpoint(CHECKPOINT_QUANTITIES, parsed, rows));
+        if (!plan.planned().isEmpty()) {
+            int present = (int) plan.planned().stream().filter(p -> isAlreadyPresent(plan, p)).count();
+            out.add(checkpoint(CHECKPOINT_PLANNED_POSITIONS, plan.stats().plannedPositions.get(),
+                    plan.planned().size() - present));
+        }
         return out;
     }
 
@@ -644,17 +856,34 @@ public class DeliveriesSectionWriter implements SectionWriter<DeliveriesSectionW
         return model == null || model.equalsIgnoreCase(product) ? product : product + " " + model;
     }
 
-    private static String notes(DeliveryRow row) {
+    static String notes(DeliveryRow row) {
         List<String> parts = new ArrayList<>();
         add(parts, null, row.qtyNote());
         add(parts, "Lokalizacja", row.location());
         add(parts, "Sklep", row.shop());
         add(parts, null, row.comment());
         add(parts, "Proforma", row.proFormaStatus());
-        if (row.link() != null && row.link().length() > MAX_LINK) {
-            add(parts, "Link", row.link());
+        String joined = String.join("; ", parts);
+        String link = trimToNull(row.link());
+        if (link != null && link.length() > MAX_LINK && linkStored(row)) {
+            // a link that does not fit the material column goes first, so the cut of a long note never reaches it
+            joined = joined.isEmpty() ? LINK_LABEL + link : LINK_LABEL + link + "; " + joined;
         }
-        return parts.isEmpty() ? null : cut(String.join("; ", parts), MAX_NOTES);
+        return joined.isEmpty() ? null : cut(joined, MAX_NOTES);
+    }
+
+    private static final String LINK_LABEL = "Link: ";
+
+    /** The link for the material link column, or {@code null} when the row has no link or it is too long. */
+    static String materialLink(DeliveryRow row) {
+        String link = trimToNull(row.link());
+        return link != null && link.length() <= MAX_LINK ? link : null;
+    }
+
+    /** True unless the row has a link that fits neither the material link column nor the position note. */
+    static boolean linkStored(DeliveryRow row) {
+        String link = trimToNull(row.link());
+        return link == null || link.length() <= MAX_LINK || link.length() + LINK_LABEL.length() <= MAX_NOTES;
     }
 
     private static void add(List<String> parts, String label, String value) {
