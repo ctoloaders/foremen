@@ -63,7 +63,7 @@ after another, and a failing seeded script makes `ScriptCatalogRunner` generate 
       report `plannedMaterialWorkUnresolved`. Idempotent (natural key), tagged for the section's delete, counted in the
       section totals and shown in the report.
     - _Requirements: FOR-05-04b R13, FOR-11 position approvals_
-  - [~] 4.3 Refresh the seeded parser script when the packaged one changes
+  - [x] 4.3 Refresh the seeded parser script when the packaged one changes
     - `ScriptCatalogSeeder` skips a group that already has a version, so databases that already hold the
       `DOSTAW` seed never get the planned-materials parser of 4.1. At startup compare the packaged script
       source with the ACTIVE `SEED` version (hash); when it differs and that version has no AI-generated
