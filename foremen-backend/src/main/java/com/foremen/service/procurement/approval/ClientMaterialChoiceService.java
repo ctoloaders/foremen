@@ -184,7 +184,7 @@ public class ClientMaterialChoiceService {
         p.setPlannedMaterial(material);
         p.setQuantity(quantity);
         p.setUnit(material.getUnit());
-        p.setSalePrice(material.getRetailNet());
+        p.setSalePrice(clientSalePrice(material));
         p.setPlannedPurchasePrice(material.getPurchasePrice());
         p.setPurchaseVatRate(vatRate(new BigDecimal("23")));
         p.setSaleVatRate(vatRate(new BigDecimal("8")));
@@ -231,6 +231,20 @@ public class ClientMaterialChoiceService {
     }
 
     /**
+     * Client sale price of a chosen material: the catalog retail price, or, for a material the client imported with
+     * the AI search (no retail price, e2e N12), the shop price the client saw. Without it the position could not go
+     * into a proforma ({@code error.proforma.position.noSalePrice}).
+     */
+    static BigDecimal clientSalePrice(FinishingMaterialEntity material) {
+        BigDecimal retail = material.getRetailNet();
+        if (retail != null && retail.signum() > 0) {
+            return retail;
+        }
+        BigDecimal shop = material.getPurchasePrice();
+        return shop != null && shop.signum() > 0 ? shop : retail;
+    }
+
+    /**
      * The client's choice on a position: an {@code AGREED} or {@code PACKAGE} position in a replaceable stage takes
      * the material and becomes {@code ACCEPTED}. The variant history is written as the system: a manual replace is
      * refused from {@code ACCEPTED} on, which blocked the AI "Replace" of an approved position.
@@ -245,7 +259,7 @@ public class ClientMaterialChoiceService {
                 || !Objects.equals(position.getPlannedMaterial().getId(), material.getId())) {
             // A package position carries no client price (FOR-11-08 D3).
             variantService.replace(position.getId(), new ReplaceCommand(material.getId(),
-                    pkg ? BigDecimal.ZERO : material.getRetailNet(), material.getPurchasePrice(),
+                    pkg ? BigDecimal.ZERO : clientSalePrice(material), material.getPurchasePrice(),
                     VariantReason.CLIENT_CHOICE, null), PositionTransitionPolicy.Actor.SYSTEM);
         }
         PurchasePositionEntity fresh = positionDao.findById(position.getId()).orElse(position);

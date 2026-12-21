@@ -319,4 +319,19 @@ class ClientMaterialChoiceServiceTest {
         t.setNameRU("Тип " + id);
         return t;
     }
+
+    @Test
+    @DisplayName("N12: an AI-imported material without a retail price is sold at the shop price; catalog retail wins")
+    void clientSalePriceFallsBackToShopPrice() {
+        FinishingMaterialEntity imported = new FinishingMaterialEntity();
+        imported.setPurchasePrice(new BigDecimal("154.79"));
+        assertThat(ClientMaterialChoiceService.clientSalePrice(imported)).isEqualByComparingTo("154.79");
+
+        FinishingMaterialEntity catalog = new FinishingMaterialEntity();
+        catalog.setRetailNet(new BigDecimal("120.00"));
+        catalog.setPurchasePrice(new BigDecimal("90.00"));
+        assertThat(ClientMaterialChoiceService.clientSalePrice(catalog)).isEqualByComparingTo("120.00");
+
+        assertThat(ClientMaterialChoiceService.clientSalePrice(new FinishingMaterialEntity())).isNull();
+    }
 }
