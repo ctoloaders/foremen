@@ -579,7 +579,7 @@ public class OfferAiChatService {
         }
         return new OfferSnapshot(s.version(), s.capturedAt(), s.vatRatePct(), s.totalNet(), s.totalVat(),
                 s.totalGross(), s.rooms(), groups, s.appliedPackageCode(), s.appliedPackageNameRu(),
-                s.appliedPackageNamePl(), s.packageSubtotal());
+                s.appliedPackageNamePl(), s.packageSubtotal(), s.materialSurcharge());
     }
 
     private static OfferSnapshot.Row withComment(OfferSnapshot.Row r, String comment) {

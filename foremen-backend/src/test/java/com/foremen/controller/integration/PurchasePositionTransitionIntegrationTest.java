@@ -62,14 +62,15 @@ class PurchasePositionTransitionIntegrationTest extends ProcurementIntegrationTe
     }
 
     @Test
-    @DisplayName("PACKAGE shortcut PLANNED -> WITH_BUYER and CLIENT_OWN shortcut PLANNED -> IN_DELIVERY")
+    @DisplayName("FOR-11-08: PACKAGE has no manual PLANNED -> WITH_BUYER edge; CLIENT_OWN shortcut PLANNED -> IN_DELIVERY stays")
     void shortcuts() throws Exception {
         ProjectEntity project = project(ProjectStatus.ACTIVE);
         PurchasePositionEntity pkg = position(project, SourcingPath.PACKAGE, PositionStatus.PLANNED);
         PurchasePositionEntity own = position(project, SourcingPath.CLIENT_OWN, PositionStatus.PLANNED);
 
         transition(pkg.getId(), PositionStatus.WITH_BUYER, null)
-                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("WITH_BUYER"));
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.message").value(PL_NOT_ALLOWED));
+        assertThat(stored(pkg)).isEqualTo(PositionStatus.PLANNED);
         transition(own.getId(), PositionStatus.IN_DELIVERY, null)
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("IN_DELIVERY"));
     }

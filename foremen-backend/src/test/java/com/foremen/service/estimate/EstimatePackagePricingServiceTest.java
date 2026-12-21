@@ -51,7 +51,7 @@ class EstimatePackagePricingServiceTest {
     void packageTotalPlusExtras() {
         wireRoomsAndMembership();
         EstimateEntity estimate = estimate(true);
-        estimate.getLines().add(line(100L, 1L, "500.00", "2"));   // member of the package -> covered
+        estimate.getLines().add(packageLine(100L, 1L, "500.00", "2"));   // member of the package -> covered
         estimate.getLines().add(line(101L, 2L, "40.00", "3"));    // not a member -> extra 120.00
 
         EstimatePackagePricing.Result r = service.pricingOf(estimate).orElseThrow();
@@ -67,16 +67,101 @@ class EstimatePackagePricingServiceTest {
     void offerPricesMatchEstimateTotal() {
         wireRoomsAndMembership();
         EstimateEntity estimate = estimate(true);
-        estimate.getLines().add(line(100L, 1L, "500.00", "2"));
+        estimate.getLines().add(packageLine(100L, 1L, "500.00", "2"));
         estimate.getLines().add(line(101L, 2L, "40.00", "3"));
 
         Map<Long, BigDecimal> prices = service.clientPricesOf(estimate).orElseThrow();
 
-        assertThat(prices).doesNotContainKey(100L);
+        assertThat(prices.get(100L)).as("In_Package_Work is priced 0 per line").isEqualByComparingTo("0");
         assertThat(prices.get(101L)).isEqualByComparingTo("120.00");
         assertThat(prices.get(EstimatePackagePricingService.PACKAGE_PRICE_KEY)).isEqualByComparingTo("60000.00");
         assertThat(prices.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add))
                 .isEqualByComparingTo(service.pricingOf(estimate).orElseThrow().total());
+    }
+
+    @Test
+    @DisplayName("FOR-05-15: a MANUAL line of a member work is over-package and priced at its net")
+    void manualMemberLineIsOverPackage() {
+        wireRoomsAndMembership();
+        EstimateEntity estimate = estimate(true);
+        estimate.getLines().add(packageLine(100L, 1L, "500.00", "2"));
+        estimate.getLines().add(line(102L, 1L, "500.00", "2"));   // same member work, added by hand
+        Map<Long, BigDecimal> prices = service.clientPricesOf(estimate).orElseThrow();
+        assertThat(prices.get(100L)).isEqualByComparingTo("0");
+        assertThat(prices.get(102L)).isEqualByComparingTo("1000.00");
+        EstimatePackagePricing.Result r = service.pricingOf(estimate).orElseThrow();
+        assertThat(r.extrasSubtotal()).isEqualByComparingTo("1000.00");
+        assertThat(r.total()).isEqualByComparingTo("61000.00");
+        assertThat(prices.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add)).isEqualByComparingTo(r.total());
+    }
+
+    @Test
+    @DisplayName("N8: a client-approved over-package material adds retailNet x quantity to the offer prices")
+    void overPackageMaterialChoiceIsPartOfTheOfferPrices() {
+        wireRoomsAndMembership();
+        EstimateEntity estimate = estimate(true);
+        EstimateLineEntity extra = line(101L, 2L, "40.00", "3");
+        estimate.getLines().add(extra);
+        com.foremen.dao.model.EstimateLineRoomQtyEntity cell = new com.foremen.dao.model.EstimateLineRoomQtyEntity();
+        cell.setQuantity(new BigDecimal("3"));
+        cell.setLine(extra);
+        extra.getRoomQtys().add(cell);
+        cell.getMaterials().add(finishingRow(cell, true, false, "100.00"));   // over-package, approved -> 2 x 3 x 100
+        cell.getMaterials().add(finishingRow(cell, true, true, "100.00"));    // package row: not counted
+        cell.getMaterials().add(finishingRow(cell, false, false, "100.00"));  // not approved by the client: not counted
+        assertThat(service.materialSurchargeOf(estimate)).isEqualByComparingTo("600.00");
+        Map<Long, BigDecimal> prices = service.clientPricesOf(estimate).orElseThrow();
+        assertThat(prices.get(EstimatePackagePricingService.MATERIAL_SURCHARGE_KEY)).isEqualByComparingTo("600.00");
+        assertThat(prices.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add))
+                .isEqualByComparingTo(service.pricingOf(estimate).orElseThrow().total().add(new BigDecimal("600.00")));
+    }
+
+    @Test
+    @DisplayName("N8: no surcharge entry without a package or without an approved over-package material")
+    void noSurchargeEntryWhenNothingIsOverPackage() {
+        wireRoomsAndMembership();
+        assertThat(service.materialSurchargeOf(estimate(false))).isEqualByComparingTo("0");
+        assertThat(service.clientPricesOf(estimate(true)).orElseThrow())
+                .doesNotContainKey(EstimatePackagePricingService.MATERIAL_SURCHARGE_KEY);
+    }
+
+    private static com.foremen.dao.model.EstimateLineRoomMaterialEntity finishingRow(
+            com.foremen.dao.model.EstimateLineRoomQtyEntity cell, boolean approved, boolean fromPackage, String net) {
+        com.foremen.dao.model.EstimateLineRoomMaterialEntity m = new com.foremen.dao.model.EstimateLineRoomMaterialEntity();
+        m.setRoomQty(cell);
+        m.setBranch(com.foremen.dao.model.ConsumptionBranch.finishing);
+        m.setClientApproved(approved);
+        m.setAppliedFromPackage(fromPackage);
+        m.setNormQty(new BigDecimal("2"));
+        com.foremen.dao.model.FinishingMaterialEntity product = new com.foremen.dao.model.FinishingMaterialEntity();
+        product.setRetailNet(new BigDecimal(net));
+        m.setConcreteFinishingMaterial(product);
+        return m;
+    }
+
+    @Test
+    @DisplayName("FOR-05-15: without a package every line keeps its price-list net")
+    void removedPackageLeavesPriceListPrices() {
+        EstimateEntity estimate = estimate(false);
+        estimate.getLines().add(packageLine(100L, 1L, "500.00", "2"));
+        assertThat(service.clientPricesOf(estimate)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("FOR-05-15: the package quantity is maxQty, falling back to the group referenceQty")
+    void packageQtyPrefersMaxQty() {
+        com.foremen.dao.model.AssortmentPositionPriceEntity price = new com.foremen.dao.model.AssortmentPositionPriceEntity();
+        assertThat(EstimateAssignmentService.packageQtyOf(price, new BigDecimal("20"))).isEqualByComparingTo("20");
+        price.setMaxQty(new BigDecimal("12"));
+        assertThat(EstimateAssignmentService.packageQtyOf(price, new BigDecimal("20"))).isEqualByComparingTo("12");
+        assertThat(EstimateAssignmentService.packageQtyOf(price, null)).isEqualByComparingTo("12");
+        assertThat(EstimateAssignmentService.packageQtyOf(null, null)).isEqualByComparingTo("0");
+    }
+
+    private static EstimateLineEntity packageLine(Long id, Long workId, String unitPrice, String qty) {
+        EstimateLineEntity line = line(id, workId, unitPrice, qty);
+        line.setOrigin(com.foremen.dao.model.LineOrigin.PACKAGE);
+        return line;
     }
 
     private void wireRoomsAndMembership() {

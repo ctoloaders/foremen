@@ -54,10 +54,25 @@ public record MaterialRowDto(
         BigDecimal asIsTotalQty,
         BigDecimal reservePercent,
         BigDecimal effectiveTotalQty,
-        MoneyBrutto rowTotalPrice) {
+        MoneyBrutto rowTotalPrice,
+        boolean pkg) {
 
-    /** Stable row key used by the estimate sync (FOR-11-06), {@code "M:" + materialId}. */
+    /** Compatibility constructor for callers that predate the FOR-11-08 {@code pkg} flag (non-package row). */
+    public MaterialRowDto(
+            Long materialId, String materialName, Long typeId, String typeName, ConsumptionBranch branch,
+            ConsumptionBasis basis, String unit, BigDecimal netUnitPrice, BigDecimal bruttoUnitPrice,
+            List<MaterialRoomCellDto> cells, BigDecimal asIsTotalQty, BigDecimal reservePercent,
+            BigDecimal effectiveTotalQty, MoneyBrutto rowTotalPrice) {
+        this(materialId, materialName, typeId, typeName, branch, basis, unit, netUnitPrice, bruttoUnitPrice,
+                cells, asIsTotalQty, reservePercent, effectiveTotalQty, rowTotalPrice, false);
+    }
+
+    /**
+     * Stable row key used by the estimate sync (FOR-11-06), {@code "M:" + materialId}; the package part of
+     * a material (rows folded from {@code appliedFromPackage} lines) gets the {@code :PKG} suffix
+     * (FOR-11-08 R1.3).
+     */
     public String sourceKey() {
-        return "M:" + materialId;
+        return pkg ? "M:" + materialId + ":PKG" : "M:" + materialId;
     }
 }

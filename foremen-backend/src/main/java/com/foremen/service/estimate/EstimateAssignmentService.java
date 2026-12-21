@@ -47,6 +47,7 @@ import com.foremen.dao.model.EstimateLineRoomMaterialEntity;
 import com.foremen.dao.model.EstimateLineRoomQtyEntity;
 import com.foremen.dao.model.EstimateStatus;
 import com.foremen.dao.model.FinishingMaterialEntity;
+import com.foremen.dao.model.LineOrigin;
 import com.foremen.dao.model.MaterialTypeEntity;
 import com.foremen.dao.model.OfferPackageEntity;
 import com.foremen.dao.model.RoomEntity;
@@ -815,6 +816,8 @@ public class EstimateAssignmentService
         ReplayCache cache = REPLAY_CACHE.get();
         ReplayOrigin previousOrigin = cache.origin;
         cache.origin = origin != null ? origin : ReplayOrigin.MANUAL;
+        Set<Long> previousMembers = cache.packageBatchMembers;
+        cache.packageBatchMembers = packageBatchMembersOf(stagedEdits, cache.origin);
         try {
             Map<Long, List<WorkMaterialConsumptionEntity>> consumptionsByWork =
                     consumptionsForStagedEdits(stagedEdits);
@@ -823,8 +826,36 @@ public class EstimateAssignmentService
             }
         } finally {
             cache.origin = previousOrigin;
+            cache.packageBatchMembers = previousMembers;
             endReplayCache(ownsCache);
         }
+    }
+
+    /**
+     * FOR-05-15 (R1.5): when a manual batch applies a package (an {@code APPLY_PACKAGE} or
+     * {@code MERGE_PACKAGE_MATERIALS} edit), the ids of that package's member works; lines created for
+     * them in this batch get origin {@code PACKAGE}. Any other create path stays {@code MANUAL}.
+     */
+    private Set<Long> packageBatchMembersOf(List<StagedEdit> edits, ReplayOrigin replayOrigin) {
+        if (replayOrigin == ReplayOrigin.AI) {
+            return null;
+        }
+        for (StagedEdit edit : edits) {
+            if (edit != null && (edit.kind() == EditKind.APPLY_PACKAGE
+                    || edit.kind() == EditKind.MERGE_PACKAGE_MATERIALS)
+                    && edit.packageCode() != null && !edit.packageCode().isBlank()) {
+                OfferPackageEntity offerPackage = resolvePackageOrNull(edit.packageCode());
+                if (offerPackage == null) {
+                    return null;
+                }
+                Set<Long> ids = new java.util.HashSet<>();
+                for (WorkItemEntity work : memberWorksOf(offerPackage)) {
+                    ids.add(work.getId());
+                }
+                return ids;
+            }
+        }
+        return null;
     }
 
     /** Whether the current replay runs for the AI scratch service (markers are kept). */
@@ -1210,6 +1241,87 @@ public class EstimateAssignmentService
         estimateRecomputeService.recomputeEstimate(estimate);
         entityManager.flush();
         return material;
+    }
+
+    /** FOR-05-15 (R4.3): the result of a client choice on an estimate finishing row. */
+    public record ClientChoice(boolean overPackage, BigDecimal surcharge) {
+    }
+
+    /**
+     * FOR-05-15 (R4.3): the surcharge the client would pay for choosing {@code materialId} on a package row:
+     * zero when the material belongs to the applied package (or the row is not a package row), otherwise the
+     * material's {@code retailNet} times the row's quantity.
+     */
+    @Transactional(readOnly = true)
+    public ClientChoice quoteClientChoice(Long projectId, Long materialLineId, Long materialId) {
+        EstimateEntity estimate = estimateService.getOrCreateEntityForProject(projectId);
+        EstimateLineRoomMaterialEntity material = resolveMaterialLine(materialLineId);
+        assertMaterialInEstimate(material, estimate);
+        FinishingMaterialEntity product = requireFinishingProduct(material, materialId);
+        boolean outside = isOutsidePackage(estimate, material, product);
+        BigDecimal surcharge = outside
+                ? nz(product.getRetailNet()).multiply(resolvedNeed(material)).setScale(2, java.math.RoundingMode.HALF_UP)
+                : BigDecimal.ZERO;
+        return new ClientChoice(outside, surcharge);
+    }
+
+    /**
+     * FOR-05-15 (R4.3, R4.7): the client's choice of a finishing material on an estimate row at any estimate
+     * status (the free-edit {@link DraftGateGuard} is bypassed: only the chosen product of one row changes).
+     * A package row whose chosen material is not in the applied package turns into an over-package row. The
+     * row is marked client-approved. {@code allowReplace} lets the choice overwrite an already chosen product
+     * (the AI replace action); otherwise only a placeholder or a package row may be chosen.
+     */
+    @Transactional
+    public ClientChoice chooseConcreteAsClient(
+            Long projectId, Long materialLineId, Long materialId, boolean allowReplace) {
+        EstimateEntity estimate = estimateService.getOrCreateEntityForProject(projectId);
+        EstimateLineRoomMaterialEntity material = resolveMaterialLine(materialLineId);
+        assertMaterialInEstimate(material, estimate);
+        FinishingMaterialEntity product = requireFinishingProduct(material, materialId);
+        boolean outside = isOutsidePackage(estimate, material, product);
+        BigDecimal surcharge = outside
+                ? nz(product.getRetailNet()).multiply(resolvedNeed(material)).setScale(2, java.math.RoundingMode.HALF_UP)
+                : BigDecimal.ZERO;
+        if (!allowReplace && material.getConcreteFinishingMaterial() != null && !material.isAppliedFromPackage()) {
+            throw new ForemenApiException(HttpStatus.BAD_REQUEST, "error.offer.material.not.placeholder");
+        }
+        if (outside) {
+            material.setAppliedFromPackage(false);
+            material.setOrigin(LineOrigin.MANUAL);
+        }
+        applyChooseConcrete(material, materialId);
+        material.setClientApproved(true);
+        estimateLineRoomMaterialDao.save(material);
+        estimateRecomputeService.recomputeEstimate(estimate);
+        entityManager.flush();
+        return new ClientChoice(outside, surcharge);
+    }
+
+    private FinishingMaterialEntity requireFinishingProduct(EstimateLineRoomMaterialEntity material, Long materialId) {
+        if (material.getBranch() != ConsumptionBranch.finishing) {
+            throw new ForemenApiException(HttpStatus.BAD_REQUEST, "error.offer.material.not.finishing");
+        }
+        FinishingMaterialEntity product = materialId == null ? null : finishingMaterialDao.findById(materialId).orElse(null);
+        if (product == null) {
+            throw new ForemenApiException(HttpStatus.NOT_FOUND, ENTITY_NOT_FOUND_MESSAGE, "materialId", materialId);
+        }
+        if (material.getFinishingType() != null && product.getType() != null
+                && !material.getFinishingType().getId().equals(product.getType().getId())) {
+            throw new ForemenApiException(HttpStatus.UNPROCESSABLE_ENTITY, "error.approval.typeMismatch");
+        }
+        return product;
+    }
+
+    private static boolean isOutsidePackage(
+            EstimateEntity estimate, EstimateLineRoomMaterialEntity material, FinishingMaterialEntity product) {
+        if (!material.isAppliedFromPackage() || estimate.getProject() == null
+                || estimate.getProject().getOfferPackage() == null) {
+            return false;
+        }
+        Long packageId = estimate.getProject().getOfferPackage().getId();
+        return product.getPackages() == null
+                || product.getPackages().stream().noneMatch(pk -> pk != null && packageId.equals(pk.getId()));
     }
 
     /**
@@ -1971,6 +2083,10 @@ public class EstimateAssignmentService
         line.setQuantity(BigDecimal.ZERO);
         line.setValueNet(BigDecimal.ZERO);
 
+        ReplayCache originCache = REPLAY_CACHE.get();
+        line.setOrigin(originCache != null && originCache.packageBatchMembers != null
+                && originCache.packageBatchMembers.contains(workItem.getId())
+                ? LineOrigin.PACKAGE : LineOrigin.MANUAL);
         estimateLineDao.save(line);
         estimate.getLines().add(line);
         return line;
@@ -2117,7 +2233,8 @@ public class EstimateAssignmentService
                 if (typeId == null || price == null) {
                     continue; // no finishing type / no price row for the package -> skip
                 }
-                mergePosition(typeId, referenceQty, price, applicableRooms, finishingLinesByRoomType);
+                mergePosition(typeId, packageQtyOf(price, referenceQty), price, applicableRooms,
+                        finishingLinesByRoomType);
             }
         }
     }
@@ -2363,6 +2480,14 @@ public class EstimateAssignmentService
     }
 
     /**
+     * FOR-05-15 (R2.1, D1): the package quantity of a position is its per-package {@code maxQty}; the group
+     * {@code referenceQty} is the fallback when {@code maxQty} is not set.
+     */
+    static BigDecimal packageQtyOf(AssortmentPositionPriceEntity price, BigDecimal groupReferenceQty) {
+        return price != null && price.getMaxQty() != null ? price.getMaxQty() : nz(groupReferenceQty);
+    }
+
+    /**
      * Water-fills one position's project-wide {@code referenceQty} across the group's applicable rooms
      * that consume {@code typeId} (smallest-need-first, capped at need, leftover discarded), then
      * splits each covered room's finishing line(s) of the type into a package-flagged line
@@ -2417,49 +2542,56 @@ public class EstimateAssignmentService
     }
 
     /**
-     * Splits a room's finishing consumption of {@code typeId} into a package-flagged line
-     * (qty = {@code alloc}, when {@code alloc > 0}) plus an extra (non-package) line
-     * (qty = need − alloc, when NEED exceeds the allocation). When the room has ONE finishing cell of
-     * the type (the common case) the existing line becomes the extra (carrying the uncovered
-     * remainder), preserving any already-chosen concrete product, and a NEW package-flagged line is
-     * added alongside it; when {@code alloc} covers the full NEED the extra is dropped so only the
-     * package-flagged line remains.
+     * Splits a room's finishing consumption of {@code typeId}: the room allocation {@code alloc} is spread
+     * over the room's lines of the type; every line that gets a share is split by {@link #splitLine}, the
+     * others are left untouched. The total quantity of the room never changes.
      */
     private void splitRoomLines(
             RoomNeed roomNeed, Long typeId, BigDecimal alloc, AssortmentPositionPriceEntity price) {
-        BigDecimal need = roomNeed.need();
-        BigDecimal extra = need.subtract(alloc);
-        // Use the room's first finishing line of the type as the representative (its owning room-qty
-        // hosts the package + extra lines, and it carries the copied norm/basis/product to preserve).
-        EstimateLineRoomMaterialEntity base = roomNeed.lines().get(0);
-        EstimateLineRoomQtyEntity roomQty = base.getRoomQty();
-
-        // Any additional cells consuming the type in the same room are collapsed into the base for the
-        // package split (their NEED is already summed): remove them so the room ends with exactly the
-        // package-flagged line (+ optional extra) for the type — the water-fill allocates per ROOM.
-        for (int i = 1; i < roomNeed.lines().size(); i++) {
-            EstimateLineRoomMaterialEntity dup = roomNeed.lines().get(i);
-            dup.getRoomQty().getMaterials().remove(dup);
-            estimateLineRoomMaterialDao.delete(dup);
+        // Bugfix round 1 (D3): the room share is spread over the room's lines of the type, largest need
+        // first (tie-break by id). Each line keeps ONLY its own remainder. The lines of other cells used to
+        // be collapsed into the first line, which then carried the remainder of the whole room (a 30 m²
+        // cell next to a 22 m² line of another work showed 20 + 32).
+        List<EstimateLineRoomMaterialEntity> lines = new ArrayList<>(roomNeed.lines());
+        lines.sort(Comparator
+                .comparing(EstimateAssignmentService::resolvedNeed, Comparator.reverseOrder())
+                .thenComparing(l -> l.getId() != null ? l.getId() : Long.MAX_VALUE));
+        BigDecimal remaining = nz(alloc);
+        for (EstimateLineRoomMaterialEntity line : lines) {
+            if (remaining.signum() <= 0) {
+                break; // the room share is used up: the other lines keep their full need
+            }
+            BigDecimal lineNeed = resolvedNeed(line);
+            if (lineNeed.signum() <= 0) {
+                continue;
+            }
+            BigDecimal lineAlloc = remaining.min(lineNeed);
+            remaining = remaining.subtract(lineAlloc);
+            splitLine(line, typeId, lineNeed, lineAlloc, price);
         }
+    }
 
+    /**
+     * Splits one finishing line into a package-flagged line of {@code lineAlloc} in the same cell plus the
+     * line's own remainder ({@code lineNeed - lineAlloc}, non-package, MANUAL origin). A fully covered line
+     * is dropped, so only the package line remains in the cell.
+     */
+    private void splitLine(EstimateLineRoomMaterialEntity line, Long typeId, BigDecimal lineNeed,
+            BigDecimal lineAlloc, AssortmentPositionPriceEntity price) {
+        EstimateLineRoomQtyEntity roomQty = line.getRoomQty();
+        BigDecimal extra = lineNeed.subtract(lineAlloc);
         if (extra.signum() > 0) {
-            // The base line becomes the EXTRA: carry only the uncovered remainder, non-package,
-            // preserving its concrete product (best-effort) and its copied range.
-            base.setAppliedFromPackage(false);
-            base.setQtyOverridden(true);
-            base.setManualQty(extra);
-            estimateLineRoomMaterialDao.save(base);
+            line.setAppliedFromPackage(false);
+            line.setOrigin(LineOrigin.MANUAL);
+            line.setQtyOverridden(true);
+            line.setManualQty(extra);
+            estimateLineRoomMaterialDao.save(line);
         } else {
-            // Fully covered by the package: the base extra is dropped (only the package line remains).
-            roomQty.getMaterials().remove(base);
-            estimateLineRoomMaterialDao.delete(base);
+            roomQty.getMaterials().remove(line);
+            estimateLineRoomMaterialDao.delete(line);
         }
         entityManager.flush();
-
-        if (alloc.signum() > 0) {
-            addPackageLine(roomQty, typeId, alloc, price, base);
-        }
+        addPackageLine(roomQty, typeId, lineAlloc, price, line);
     }
 
     /**
@@ -2482,6 +2614,7 @@ public class EstimateAssignmentService
         pkg.setRangeMin(price.getMinPrice());
         pkg.setRangeMax(price.getMaxPrice());
         pkg.setAppliedFromPackage(true);
+        pkg.setOrigin(LineOrigin.PACKAGE);
         // Fixed package allocation quantity — reuse the manual-override representation (#1) so the
         // resolved physical quantity is EXACTLY the allocation, independent of Volume / basis.
         pkg.setQtyOverridden(true);
@@ -2809,6 +2942,8 @@ public class EstimateAssignmentService
         private boolean skipRelatedExpansion;
         /** FOR-05-04: who replays the edits; {@code AI} keeps the cell markers (design B11). */
         private ReplayOrigin origin = ReplayOrigin.MANUAL;
+        /** FOR-05-15 (R1.5): member work ids of the package this batch applies; null = no package batch. */
+        private Set<Long> packageBatchMembers;
     }
 
     private static final ThreadLocal<ReplayCache> REPLAY_CACHE = new ThreadLocal<>();

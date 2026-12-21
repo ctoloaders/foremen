@@ -36,7 +36,9 @@ public final class OfferSnapshotViews {
             List<OfferSnapshot.Room> rooms, List<GroupView> groups,
             @JsonInclude(JsonInclude.Include.NON_NULL) String appliedPackageCode,
             @JsonInclude(JsonInclude.Include.NON_NULL) String appliedPackageName,
-            boolean inactive) {
+            boolean inactive,
+            /** FOR-05-15 (R1.4): the package lump sum line (zl/m2 x area); null without a package. */
+            @JsonInclude(JsonInclude.Include.NON_NULL) BigDecimal packageSubtotal) {
     }
 
     public record GroupView(Long categoryId, String name, List<RowView> rows) {
@@ -47,7 +49,9 @@ public final class OfferSnapshotViews {
             BigDecimal quantity, BigDecimal unitPrice, BigDecimal valueNet,
             @JsonInclude(JsonInclude.Include.NON_NULL) BigDecimal baseUnitPrice,
             @JsonInclude(JsonInclude.Include.NON_NULL) BigDecimal baseValueNet,
-            List<CellView> cells) {
+            List<CellView> cells,
+            /** FOR-05-15 (R3.2): the row is covered by the package (label "Package", price 0 for the client). */
+            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean packageCovered) {
     }
 
     /**
@@ -158,13 +162,15 @@ public final class OfferSnapshotViews {
                     // Read-time guard (design 1.2): version 1 snapshots may still hold rows without cells.
                     continue;
                 }
+                boolean zeroForClient = !includeBase && Boolean.TRUE.equals(r.packageCovered());
                 rows.add(new RowView(
                         r.workItemId(), pick(ru, r.nameRu(), r.namePl()), r.unitCode(),
                         pick(ru, r.unitNameRu(), r.unitNamePl()),
-                        r.quantity(), r.unitPrice(), r.valueNet(),
+                        r.quantity(), zeroForClient ? BigDecimal.ZERO : r.unitPrice(),
+                        zeroForClient ? BigDecimal.ZERO : r.valueNet(),
                         includeBase ? r.baseUnitPrice() : null,
                         includeBase ? r.baseValueNet() : null,
-                        cellViews(r.cells())));
+                        cellViews(r.cells()), r.packageCovered()));
             }
             if (!rows.isEmpty()) {
                 groups.add(new GroupView(g.categoryId(), pick(ru, g.nameRu(), g.namePl()), rows));
@@ -172,7 +178,7 @@ public final class OfferSnapshotViews {
         }
         return new SnapshotView(offerId, name, status, s.capturedAt(), s.vatRatePct(),
                 s.totalNet(), s.totalVat(), s.totalGross(), nz(s.rooms()), groups,
-                s.appliedPackageCode(), packageName(s, ru), inactive);
+                s.appliedPackageCode(), packageName(s, ru), inactive, s.packageSubtotal());
     }
 
     /** Allow-list copy of the snapshot cells: room and quantity only. */

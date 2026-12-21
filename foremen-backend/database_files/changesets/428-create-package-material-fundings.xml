@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+        FOR-11-08 task 1.1 (R3.4, R3.7, R3.8): package_material_fundings links a PACKAGE purchase position
+        to paid works money. Not a managed CRUD entity (no resource seed): read only through the position
+        APIs. At most one active (reversed_at IS NULL) funding per position. Idempotent. Registered LAST.
+    -->
+    <changeSet id="428-create-package-material-fundings" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><tableExists tableName="package_material_fundings"/></not>
+        </preConditions>
+        <createTable tableName="package_material_fundings">
+            <column name="id" type="BIGSERIAL" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="project_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="position_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="amount_gross" type="NUMERIC(14,2)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="reversed_at" type="TIMESTAMP WITH TIME ZONE"/>
+            <column name="reversed_by_id" type="BIGINT"/>
+            <column name="created_date" type="TIMESTAMP" defaultValueComputed="NOW()">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_by" type="VARCHAR(255)"/>
+            <column name="updated_date" type="TIMESTAMP"/>
+            <column name="updated_by" type="VARCHAR(255)"/>
+        </createTable>
+        <addForeignKeyConstraint constraintName="fk_pmf_project" baseTableName="package_material_fundings"
+            baseColumnNames="project_id" referencedTableName="projects" referencedColumnNames="id"/>
+        <addForeignKeyConstraint constraintName="fk_pmf_position" baseTableName="package_material_fundings"
+            baseColumnNames="position_id" referencedTableName="purchase_positions" referencedColumnNames="id"/>
+        <addForeignKeyConstraint constraintName="fk_pmf_reversed_by" baseTableName="package_material_fundings"
+            baseColumnNames="reversed_by_id" referencedTableName="users" referencedColumnNames="id"/>
+        <createIndex tableName="package_material_fundings" indexName="ix_pmf_project">
+            <column name="project_id"/>
+        </createIndex>
+        <sql dbms="postgresql">
+            CREATE UNIQUE INDEX uq_pmf_active_position
+                ON package_material_fundings (position_id)
+                WHERE reversed_at IS NULL
+        </sql>
+    </changeSet>
+</databaseChangeLog>

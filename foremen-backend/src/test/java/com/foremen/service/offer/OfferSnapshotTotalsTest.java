@@ -110,6 +110,24 @@ class OfferSnapshotTotalsTest {
         assertThat(offer.getTotalNet()).isEqualByComparingTo("600.00");
     }
 
+    @Test
+    @DisplayName("N8: the material surcharge of the snapshot is part of the offer total (lump sum + over-package)")
+    void materialSurchargeIsPartOfTheTotal() {
+        EstimateEntity estimate = estimate(line(1L, 10L, "100.00", "2"));
+        OfferEntity offer = offer(estimate);
+        OfferSnapshot base = new OfferSnapshot(2, "t", new BigDecimal("23"), BigDecimal.ZERO, BigDecimal.ZERO,
+                BigDecimal.ZERO, List.of(), List.of(), "STANDARD", null, null, new BigDecimal("1000.00"));
+        offer.setSnapshot(base);
+        service.recomputeTotals(offer);
+        assertThat(offer.getTotalNet()).isEqualByComparingTo("1000.00");
+
+        offer.setSnapshot(base.withSurcharge(new BigDecimal("1299.99"), BigDecimal.ZERO, BigDecimal.ZERO,
+                BigDecimal.ZERO));
+        service.recomputeTotals(offer);
+        assertThat(offer.getTotalNet()).isEqualByComparingTo("2299.99");
+        assertThat(offer.getTotalGross()).isEqualByComparingTo("2828.99");
+    }
+
     // ---- fixtures ------------------------------------------------------------------------------
 
     private static OfferDiscountEntity discount(DiscountScope scope, Long target, DiscountKind kind, String value) {

@@ -180,8 +180,8 @@ class PlannerQueryServiceIntegrationTest extends ProcurementIntegrationTestBase 
         assertThat(asManager.money().costNetTotal()).isEqualByComparingTo("425.00");   // actual 85 x 5
         assertThat(asManager.money().marginAmount()).isEqualByComparingTo("68.00");    // 500 - 425 - 7
         assertThat(asManager.money().overCeiling()).isFalse();
-        assertThat(asManager.allowedActions()).contains(Action.EDIT, Action.DELETE, Action.SEND_TO_BUYER,
-                Action.CANCEL, Action.REPLACE_VARIANT).doesNotContain(Action.REOPEN);
+        assertThat(asManager.allowedActions()).contains(Action.EDIT, Action.DELETE,
+                Action.CANCEL, Action.REPLACE_VARIANT).doesNotContain(Action.REOPEN, Action.FUND_FROM_WORKS);
         assertThat(asManager.positionId()).isEqualTo(pos.getId());
 
         PlannerRowDto asForeman = service.plan(project(project), any, auth(foreman, "FOREMAN"))

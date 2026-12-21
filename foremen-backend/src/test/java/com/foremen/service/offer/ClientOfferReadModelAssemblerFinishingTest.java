@@ -97,8 +97,9 @@ class ClientOfferReadModelAssemblerFinishingTest {
         assertThat(pv.chosenProductId()).isNull();
         assertThat(pv.chosenProductName()).isNull();
         assertThat(pv.chosenOfferPrice()).isNull();
-        assertThat(pv.priceRangeMin()).isEqualByComparingTo("10.00");
-        assertThat(pv.priceRangeMax()).isEqualByComparingTo("20.00");
+        // FOR-05-15 (R1.2, R4.2): a package row is shown without prices.
+        assertThat(pv.priceRangeMin()).isNull();
+        assertThat(pv.priceRangeMax()).isNull();
         // New surface fields: appliedFromPackage carried through, finishingTypeId mapped, no chosen
         // product → no image, no differs flag.
         assertThat(pv.appliedFromPackage()).isTrue();
@@ -113,9 +114,9 @@ class ClientOfferReadModelAssemblerFinishingTest {
         assertThat(cv.placeholder()).isFalse();
         assertThat(cv.chosenProductId()).isEqualTo(9001L);
         assertThat(cv.chosenProductName()).isEqualTo("Dulux Biala");
-        assertThat(cv.chosenOfferPrice()).isEqualByComparingTo("18.50");
-        assertThat(cv.priceRangeMin()).isEqualByComparingTo("5.00");
-        assertThat(cv.priceRangeMax()).isEqualByComparingTo("30.00");
+        assertThat(cv.chosenOfferPrice()).as("a chosen package row costs 0").isEqualByComparingTo("0");
+        assertThat(cv.priceRangeMin()).isNull();
+        assertThat(cv.priceRangeMax()).isNull();
         // New surface fields: appliedFromPackage carried through, finishingTypeId mapped, image URL
         // resolved from the chosen product's photo via ImageStorage. No selected package on the offer
         // here → differs flag false / name null.

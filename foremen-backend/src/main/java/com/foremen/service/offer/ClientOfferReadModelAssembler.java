@@ -279,14 +279,16 @@ public class ClientOfferReadModelAssembler {
                 placeholder,
                 chosenProductId,
                 chosenProductName,
-                line.getRangeMin(),
-                line.getRangeMax(),
-                chosenOfferPrice,
+                // FOR-05-15 (R1.2, R4.2): a package row is shown without prices (the package covers it).
+                line.isAppliedFromPackage() ? null : line.getRangeMin(),
+                line.isAppliedFromPackage() ? null : line.getRangeMax(),
+                line.isAppliedFromPackage() && chosenOfferPrice != null ? BigDecimal.ZERO : chosenOfferPrice,
                 line.isAppliedFromPackage(),
                 line.getFinishingType() != null ? line.getFinishingType().getId() : null,
                 imageUrl,
                 chosenProductPackageName,
-                differsFromSelected);
+                differsFromSelected,
+                line.isClientApproved());
     }
 
     /**

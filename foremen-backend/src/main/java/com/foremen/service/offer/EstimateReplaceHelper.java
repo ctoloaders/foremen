@@ -213,6 +213,8 @@ public class EstimateReplaceHelper {
             BigDecimal base = row.baseUnitPrice() != null ? row.baseUnitPrice() : row.unitPrice();
             line.setUnitPrice(base != null ? base : BigDecimal.ZERO);
             line.setUnitPriceOverride(row.unitPriceOverride());
+            line.setOrigin(Boolean.TRUE.equals(row.packageCovered())
+                    ? com.foremen.dao.model.LineOrigin.PACKAGE : com.foremen.dao.model.LineOrigin.MANUAL);
             if (row.workPriceId() != null) {
                 WorkPriceEntity price = entityManager.find(WorkPriceEntity.class, row.workPriceId());
                 line.setWorkPrice(price);
@@ -269,6 +271,8 @@ public class EstimateReplaceHelper {
             boolean hasProduct = r.concreteConstruction() != null || r.concreteFinishing() != null;
             material.setConcreteNet(hasProduct ? m.concreteNet() : null);
             material.setAppliedFromPackage(Boolean.TRUE.equals(m.appliedFromPackage()));
+            material.setOrigin(Boolean.TRUE.equals(m.appliedFromPackage())
+                    ? com.foremen.dao.model.LineOrigin.PACKAGE : com.foremen.dao.model.LineOrigin.MANUAL);
             material.setSourceConstructionMaterial(r.sourceConstruction());
             material.setSourceFinishingMaterial(r.sourceFinishing());
             entityManager.persist(material);

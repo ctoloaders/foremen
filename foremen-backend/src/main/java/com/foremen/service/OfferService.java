@@ -145,6 +145,10 @@ public class OfferService
     /** FOR-05-04 package pricing; field-injected (null-safe) so the constructor signature stays stable. */
     @org.springframework.beans.factory.annotation.Autowired
     private com.foremen.service.estimate.EstimatePackagePricingService packagePricingService;
+    /** FOR-05-15: the choice at ACTIVE goes to the purchase position; field-injected to keep the constructor. */
+    @org.springframework.beans.factory.annotation.Autowired
+    @org.springframework.context.annotation.Lazy
+    private com.foremen.service.procurement.approval.ClientMaterialChoiceService clientMaterialChoiceService;
 
     public OfferService(OfferDao offerDao,
                         EstimateDao estimateDao,
@@ -424,7 +428,8 @@ public class OfferService
         OfferEntity offer = resolveOffer(offerId);
         // R11.7 / Property 8: only a non-terminal, negotiable offer accepts a client material choice.
         assertNonTerminal(offer);
-        assertNegotiable(offer);
+        // FOR-05-15 (R4.5): the choice is open for the whole approval window (DRAFT..ACTIVE).
+        com.foremen.service.procurement.approval.ClientMaterialChoiceService.assertWindow(offer.getProject());
 
         EstimateEntity estimate = offer.getEstimate();
         EstimateLineRoomMaterialEntity line = resolveMaterialLineInEstimate(materialLineId, estimate);
@@ -433,25 +438,70 @@ public class OfferService
         if (line.getBranch() != ConsumptionBranch.finishing) {
             throw new ForemenApiException(HttpStatus.BAD_REQUEST, MATERIAL_NOT_FINISHING_MESSAGE);
         }
-        // R11.3 / R11.4: a finishing line with a chosen concrete product is no longer a Placeholder.
-        if (line.getConcreteFinishingMaterial() != null) {
+        // R11.3 / R11.4: a chosen non-package finishing line is no longer a Placeholder. A package row may be
+        // chosen again (FOR-05-15 R4.2: the client approves every finishing row, package ones included).
+        if (line.getConcreteFinishingMaterial() != null && !line.isAppliedFromPackage()) {
             throw new ForemenApiException(HttpStatus.BAD_REQUEST, MATERIAL_NOT_PLACEHOLDER_MESSAGE);
+        }
+        if (offer.getProject().getStatus() == ProjectStatus.ACTIVE) {
+            // FOR-05-15 (R4.6): the estimate is locked; the matching purchase position takes the choice.
+            clientMaterialChoiceService.chooseOnPosition(offer.getProject().getId(), line, materialId);
+            return offer;
         }
 
         // Delegate to the EXISTING FOR-05-05 write path (itself DRAFT-gated via DraftGateGuard); it
         // sets the concrete finishing product, collapses the line to its retailNet, and recomputes the
         // estimate. The offer stores no per-line copy, so the offer totals follow from the live
         // estimate prices (R1.3 / R19.4).
-        estimateAssignmentService.chooseConcrete(
-                estimate.getProject().getId(), materialLineId, materialId);
-
+        estimateAssignmentService.chooseConcreteAsClient(
+                estimate.getProject().getId(), materialLineId, materialId, false);
+        applyMaterialSurcharge(offer, estimate);
         recomputeTotals(offer);
+        syncSnapshotTotals(offer);
         // R11.2: the priced proposal changed -> bump the offer revision (mirrors selectPackage).
         offer.setRevision(offer.getRevision() == null ? 1 : offer.getRevision() + 1);
 
         offerDao.save(offer);
         entityManager.flush();
         return offer;
+    }
+
+    /**
+     * FOR-05-15 (R1.4, R4.3; e2e run 2 N8): a material the client moved outside the package is priced at its catalog
+     * net, and the offer total is the lump sum plus the over-package values. The snapshot that the totals are
+     * computed from records the value (the snapshot of a sent offer is otherwise frozen).
+     */
+    private void applyMaterialSurcharge(OfferEntity offer, EstimateEntity estimate) {
+        com.foremen.service.offer.OfferSnapshot snapshot = offer.getSnapshot();
+        if (snapshot == null || packagePricingService == null || snapshot.packageSubtotal() == null) {
+            return;
+        }
+        BigDecimal surcharge = packagePricingService.materialSurchargeOf(estimate);
+        offer.setSnapshot(snapshot.withSurcharge(surcharge.signum() > 0 ? surcharge : null,
+                snapshot.totalNet(), snapshot.totalVat(), snapshot.totalGross()));
+    }
+
+    /** Keeps the totals stored inside the snapshot equal to the offer totals just recomputed from it. */
+    private void syncSnapshotTotals(OfferEntity offer) {
+        com.foremen.service.offer.OfferSnapshot snapshot = offer.getSnapshot();
+        if (snapshot != null && OfferSnapshotTotals.usable(snapshot)) {
+            offer.setSnapshot(snapshot.withSurcharge(snapshot.materialSurcharge(),
+                    offer.getTotalNet(), offer.getTotalVat(), offer.getTotalGross()));
+        }
+    }
+
+    /**
+     * FOR-05-15 (R4.3): the surcharge the client sees before confirming a material outside the applied package
+     * for a package row; zero for a material inside the package or a non-package row.
+     */
+    @Transactional(readOnly = true)
+    public EstimateAssignmentService.ClientChoice quoteFinishingChoice(
+            Long offerId, Long materialLineId, Long materialId) {
+        OfferEntity offer = resolveOffer(offerId);
+        assertNonTerminal(offer);
+        com.foremen.service.procurement.approval.ClientMaterialChoiceService.assertWindow(offer.getProject());
+        resolveMaterialLineInEstimate(materialLineId, offer.getEstimate());
+        return estimateAssignmentService.quoteClientChoice(offer.getProject().getId(), materialLineId, materialId);
     }
 
     // --- Lifecycle: send (R3.2) ---

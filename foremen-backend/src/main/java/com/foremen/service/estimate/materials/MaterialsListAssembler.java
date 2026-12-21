@@ -111,7 +111,9 @@ public class MaterialsListAssembler {
      * formula exists. The price range is the min / max of the copied per-unit type ranges.
      */
     static List<PlaceholderRowDto> placeholders(EstimateMatrixDto matrix) {
-        Map<Long, PlaceholderAcc> byType = new LinkedHashMap<>();
+        // Bugfix round 1 (D2): keyed by (type, package flag) like the concrete rows, so the package part of
+        // a placeholder type becomes its own T:<typeId>:PKG row.
+        Map<PlaceholderKey, PlaceholderAcc> byType = new LinkedHashMap<>();
         if (matrix == null || matrix.groups() == null) {
             return List.of();
         }
@@ -130,7 +132,8 @@ public class MaterialsListAssembler {
                     for (MaterialLineDto line : cell.materials()) {
                         if (line != null && line.concreteMaterialId() == null
                                 && line.branch() == ConsumptionBranch.finishing && line.typeId() != null) {
-                            byType.computeIfAbsent(line.typeId(), k -> new PlaceholderAcc(line)).add(line);
+                            byType.computeIfAbsent(new PlaceholderKey(line.typeId(), line.appliedFromPackage()),
+                                    k -> new PlaceholderAcc(line)).add(line);
                         }
                     }
                 }
@@ -143,8 +146,12 @@ public class MaterialsListAssembler {
         return rows;
     }
 
+    private record PlaceholderKey(Long typeId, boolean pkg) {
+    }
+
     private static final class PlaceholderAcc {
         private final Long typeId;
+        private final boolean pkg;
         private final String typeName;
         private final String unit;
         private boolean anyPerUnit;
@@ -156,6 +163,7 @@ public class MaterialsListAssembler {
             this.typeId = first.typeId();
             this.typeName = first.typeName();
             this.unit = first.normUnit();
+            this.pkg = first.appliedFromPackage();
         }
 
         private void add(MaterialLineDto line) {
@@ -174,7 +182,7 @@ public class MaterialsListAssembler {
         private PlaceholderRowDto toRow() {
             ConsumptionBasis basis = anyPerUnit ? ConsumptionBasis.PER_UNIT : ConsumptionBasis.PER_ROOM;
             BigDecimal qty = roundUpForPieceUnit(effectiveQuantity(asIs, basis, null), unit);
-            return new PlaceholderRowDto(typeId, typeName, unit, qty, min, max);
+            return new PlaceholderRowDto(typeId, typeName, unit, qty, min, max, pkg);
         }
     }
 
@@ -396,7 +404,7 @@ public class MaterialsListAssembler {
             // Key by the composite (branch, concreteMaterialId): concreteMaterialId is a
             // construction_materials.id for construction lines and a finishing_materials.id for
             // finishing lines — two independent id spaces that must not collide into one row.
-            MaterialKey key = new MaterialKey(line.branch(), line.concreteMaterialId());
+            MaterialKey key = new MaterialKey(line.branch(), line.concreteMaterialId(), line.appliedFromPackage());
             MaterialAcc acc = accByMaterialKey.computeIfAbsent(
                     key, k -> new MaterialAcc(line.concreteMaterialId(), line));
             acc.add(roomId, line);
@@ -409,7 +417,7 @@ public class MaterialsListAssembler {
      * {@code construction_materials.id} and a {@code finishing_materials.id} can share the same
      * numeric value), so folding by id alone collides two independent materials into one row.
      */
-    private record MaterialKey(ConsumptionBranch branch, Long materialId) {
+    private record MaterialKey(ConsumptionBranch branch, Long materialId, boolean pkg) {
     }
 
     private static BigDecimal reservePercent(MaterialsReserveMap reserveMap, Long materialId) {
@@ -449,6 +457,8 @@ public class MaterialsListAssembler {
         private final ConsumptionBranch branch;
         private final BigDecimal net;
         private final String unit;
+        /** FOR-11-08: true when the row is folded from {@code appliedFromPackage} lines. */
+        private final boolean pkg;
         private boolean anyPerUnit;
         private final Map<Long, BigDecimal> asIsByRoom = new LinkedHashMap<>();
 
@@ -458,7 +468,10 @@ public class MaterialsListAssembler {
             this.typeId = first.typeId();     // material TYPE (filter attribute, not row identity, fix #2)
             this.typeName = first.typeName();
             this.branch = first.branch();
-            this.net = first.concreteNet();
+            this.pkg = first.appliedFromPackage();
+            // FOR-05-15 R1.2 (bugfix round 1, D3): a package row is covered by the package lump sum, so
+            // its price (unit, cells, row total) is 0. The margins tab keeps the catalog price (R1.8).
+            this.net = pkg && first.concreteNet() != null ? BigDecimal.ZERO : first.concreteNet();
             this.unit = first.normUnit();
         }
 
@@ -519,7 +532,8 @@ public class MaterialsListAssembler {
                     displayedAsIs,
                     reservePercent,
                     effectiveRounded,
-                    rowTotalPrice);
+                    rowTotalPrice,
+                    pkg);
         }
     }
 }

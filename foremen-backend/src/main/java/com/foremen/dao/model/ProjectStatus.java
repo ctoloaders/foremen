@@ -32,6 +32,18 @@ public enum ProjectStatus {
             Set.of(DRAFT, READY_TO_OFFER, OFFERED, APPROVED);
 
     /**
+     * FOR-05-15 (D8): the statuses in which the client may approve finishing materials, from the offer
+     * page and the approvals page: every pre-activation status plus {@link #ACTIVE}.
+     */
+    public static final Set<ProjectStatus> APPROVAL_WINDOW =
+            Set.of(DRAFT, READY_TO_OFFER, OFFERED, APPROVED, ACTIVE);
+
+    /** Whether this status is in the {@link #APPROVAL_WINDOW}. */
+    public boolean isInApprovalWindow() {
+        return APPROVAL_WINDOW.contains(this);
+    }
+
+    /**
      * Whether a project in this status is in a pre-activation stage and therefore still eligible to
      * be activated ({@code pre-activation → ACTIVE}); see {@link #PRE_ACTIVATION_STATUSES}.
      *

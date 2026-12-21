@@ -34,6 +34,16 @@ public class ApprovalQueryService {
 
     private static final String HAS_ROUND = "EXISTS (SELECT 1 FROM PositionApprovalRoundEntity x "
             + "WHERE x.position = p)";
+    /**
+     * FOR-05-15 (R6.5) / FOR-11-08 (R6.2): what the client sees. Positions with a round, plus the ones decided
+     * without a round: an AI-added position and an estimate-derived position past the negotiation stages (a choice
+     * on the offer page, an over-package position). Buyer-added and not yet sent (PLANNED) ones stay hidden.
+     */
+    private static final String VISIBLE = "(" + HAS_ROUND
+            + " OR p.origin = com.foremen.dao.model.PositionOrigin.CLIENT_AI"
+            + " OR (p.estimateSourceKey IS NOT NULL AND p.addedByBuyer = false AND p.status NOT IN ("
+            + "com.foremen.dao.model.PositionStatus.PLANNED, com.foremen.dao.model.PositionStatus.PROPOSED, "
+            + "com.foremen.dao.model.PositionStatus.CANCELLED)))";
     /** An open round the client has to decide on (client suggestions are the client's own, R4.3). */
     private static final String HAS_OPEN = "EXISTS (SELECT 1 FROM PositionApprovalRoundEntity o "
             + "WHERE o.position = p AND o.status = " + OPEN_STATUS + " AND o.kind <> " + SUGGESTION_KIND + ")";
@@ -89,7 +99,7 @@ public class ApprovalQueryService {
                 + "COALESCE(SUM(CASE WHEN " + NOT_CLIENT_OWN + " AND " + HAS_OVERDUE + " THEN 1 ELSE 0 END), 0), "
                 + "COALESCE(SUM(CASE WHEN " + accepted + " THEN 1 ELSE 0 END), 0), "
                 + "COALESCE(SUM(CASE WHEN p.sourcingPath = " + CLIENT_OWN_PATH + " THEN 1 ELSE 0 END), 0) "
-                + "FROM PurchasePositionEntity p WHERE p.project.id = :projectId AND " + HAS_ROUND;
+                + "FROM PurchasePositionEntity p WHERE p.project.id = :projectId AND " + VISIBLE;
         Object[] row = entityManager.createQuery(jpql, Object[].class)
                 .setParameter("projectId", projectId)
                 .setParameter("today", today)
@@ -105,7 +115,7 @@ public class ApprovalQueryService {
         ApprovalFilter f = filter == null ? ApprovalFilter.none() : filter;
         List<String> where = new ArrayList<>();
         where.add(scope);
-        where.add(HAS_ROUND);
+        where.add(VISIBLE);
         Map<String, Object> params = new LinkedHashMap<>();
         params.put("scopeId", scopeId);
         if (f.blockNo() != null) {

@@ -185,7 +185,7 @@ class PositionApprovalServiceDecisionTest {
     }
 
     @Test
-    void acceptPackageChoiceTakesNoPriceKeepsStatusAndReplacesMaterial() {
+    void acceptPackageChoiceTakesNoPriceReplacesMaterialAndAcceptsThePosition() {
         PurchasePositionEntity p = position(1L, SourcingPath.PACKAGE, PositionStatus.PLANNED);
         PositionApprovalRoundEntity round = open(10L, p, ApprovalRoundKind.PACKAGE_CHOICE);
         PositionApprovalOptionEntity a = option(100L, round, 301L, null);
@@ -201,7 +201,8 @@ class PositionApprovalServiceDecisionTest {
         service.accept(10L, new AcceptCommand(101L, null, null), Decider.client(CLIENT_ID));
 
         verify(variants).replace(1L, new ReplaceCommand(302L, null, null, VariantReason.ANALOG, null), Actor.SYSTEM);
-        verify(lifecycle, never()).transition(anyLong(), any(), any());
+        // e2e run 2 N4: an accepted package choice ends in ACCEPTED (FOR-11-08 R2.1, the PLANNED -> ACCEPTED system edge).
+        verify(lifecycle).transition(1L, PositionStatus.ACCEPTED, Actor.SYSTEM);
         assertThat(round.getChosenOption()).isSameAs(b);
         assertThat(round.getStatus()).isEqualTo(ApprovalRoundStatus.ACCEPTED);
     }

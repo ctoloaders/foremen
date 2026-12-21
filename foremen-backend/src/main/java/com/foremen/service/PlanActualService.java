@@ -320,6 +320,29 @@ public class PlanActualService {
                 crew == null ? List.of() : crew);
     }
 
+    /**
+     * FOR-11-08 (R3.5, D2): the confirmed value (net) of the project, i.e. the same
+     * {@code Σ unitPrice × confirmed quantity} over the plan cells that {@link #getPlanActual} rolls up for a
+     * money viewer, but without the money-viewer gate and the schedule read. Only
+     * {@link WorkReportStatus#APPROVED} reports count. The caller owns the project-access check.
+     */
+    public BigDecimal confirmedValueNet(Long projectId) {
+        List<EstimateLineEntity> lines = estimateLineDao.findByProjectIdWithWorkItemCategoryAndUnit(projectId);
+        PlanIndex plan = withAnnexWorks(indexPlan(lines, false),
+                amendmentLineDao.findEffectiveAdditionalRoomWorks(projectId), false);
+        Map<CellKey, Buckets> actual = indexActual(projectId);
+        Map<Long, BigDecimal> unitPriceByWorkItem = indexUnitPrices(lines);
+        BigDecimal total = BigDecimal.ZERO;
+        for (CategoryPlan catPlan : plan.byCategory.values()) {
+            for (CellPlan cell : catPlan.cells) {
+                Buckets b = actual.getOrDefault(new CellKey(cell.workItemId, cell.roomId), Buckets.EMPTY);
+                total = total.add(unitPriceByWorkItem.getOrDefault(cell.workItemId, BigDecimal.ZERO)
+                        .multiply(b.confirmed));
+            }
+        }
+        return scale2(total);
+    }
+
     // ------------------------------------------------------------------------------------------
     // Plan index: planned quantity per (workItem, room), grouped by work category.
     // ------------------------------------------------------------------------------------------

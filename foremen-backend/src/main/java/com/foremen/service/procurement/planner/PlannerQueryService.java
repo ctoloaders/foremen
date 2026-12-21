@@ -795,6 +795,8 @@ public class PlannerQueryService {
                 idOf(p.getPurchaseVatRate()), p.getSalePrice(), idOf(p.getSaleVatRate()),
                 p.getDeliveryCostShare());
         PositionMoney visible = PositionPriceVisibility.apply(audience, p.getSourcingPath(), p.getStatus(), raw);
+        BigDecimal catalogUnit = PositionPriceVisibility.catalogPrice(audience, p.getSourcingPath(),
+                p.getPlannedMaterial() == null ? null : p.getPlannedMaterial().getRetailGross());
         BigDecimal saleRate = rateOf(p.getSaleVatRate());
         PositionMoneyMath.Line sale = PositionMoneyMath.saleLine(visible.salePrice(), p.getQuantity(), saleRate);
         BigDecimal purchaseUnit = visible.actualPurchasePrice() != null
@@ -807,7 +809,9 @@ public class PlannerQueryService {
         return new Money(visible.salePrice(), visible.plannedPurchasePrice(), visible.actualPurchasePrice(),
                 visible.purchaseVatRateId(), visible.saleVatRateId(), visible.deliveryCostShare(),
                 sale == null ? null : sale.net(), sale == null ? null : sale.gross(), costNet,
-                margin.amount(), margin.pct(), overCeiling);
+                margin.amount(), margin.pct(), overCeiling,
+                catalogUnit, catalogUnit == null || p.getQuantity() == null ? null
+                        : catalogUnit.multiply(p.getQuantity()).setScale(2, java.math.RoundingMode.HALF_UP));
     }
 
     private static Long idOf(VatRateEntity rate) {
@@ -845,9 +849,10 @@ public class PlannerQueryService {
                 actions.add(Action.REPLACE_VARIANT);
             }
             if (caller.manager()) {
-                if (transitionPolicy.decide(path, status, PositionStatus.WITH_BUYER, Actor.MANUAL)
-                        == Decision.ALLOWED && path == SourcingPath.PACKAGE) {
-                    actions.add(Action.SEND_TO_BUYER);
+                // FOR-11-08 (R2.2, R3.1): the funding action replaces the manual send-to-buyer of a package position.
+                if (path == SourcingPath.PACKAGE && status == PositionStatus.ACCEPTED
+                        && p.getProject().isPackageApplied()) {
+                    actions.add(Action.FUND_FROM_WORKS);
                 }
                 if (transitionPolicy.decide(path, status, PositionStatus.IN_DELIVERY, Actor.MANUAL)
                         == Decision.ALLOWED && path == SourcingPath.CLIENT_OWN) {

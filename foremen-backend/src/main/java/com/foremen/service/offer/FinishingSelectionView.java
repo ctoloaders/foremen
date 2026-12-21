@@ -47,5 +47,7 @@ public record FinishingSelectionView(
         Long finishingTypeId,
         String imageUrl,
         String chosenProductPackageName,
-        boolean chosenPackageDiffersFromSelected) {
+        boolean chosenPackageDiffersFromSelected,
+        /** FOR-05-15 (R4.7): the client chose (approved) the concrete product of this row. */
+        boolean clientApproved) {
 }

@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!-- FOR-05-15 (R1.5, R4.7, R6.5): line origin, client approval mark, position origin. -->
+    <changeSet id="426-estimate-lines-origin" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="estimate_lines" columnName="origin"/></not>
+        </preConditions>
+        <addColumn tableName="estimate_lines">
+            <column name="origin" type="VARCHAR(16)" defaultValue="MANUAL"><constraints nullable="false"/></column>
+        </addColumn>
+        <sql>
+            UPDATE estimate_lines l SET origin = 'PACKAGE'
+            FROM estimates e
+            JOIN projects p ON p.id = e.project_id
+            WHERE l.estimate_id = e.id AND p.package_applied = TRUE AND p.offer_package_id IS NOT NULL
+              AND EXISTS (SELECT 1 FROM work_package_overrides o
+                          WHERE o.work_item_id = l.work_item_id AND o.offer_package_id = p.offer_package_id
+                            AND o.member = TRUE)
+        </sql>
+    </changeSet>
+    <changeSet id="426-estimate-line-room-materials-origin" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="estimate_line_room_materials" columnName="origin"/></not>
+        </preConditions>
+        <addColumn tableName="estimate_line_room_materials">
+            <column name="origin" type="VARCHAR(16)" defaultValue="MANUAL"><constraints nullable="false"/></column>
+        </addColumn>
+        <sql>
+            UPDATE estimate_line_room_materials SET origin = 'PACKAGE' WHERE applied_from_package = TRUE
+        </sql>
+    </changeSet>
+    <changeSet id="426-estimate-line-room-materials-client-approved" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="estimate_line_room_materials" columnName="client_approved"/></not>
+        </preConditions>
+        <addColumn tableName="estimate_line_room_materials">
+            <column name="client_approved" type="BOOLEAN" defaultValueBoolean="false"><constraints nullable="false"/></column>
+        </addColumn>
+    </changeSet>
+    <changeSet id="426-purchase-positions-origin" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="purchase_positions" columnName="origin"/></not>
+        </preConditions>
+        <addColumn tableName="purchase_positions">
+            <column name="origin" type="VARCHAR(16)" defaultValue="ESTIMATE"><constraints nullable="false"/></column>
+        </addColumn>
+        <sql>UPDATE purchase_positions SET origin = 'BUYER' WHERE added_by_buyer = TRUE</sql>
+    </changeSet>
+</databaseChangeLog>

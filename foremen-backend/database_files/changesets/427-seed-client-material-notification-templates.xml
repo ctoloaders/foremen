@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!-- FOR-05-15 (R7.3): client AI material notification templates. -->
+    <changeSet id="427-seed-message-template-notification.position.clientAdded" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM message_templates WHERE key = 'notification.position.clientAdded'</sqlCheck>
+        </preConditions>
+        <sql splitStatements="false">
+            INSERT INTO message_templates (key, text_ru, text_pl, allowed_params, whatsapp_sync, created_date, created_by)
+            SELECT 'notification.position.clientAdded', 'Клиент добавил согласованный материал: {{material}}', 'Klient dodał zatwierdzony materiał: {{material}}', '["material"]'::jsonb, TRUE, now(), 'liquibase'
+            WHERE NOT EXISTS (SELECT 1 FROM message_templates WHERE key = 'notification.position.clientAdded')
+        </sql>
+    </changeSet>
+    <changeSet id="427-seed-message-template-notification.position.clientReplaced" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM message_templates WHERE key = 'notification.position.clientReplaced'</sqlCheck>
+        </preConditions>
+        <sql splitStatements="false">
+            INSERT INTO message_templates (key, text_ru, text_pl, allowed_params, whatsapp_sync, created_date, created_by)
+            SELECT 'notification.position.clientReplaced', 'Клиент заменил {{oldMaterial}} на {{newMaterial}}', 'Klient zamienił {{oldMaterial}} na {{newMaterial}}', '["oldMaterial", "newMaterial"]'::jsonb, TRUE, now(), 'liquibase'
+            WHERE NOT EXISTS (SELECT 1 FROM message_templates WHERE key = 'notification.position.clientReplaced')
+        </sql>
+    </changeSet>
+</databaseChangeLog>

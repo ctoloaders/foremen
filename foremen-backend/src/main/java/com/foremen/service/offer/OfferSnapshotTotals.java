@@ -67,6 +67,10 @@ public final class OfferSnapshotTotals {
         if (snapshot.packageSubtotal() != null) {
             prices.put(EstimatePackagePricingService.PACKAGE_PRICE_KEY, snapshot.packageSubtotal());
         }
+        // FOR-05-15 (R1.4, R4.3): finishing materials the client moved outside the package add to the total.
+        if (snapshot.materialSurcharge() != null && snapshot.materialSurcharge().signum() > 0) {
+            prices.put(EstimatePackagePricingService.MATERIAL_SURCHARGE_KEY, snapshot.materialSurcharge());
+        }
         Map<Long, EffectiveDiscount> effective = resolver.resolveEffective(toInputs(discounts), lines);
         return calculator.compute(prices, effective, snapshot.vatRatePct());
     }

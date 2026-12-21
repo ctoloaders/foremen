@@ -107,7 +107,9 @@ public class BoardService {
 
     /** The Money subset of a card. */
     public record Money(BigDecimal salePrice, BigDecimal plannedPurchasePrice,
-                        BigDecimal actualPurchasePrice, boolean overCeiling) {
+                        BigDecimal actualPurchasePrice, boolean overCeiling,
+                        /* FOR-11-08 R5.2: catalog unit price and total of a PACKAGE position, STAFF_FULL only. */
+                        BigDecimal catalogUnitPrice, BigDecimal catalogTotal) {
     }
 
     @Transactional(readOnly = true)
@@ -233,7 +235,12 @@ public class BoardService {
         PositionMoney visible = PositionPriceVisibility.apply(audience, p.getSourcingPath(), p.getStatus(), raw);
         boolean over = visible.actualPurchasePrice() != null && visible.salePrice() != null
                 && visible.actualPurchasePrice().compareTo(visible.salePrice()) > 0;
-        return new Money(visible.salePrice(), visible.plannedPurchasePrice(), visible.actualPurchasePrice(), over);
+        BigDecimal catalogUnit = PositionPriceVisibility.catalogPrice(audience, p.getSourcingPath(),
+                p.getPlannedMaterial() == null ? null : p.getPlannedMaterial().getRetailGross());
+        BigDecimal catalogTotal = catalogUnit == null || p.getQuantity() == null ? null
+                : catalogUnit.multiply(p.getQuantity()).setScale(2, java.math.RoundingMode.HALF_UP);
+        return new Money(visible.salePrice(), visible.plannedPurchasePrice(), visible.actualPurchasePrice(), over,
+                catalogUnit, catalogTotal);
     }
 
     private static boolean isRussian() {

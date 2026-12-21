@@ -26,13 +26,30 @@ public record OfferSnapshot(
         String appliedPackageCode,
         String appliedPackageNameRu,
         String appliedPackageNamePl,
-        BigDecimal packageSubtotal) {
+        BigDecimal packageSubtotal,
+        /** FOR-05-15 (R4.3): net value of the finishing materials the client moved outside the package; null = none. */
+        BigDecimal materialSurcharge) {
+
+    /** Shape before the material surcharge was added (no surcharge). */
+    public OfferSnapshot(int version, String capturedAt, BigDecimal vatRatePct, BigDecimal totalNet,
+                         BigDecimal totalVat, BigDecimal totalGross, List<Room> rooms, List<Group> groups,
+                         String appliedPackageCode, String appliedPackageNameRu, String appliedPackageNamePl,
+                         BigDecimal packageSubtotal) {
+        this(version, capturedAt, vatRatePct, totalNet, totalVat, totalGross, rooms, groups,
+                appliedPackageCode, appliedPackageNameRu, appliedPackageNamePl, packageSubtotal, null);
+    }
+
+    /** Copy with the material surcharge and the totals replaced (a client choice outside the package). */
+    public OfferSnapshot withSurcharge(BigDecimal surcharge, BigDecimal net, BigDecimal vat, BigDecimal gross) {
+        return new OfferSnapshot(version, capturedAt, vatRatePct, net, vat, gross, rooms, groups,
+                appliedPackageCode, appliedPackageNameRu, appliedPackageNamePl, packageSubtotal, surcharge);
+    }
 
     /** Version 1 shape (no package marker); kept for readers and tests that build snapshots by hand. */
     public OfferSnapshot(int version, String capturedAt, BigDecimal vatRatePct, BigDecimal totalNet,
                          BigDecimal totalVat, BigDecimal totalGross, List<Room> rooms, List<Group> groups) {
         this(version, capturedAt, vatRatePct, totalNet, totalVat, totalGross, rooms, groups,
-                null, null, null, null);
+                null, null, null, null, null);
     }
 
     /** Shape with the package marker but without the package subtotal (D7 added it). */
@@ -40,7 +57,7 @@ public record OfferSnapshot(
                          BigDecimal totalVat, BigDecimal totalGross, List<Room> rooms, List<Group> groups,
                          String appliedPackageCode, String appliedPackageNameRu, String appliedPackageNamePl) {
         this(version, capturedAt, vatRatePct, totalNet, totalVat, totalGross, rooms, groups,
-                appliedPackageCode, appliedPackageNameRu, appliedPackageNamePl, null);
+                appliedPackageCode, appliedPackageNameRu, appliedPackageNamePl, null, null);
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

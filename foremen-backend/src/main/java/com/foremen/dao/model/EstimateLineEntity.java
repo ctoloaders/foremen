@@ -86,6 +86,10 @@ public class EstimateLineEntity extends BaseEntity {
     @Column(name = "comment", length = 1024)
     private String comment;
 
+    /** FOR-05-15 (R1.5): {@code PACKAGE} when created by applying a package, {@code MANUAL} otherwise. */
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    @Column(name = "origin", nullable = false, length = 16)
+    private LineOrigin origin = LineOrigin.MANUAL;
     /** Denormalized snapshot unit price — the frozen source of truth for the value (R2.3). */
     @Column(name = "unit_price", nullable = false)
     private BigDecimal unitPrice;

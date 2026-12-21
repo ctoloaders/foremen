@@ -71,6 +71,8 @@ public class EstimateSyncService {
     static final String PROJECT_NOT_ACTIVE = "error.purchasePosition.project.notActive";
     static final String MATERIAL_PROJECT_MISMATCH = "error.purchasePosition.material.projectMismatch";
 
+    /** FOR-11-08 (R1.3): suffix of the source key of the package part of a material. */
+    static final String PACKAGE_KEY_SUFFIX = ":PKG";
     private static final BigDecimal DEFAULT_PURCHASE_VAT = new BigDecimal("23");
     private static final BigDecimal DEFAULT_SALE_VAT = new BigDecimal("8");
 
@@ -146,14 +148,14 @@ public class EstimateSyncService {
             PurchasePositionEntity position = existing.get(row.sourceKey());
             if (position == null) {
                 positionDao.save(create(project, row, material, unit, needBy, purchasePrice,
-                        bomByKey.get(row.sourceKey()), purchaseVat, saleVat));
+                        bomByKey.get(bomKey(row.sourceKey())), purchaseVat, saleVat));
                 created++;
                 continue;
             }
             Outcome outcome = EstimateSyncReconciler.reconcile(position,
                     new Target(row.quantity(), unit, row.materialId(), row.salePrice(), purchasePrice, needBy));
-            if (position.getEstimateReference() == null && bomByKey.get(row.sourceKey()) != null) {
-                position.setEstimateReference(bomByKey.get(row.sourceKey()));
+            if (position.getEstimateReference() == null && bomByKey.get(bomKey(row.sourceKey())) != null) {
+                position.setEstimateReference(bomByKey.get(bomKey(row.sourceKey())));
             }
             positionDao.save(position);
             switch (outcome) {
@@ -199,6 +201,12 @@ public class EstimateSyncService {
         return rows;
     }
 
+    /** FOR-11-08: the BoM row of a package part ({@code M:<id>:PKG}) is looked up by the bare {@code M:<id>}. */
+    private static String bomKey(String sourceKey) {
+        return sourceKey.endsWith(PACKAGE_KEY_SUFFIX)
+                ? sourceKey.substring(0, sourceKey.length() - PACKAGE_KEY_SUFFIX.length()) : sourceKey;
+    }
+
     /** The project's finishing BoM rows by source key; a row of another estimate or branch is rejected (R5.8). */
     private Map<String, EstimateLineRoomMaterialEntity> bomRows(EstimateEntity estimate) {
         Map<String, EstimateLineRoomMaterialEntity> result = new LinkedHashMap<>();
@@ -225,8 +233,13 @@ public class EstimateSyncService {
         PurchasePositionEntity e = new PurchasePositionEntity();
         e.setProject(project);
         e.setKind(PositionKind.FINISHING);
-        e.setSourcingPath(SourcingPath.AGREED);
-        e.setStatus(PositionStatus.PLANNED);
+        // FOR-11-08 (R1.1): the package part of a material in a package project is a PACKAGE position.
+        e.setSourcingPath(row.sourceKey().endsWith(PACKAGE_KEY_SUFFIX) && project.isPackageApplied()
+                ? SourcingPath.PACKAGE : SourcingPath.AGREED);
+        // FOR-05-15 (R5.4): a material the client already chose on the offer page starts as ACCEPTED.
+        // Also for a PACKAGE position (FOR-11-08 R2.1: PLANNED -> ACCEPTED is a system edge of that path).
+        e.setStatus(bom != null && bom.isClientApproved() && material != null
+                ? PositionStatus.ACCEPTED : PositionStatus.PLANNED);
         e.setPlannedMaterial(material);
         e.setQuantity(row.quantity());
         e.setUnit(unit);

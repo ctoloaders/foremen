@@ -34,6 +34,7 @@ import com.foremen.dao.model.FinishingMaterialEntity;
 import com.foremen.dao.model.MaterialCategoryEntity;
 import com.foremen.dao.model.MaterialEntity;
 import com.foremen.dao.model.MaterialSellerEntity;
+import com.foremen.dao.model.MaterialTypeEntity;
 import com.foremen.dao.model.MeasurementUnitEntity;
 import com.foremen.dao.model.ProjectEntity;
 import com.foremen.exception.ForemenApiException;
@@ -591,7 +592,7 @@ public class ProjectMaterialAiService {
                     : name.endsWith(".pdf") ? "application/pdf"
                     : name.endsWith(".png") ? "image/png" : name.endsWith(".webp") ? "image/webp"
                     : name.endsWith(".gif") ? "image/gif" : "image/jpeg";
-            raw = askWithFile(EXTRACT_PROMPT + " The attachment is a screenshot, photo or document about the product.",
+            raw = askWithFile(extractPrompt() + " The attachment is a screenshot, photo or document about the product.",
                     inline, bytes);
             if (inline.startsWith("image/") && images.isConfigured()) {
                 String stored = storedType(imageType(inline, bytes));
@@ -608,7 +609,7 @@ public class ProjectMaterialAiService {
             if (text == null || text.isBlank()) {
                 throw new ForemenApiException(HttpStatus.UNPROCESSABLE_ENTITY, "error.materialAi.import.unreadable");
             }
-            raw = ask(EXTRACT_PROMPT + "\n" + (text.length() > 15_000 ? text.substring(0, 15_000) : text), false).text();
+            raw = ask(extractPrompt() + "\n" + (text.length() > 15_000 ? text.substring(0, 15_000) : text), false).text();
         }
         Extracted fields = parseExtracted(raw, link, null);
         if (link == null && fields.url() != null && publicHttp(fields.url())) {
@@ -619,12 +620,43 @@ public class ProjectMaterialAiService {
 
     /** The extraction prompt of an import (stays in code, like the page-extract prompt). */
     private static final String EXTRACT_PROMPT = "Extract a product from this page as JSON {model,manufacturer,"
-            + "sellerName,sellerNip,purchasePrice,url}. purchasePrice is the gross price in PLN as a number; url is the "
+            + "sellerName,sellerNip,purchasePrice,url,type}. purchasePrice is the gross price in PLN as a number; url is the "
             + "product page address when it is shown; sellerNip is digits only or null. JSON only.";
 
-    /** What an import read about the product. */
+    /** What an import read about the product; {@code typeName} is the model's material type name (FOR-05-15). */
     private record Extracted(String model, String manufacturer, String sellerName, String nip, BigDecimal price,
-                             String url) {
+                             String url, String typeName) {
+    }
+
+    /** The extraction prompt plus the names of the active material types the model must pick from (FOR-05-15 R6.1). */
+    private String extractPrompt() {
+        List<String> names = new java.util.ArrayList<>();
+        try {
+            for (MaterialTypeEntity t : entityManager.createQuery(
+                    "select t from MaterialTypeEntity t where t.active = true", MaterialTypeEntity.class)
+                    .getResultList()) {
+                if (t.getNamePL() != null) {
+                    names.add(t.getNamePL());
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // no type list: the model answers freely and the match below may find nothing
+        }
+        return names.isEmpty() ? EXTRACT_PROMPT
+                : EXTRACT_PROMPT + " type is the product's material type, exactly one of: " + String.join("; ", names)
+                        + " (or null).";
+    }
+
+    /** FOR-05-15 (R6.1): the active {@link MaterialTypeEntity} whose RU or PL name equals {@code name}, or null. */
+    MaterialTypeEntity matchMaterialType(String name) {
+        if (name == null || name.isBlank()) {
+            return null;
+        }
+        List<MaterialTypeEntity> found = entityManager.createQuery(
+                "select t from MaterialTypeEntity t where t.active = true and (lower(t.nameRU) = :n or lower(t.namePL) = :n)",
+                MaterialTypeEntity.class).setParameter("n", name.strip().toLowerCase()).setMaxResults(1)
+                .getResultList();
+        return found.isEmpty() ? null : found.get(0);
     }
 
     private Extracted parseExtracted(String raw, String link, String fallbackTitle) {
@@ -633,6 +665,7 @@ public class ProjectMaterialAiService {
         String nip = null;
         String manufacturer = null;
         String url = null;
+        String typeName = null;
         BigDecimal price = BigDecimal.ZERO;
         try {
             JsonNode node = JSON.readTree(extractJson(raw));
@@ -641,6 +674,7 @@ public class ProjectMaterialAiService {
             nip = digits(text(node, "sellerNip"));
             manufacturer = text(node, "manufacturer");
             url = text(node, "url");
+            typeName = text(node, "type");
             if (node.hasNonNull("purchasePrice")) {
                 BigDecimal parsed = amountOf(tidyPrice(node.get("purchasePrice").asText("0").replace(",", ".")));
                 price = parsed == null ? BigDecimal.ZERO : parsed;
@@ -651,7 +685,7 @@ public class ProjectMaterialAiService {
         if (model == null) {
             model = firstText(fallbackTitle, link);
         }
-        return new Extracted(model, manufacturer, sellerName, nip, price, url);
+        return new Extracted(model, manufacturer, sellerName, nip, price, url, typeName);
     }
 
     /** The import of a product page's HTML (opened by our server, or sent by the user's browser). */
@@ -721,7 +755,7 @@ public class ProjectMaterialAiService {
     private PageRead readHtml(String url, String html, boolean storePicture) {
         String page = pageText(html);
         // FOR-11-07b bug-report R2 #16, stage 3: the manufacturer and the seller are parsed only here.
-        String raw = ask(EXTRACT_PROMPT + "\n" + page, false).text();
+        String raw = ask(extractPrompt() + "\n" + page, false).text();
         JsonNode product = productNode(html);
         String pageTitle = firstText(product == null ? null : text(product, "name"), titleOf(html));
         Extracted fields = parseExtracted(raw, url, pageTitle == null ? null : unescape(pageTitle));
@@ -748,7 +782,7 @@ public class ProjectMaterialAiService {
             }
         }
         return new PageRead(link, new Extracted(fields.model(), manufacturer, fields.sellerName(),
-                fields.nip(), price, fields.url()), photoKey);
+                fields.nip(), price, fields.url(), fields.typeName()), photoKey);
     }
 
     /** The project-specific material of an import. */
@@ -765,6 +799,7 @@ public class ProjectMaterialAiService {
         material.setCategory(first(MaterialCategoryEntity.class));
         material.setMaterial(first(MaterialEntity.class));
         material.setUnit(first(MeasurementUnitEntity.class));
+        material.setType(matchMaterialType(fields.typeName()));
         material.setLink(link == null ? null : trim(link, 1024));
         if (fields.manufacturer() != null && !fields.manufacturer().isBlank()) {
             material.setProducer(reuseProducer(fields.manufacturer().strip()));

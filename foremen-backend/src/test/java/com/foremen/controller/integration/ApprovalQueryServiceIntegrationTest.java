@@ -112,6 +112,33 @@ class ApprovalQueryServiceIntegrationTest extends ProcurementIntegrationTestBase
     }
 
     @Test
+    @DisplayName("N9: decided positions without a round are listed (over-package, package, CLIENT_AI); unsent and "
+            + "buyer-added ones are not")
+    void positionsDecidedWithoutARoundAreVisible() {
+        ProjectEntity project = project(ProjectStatus.ACTIVE);
+        PurchasePositionEntity overPackage = pos(project, SourcingPath.AGREED, PositionStatus.ACCEPTED, null);
+        overPackage.setEstimateSourceKey("M:1");
+        PurchasePositionEntity packagePosition = pos(project, SourcingPath.PACKAGE, PositionStatus.ACCEPTED, null);
+        packagePosition.setEstimateSourceKey("M:1:PKG");
+        PurchasePositionEntity clientAi = pos(project, SourcingPath.AGREED, PositionStatus.ACCEPTED, null);
+        clientAi.setOrigin(com.foremen.dao.model.PositionOrigin.CLIENT_AI);
+        PurchasePositionEntity unsent = pos(project, SourcingPath.AGREED, PositionStatus.PLANNED, null);
+        unsent.setEstimateSourceKey("M:2");
+        PurchasePositionEntity buyerAdded = pos(project, SourcingPath.AGREED, PositionStatus.WITH_BUYER, null);
+        buyerAdded.setEstimateSourceKey("M:3");
+        buyerAdded.setAddedByBuyer(true);
+        em.flush();
+
+        ClientApprovalData data = service.loadClientData(project.getId(), ApprovalFilter.none(), TODAY);
+
+        assertThat(ids(data)).containsExactlyInAnyOrder(
+                overPackage.getId(), packagePosition.getId(), clientAi.getId());
+        assertThat(service.summary(project.getId(), TODAY).accepted()).isEqualTo(3);
+        assertThat(data.positions()).filteredOn(p -> p.positionId().equals(packagePosition.getId()))
+                .extracting(ClientPositionSource::sourcingPath).containsExactly(SourcingPath.PACKAGE);
+    }
+
+    @Test
     @DisplayName("filters status, onlyPending, blockNo, overdue and sourcingPath are applied in the query")
     void filters() {
         Seed s = seed();

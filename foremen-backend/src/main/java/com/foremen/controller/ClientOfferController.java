@@ -49,6 +49,7 @@ public class ClientOfferController {
     private static final String UPDATE_OPERATION = "UPDATE";
 
     private final OfferService offerService;
+    private final com.foremen.service.offer.ClientFinishingCatalogService catalogService;
 
     /**
      * Chooses a concrete finishing product for one finishing <b>Placeholder</b> slot of the offer
@@ -67,7 +68,8 @@ public class ClientOfferController {
      * @return {@code 200} with the updated offer id / revision / totals view
      */
     @PostMapping("/{offerId}/finishing/{materialLineId}/choose-concrete")
-    @RequiresPermission(resource = OFFERS_RESOURCE, operation = UPDATE_OPERATION)
+    // FOR-05-15 (R4.7, e2e N11): the client's choice is an approval; CLIENT holds OFFERS APPROVE, not UPDATE.
+    @RequiresPermission(resource = OFFERS_RESOURCE, operation = "APPROVE")
     public ResponseEntity<ChooseConcreteResponse> chooseConcrete(
             @PathVariable Long offerId,
             @PathVariable Long materialLineId,
@@ -76,6 +78,38 @@ public class ClientOfferController {
         OfferEntity offer = offerService.chooseFinishingConcrete(
                 offerId, materialLineId, request != null ? request.materialId() : null);
         return ResponseEntity.ok(ChooseConcreteResponse.of(offer));
+    }
+
+    /**
+     * FOR-05-15 (R4.3): the surcharge of choosing {@code materialId} on a finishing row, shown to the client
+     * before the choice is confirmed. Zero inside the applied package.
+     */
+    @org.springframework.web.bind.annotation.GetMapping("/{offerId}/finishing/{materialLineId}/quote")
+    @RequiresPermission(resource = OFFERS_RESOURCE, operation = "READ")
+    public ResponseEntity<com.foremen.service.estimate.EstimateAssignmentService.ClientChoice> quote(
+            @PathVariable Long offerId,
+            @PathVariable Long materialLineId,
+            @org.springframework.web.bind.annotation.RequestParam Long materialId) {
+        offerService.assertOfferAccess(offerId);
+        return ResponseEntity.ok(offerService.quoteFinishingChoice(offerId, materialLineId, materialId));
+    }
+
+    /**
+     * FOR-05-15 (R4.2, R4.4; e2e run 2 N1): the catalog materials a client may pick for one finishing row of the
+     * offer. Package rows come without prices. Guarded like the quote ({@code OFFERS} READ, which the CLIENT holds)
+     * so the admin catalog stays closed. Same page shape as the shared option picker.
+     */
+    @org.springframework.web.bind.annotation.GetMapping("/{offerId}/finishing/{materialLineId}/materials")
+    @RequiresPermission(resource = OFFERS_RESOURCE, operation = "READ")
+    public ResponseEntity<com.foremen.service.offer.ClientFinishingCatalogService.OptionPage> materials(
+            @PathVariable Long offerId,
+            @PathVariable Long materialLineId,
+            @org.springframework.web.bind.annotation.RequestParam(name = "query", required = false) String query,
+            @org.springframework.web.bind.annotation.RequestParam(name = "page", defaultValue = "0") int page,
+            @org.springframework.web.bind.annotation.RequestParam(name = "size", defaultValue = "20") int size) {
+        offerService.assertOfferAccess(offerId);
+        return ResponseEntity.ok(catalogService.page(offerId, materialLineId, query, page, size,
+                org.springframework.context.i18n.LocaleContextHolder.getLocale()));
     }
 
     /**

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!-- FOR-11-08 task 1.2 (R7.2): template of notification.position.packageFunded. Idempotent per key. -->
+    <changeSet id="429-seed-message-template-notification.position.packageFunded" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM message_templates WHERE key = 'notification.position.packageFunded'</sqlCheck>
+        </preConditions>
+        <sql splitStatements="false">
+            INSERT INTO message_templates (key, text_ru, text_pl, allowed_params, whatsapp_sync, created_date, created_by)
+            SELECT 'notification.position.packageFunded', 'Пакетный материал готов к закупке: {{material}} ({{project}})', 'Materiał z pakietu gotowy do zakupu: {{material}} ({{project}})', '["material","project"]'::jsonb, TRUE, now(), 'liquibase'
+            WHERE NOT EXISTS (SELECT 1 FROM message_templates WHERE key = 'notification.position.packageFunded')
+        </sql>
+    </changeSet>
+</databaseChangeLog>

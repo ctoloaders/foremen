@@ -164,6 +164,38 @@ class EstimateSyncServiceTest {
     }
 
     @Test
+    void clientApprovedRowCreatesAnAcceptedPositionAndClientAiPositionsAreLeftAlone() {
+        when(materialsListService.getMaterials(PROJECT_ID, false)).thenReturn(list(new MaterialBranchGroupDto(
+                ConsumptionBranch.finishing, List.of(materialRow(5L, "12", "9.50")))));
+        when(materialDao.findById(5L)).thenReturn(Optional.of(material(5L, project)));
+        FinishingMaterialEntity chosen = material(5L, project);
+        EstimateLineRoomMaterialEntity bom = new EstimateLineRoomMaterialEntity();
+        bom.setId(55L);
+        bom.setBranch(ConsumptionBranch.finishing);
+        bom.setConcreteFinishingMaterial(chosen);
+        bom.setClientApproved(true);
+        com.foremen.dao.model.EstimateLineEntity line = new com.foremen.dao.model.EstimateLineEntity();
+        line.setEstimate(estimate);
+        com.foremen.dao.model.EstimateLineRoomQtyEntity roomQty = new com.foremen.dao.model.EstimateLineRoomQtyEntity();
+        roomQty.setLine(line);
+        bom.setRoomQty(roomQty);
+        when(bomDao.findByEstimateIdAndBranch(100L, ConsumptionBranch.finishing)).thenReturn(List.of(bom));
+        // A CLIENT_AI position has no estimate source key, so the sync never sees it.
+        PurchasePositionEntity clientAi = new PurchasePositionEntity();
+        clientAi.setOrigin(com.foremen.dao.model.PositionOrigin.CLIENT_AI);
+        clientAi.setStatus(PositionStatus.ACCEPTED);
+
+        EstimateSyncSummary summary = service.sync(PROJECT_ID);
+
+        assertEquals(1, summary.created());
+        ArgumentCaptor<PurchasePositionEntity> captor = ArgumentCaptor.forClass(PurchasePositionEntity.class);
+        verify(positionDao).save(captor.capture());
+        assertEquals(PositionStatus.ACCEPTED, captor.getValue().getStatus());
+        assertEquals(PositionStatus.ACCEPTED, clientAi.getStatus());
+        assertEquals(com.foremen.dao.model.PositionOrigin.CLIENT_AI, clientAi.getOrigin());
+    }
+
+    @Test
     void secondRunWithSameEstimateCreatesNothingAndReportsUnchanged() {
         when(materialsListService.getMaterials(PROJECT_ID, false)).thenReturn(list(new MaterialBranchGroupDto(
                 ConsumptionBranch.finishing, List.of(materialRow(5L, "12", "9.50")))));

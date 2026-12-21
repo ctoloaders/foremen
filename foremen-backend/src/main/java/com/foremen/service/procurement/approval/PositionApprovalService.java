@@ -372,7 +372,10 @@ public class PositionApprovalService implements ProjectScopedService<PositionApp
                     option.getUnitSalePrice(), option.getInternalUnitPurchasePrice(), VariantReason.ANALOG,
                     round.getManagerNote()), Actor.SYSTEM);
         }
-        if (position.getSourcingPath() == SourcingPath.AGREED) {
+        if (position.getSourcingPath() == SourcingPath.AGREED
+                || position.getSourcingPath() == SourcingPath.PACKAGE
+                && position.getStatus() == PositionStatus.PLANNED) {
+            // FOR-11-08 (R2.1) / FOR-05-15 (R5.4): an accepted package choice makes the PACKAGE position ACCEPTED.
             lifecycleService.transition(position.getId(), PositionStatus.ACCEPTED, Actor.SYSTEM);
         }
         closeRound(round, ApprovalRoundStatus.ACCEPTED, decider, comment);
@@ -499,7 +502,7 @@ public class PositionApprovalService implements ProjectScopedService<PositionApp
         PurchasePositionEntity position = loadScoped(List.of(positionId)).get(0);
         assertDecider(position, decider);
         assertClientMayStillAct(position, decider, ERROR_CLIENT_OWN_NOT_ALLOWED);
-        if (position.getProject() == null || position.getProject().getStatus() != ProjectStatus.ACTIVE
+        if (position.getProject() == null || !position.getProject().getStatus().isInApprovalWindow()
                 || ApprovalStageGuard.check(position.getSourcingPath(), position.getStatus(),
                         ApprovalOperation.CLIENT_OWN) != ApprovalStageGuard.Result.OK) {
             throw new ForemenApiException(HttpStatus.CONFLICT, ERROR_CLIENT_OWN_NOT_ALLOWED);
@@ -732,7 +735,7 @@ public class PositionApprovalService implements ProjectScopedService<PositionApp
     }
 
     private void assertStage(PurchasePositionEntity position, ApprovalOperation operation) {
-        if (position.getProject() == null || position.getProject().getStatus() != ProjectStatus.ACTIVE
+        if (position.getProject() == null || !position.getProject().getStatus().isInApprovalWindow()
                 || ApprovalStageGuard.check(position.getSourcingPath(), position.getStatus(), operation)
                         != ApprovalStageGuard.Result.OK) {
             throw new ForemenApiException(HttpStatus.CONFLICT, ERROR_STAGE_NOT_ALLOWED);
@@ -908,7 +911,7 @@ public class PositionApprovalService implements ProjectScopedService<PositionApp
 
     private static boolean isEligible(PurchasePositionEntity p, ApprovalOperation operation) {
         return p.getProject() != null
-                && p.getProject().getStatus() == ProjectStatus.ACTIVE
+                && p.getProject().getStatus().isInApprovalWindow()
                 && ApprovalStageGuard.check(p.getSourcingPath(), p.getStatus(), operation)
                         == ApprovalStageGuard.Result.OK;
     }

@@ -103,7 +103,8 @@ class PositionTransitionPolicyTest {
                         "IN_PROFORMA>CLIENT_PAID", "CLIENT_PAID>WITH_BUYER"));
             }
             if (p == SourcingPath.PACKAGE) {
-                manual.add("PLANNED>WITH_BUYER");
+                // FOR-11-08: the manual PLANNED>WITH_BUYER edge is replaced by system edges around ACCEPTED.
+                system.addAll(Set.of("PLANNED>ACCEPTED", "ACCEPTED>PLANNED", "ACCEPTED>WITH_BUYER"));
             }
             if (p == SourcingPath.CLIENT_OWN) {
                 manual.add("PLANNED>IN_DELIVERY");
@@ -132,7 +133,12 @@ class PositionTransitionPolicyTest {
 
     @Test
     void packageAndClientOwnManualShortcuts() {
-        assertThat(d(SourcingPath.PACKAGE, PLANNED, WITH_BUYER, Actor.MANUAL)).isEqualTo(Decision.ALLOWED);
+        // FOR-11-08 (R2.2, R3.4): no manual send-to-buyer; ACCEPTED -> WITH_BUYER is a system edge only.
+        assertThat(d(SourcingPath.PACKAGE, PLANNED, WITH_BUYER, Actor.MANUAL)).isEqualTo(Decision.NOT_ALLOWED);
+        assertThat(d(SourcingPath.PACKAGE, PLANNED, WITH_BUYER, Actor.SYSTEM)).isEqualTo(Decision.NOT_ALLOWED);
+        assertThat(d(SourcingPath.PACKAGE, ACCEPTED, WITH_BUYER, Actor.SYSTEM)).isEqualTo(Decision.ALLOWED);
+        assertThat(d(SourcingPath.PACKAGE, ACCEPTED, WITH_BUYER, Actor.MANUAL)).isEqualTo(Decision.NOT_ALLOWED);
+        assertThat(d(SourcingPath.AGREED, ACCEPTED, WITH_BUYER, Actor.SYSTEM)).isEqualTo(Decision.GATE_VIOLATION);
         assertThat(d(SourcingPath.CLIENT_OWN, PLANNED, IN_DELIVERY, Actor.MANUAL)).isEqualTo(Decision.ALLOWED);
         assertThat(d(SourcingPath.CLIENT_OWN, PLANNED, WITH_BUYER, Actor.MANUAL)).isEqualTo(Decision.NOT_ALLOWED);
         assertThat(d(SourcingPath.PACKAGE, PLANNED, IN_DELIVERY, Actor.MANUAL)).isEqualTo(Decision.NOT_ALLOWED);

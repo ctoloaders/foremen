@@ -5,5 +5,7 @@ public enum VariantReason {
     ANALOG,
     REPRICED,
     REJECTED,
-    MANUAL
+    MANUAL,
+    /** FOR-05-15 (R6.4): the client replaced the material (offer page / AI search). */
+    CLIENT_CHOICE
 }

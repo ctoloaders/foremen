@@ -110,6 +110,13 @@ public final class OfferSnapshotBuilder {
                 estimate != null ? estimate.getAppliedPackageCode() : null, null, null);
     }
 
+    /** FOR-05-15: a package line is priced 0 per line in the client price map and has origin PACKAGE. */
+    private static boolean isPackageCovered(EstimateLineEntity line, Map<Long, BigDecimal> clientPrices) {
+        BigDecimal price = clientPrices.get(line.getId());
+        return price == null || (price.signum() == 0
+                && line.getOrigin() == com.foremen.dao.model.LineOrigin.PACKAGE);
+    }
+
     /**
      * @param packageCode   applied package code (null when none; then the names are ignored)
      * @param packageNameRu localized package name resolved by the caller, nullable
@@ -175,7 +182,7 @@ public final class OfferSnapshotBuilder {
                     line.getUnitPriceOverride(), line.getComment(),
                     line.getWorkPrice() != null ? line.getWorkPrice().getId() : null,
                     line.getLineNo(), line.getId(),
-                    packageSubtotal != null ? !clientPrices.containsKey(line.getId()) : null));
+                    packageSubtotal != null ? isPackageCovered(line, clientPrices) : null));
         }
         List<OfferSnapshot.Group> groups = new ArrayList<>();
         rowsByCategory.forEach((categoryId, rows) -> {
@@ -189,6 +196,7 @@ public final class OfferSnapshotBuilder {
                 hasPackage ? packageCode : null,
                 hasPackage ? packageNameRu : null,
                 hasPackage ? packageNamePl : null,
-                packageSubtotal);
+                packageSubtotal,
+                clientPrices != null ? clientPrices.get(EstimatePackagePricingService.MATERIAL_SURCHARGE_KEY) : null);
     }
 }

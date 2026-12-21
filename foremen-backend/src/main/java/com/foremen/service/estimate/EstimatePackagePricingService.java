@@ -12,7 +12,11 @@ import org.springframework.stereotype.Component;
 import com.foremen.dao.RoomDao;
 import com.foremen.dao.WorkPackageOverrideDao;
 import com.foremen.dao.model.EstimateEntity;
+import com.foremen.dao.model.ConsumptionBranch;
 import com.foremen.dao.model.EstimateLineEntity;
+import com.foremen.dao.model.EstimateLineRoomMaterialEntity;
+import com.foremen.dao.model.EstimateLineRoomQtyEntity;
+import com.foremen.dao.model.LineOrigin;
 import com.foremen.dao.model.OfferPackageEntity;
 import com.foremen.dao.model.ProjectEntity;
 import com.foremen.dao.model.RoomEntity;
@@ -36,6 +40,9 @@ public class EstimatePackagePricingService {
 
     /** Synthetic key (never a real line id) of the package subtotal in {@link #clientPricesOf}. */
     public static final Long PACKAGE_PRICE_KEY = -1L;
+
+    /** Synthetic key of the client's over-package material value in {@link #clientPricesOf} and the snapshot totals. */
+    public static final Long MATERIAL_SURCHARGE_KEY = Long.MIN_VALUE;
 
     private final RoomDao roomDao;
     private final WorkPackageOverrideDao workPackageOverrideDao;
@@ -62,7 +69,7 @@ public class EstimatePackagePricingService {
                 if (line == null || line.getWorkItem() == null) {
                     continue;
                 }
-                if (!memberWorkIds.contains(line.getWorkItem().getId())) {
+                if (!isInPackage(line, memberWorkIds)) {
                     extras.add(line.effectiveValueNet());
                 }
             }
@@ -87,14 +94,66 @@ public class EstimatePackagePricingService {
         java.util.Map<Long, BigDecimal> prices = new java.util.HashMap<>();
         if (estimate.getLines() != null) {
             for (EstimateLineEntity line : estimate.getLines()) {
-                if (line != null && line.getId() != null && line.getWorkItem() != null
-                        && !covered.contains(line.getWorkItem().getId())) {
-                    prices.put(line.getId(), line.effectiveValueNet());
+                if (line != null && line.getId() != null && line.getWorkItem() != null) {
+                    // FOR-05-15 (R1.1-R1.3): In_Package_Work is priced 0 per line, the rest at its net.
+                    prices.put(line.getId(), isInPackage(line, covered)
+                            ? BigDecimal.ZERO : line.effectiveValueNet());
                 }
             }
         }
         prices.put(PACKAGE_PRICE_KEY, pricing.get().packageSubtotal());
+        BigDecimal surcharge = materialSurchargeOf(estimate);
+        if (surcharge.signum() > 0) {
+            prices.put(MATERIAL_SURCHARGE_KEY, surcharge);
+        }
         return Optional.of(prices);
+    }
+
+    /**
+     * FOR-05-15 (R1.4, R4.3): the net value of the finishing materials the client chose outside the package
+     * (client-approved, not applied from the package, a concrete material set): the chosen material's catalog net
+     * times the row quantity. Zero when the project has no applied package. The offer total is the package lump sum
+     * plus the over-package works plus this value.
+     */
+    public BigDecimal materialSurchargeOf(EstimateEntity estimate) {
+        ProjectEntity project = estimate == null ? null : estimate.getProject();
+        if (project == null || !project.isPackageApplied() || project.getOfferPackage() == null
+                || estimate.getLines() == null) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal sum = BigDecimal.ZERO;
+        for (EstimateLineEntity line : estimate.getLines()) {
+            if (line == null || line.getRoomQtys() == null) {
+                continue;
+            }
+            for (EstimateLineRoomQtyEntity roomQty : line.getRoomQtys()) {
+                if (roomQty == null || roomQty.getMaterials() == null) {
+                    continue;
+                }
+                for (EstimateLineRoomMaterialEntity m : roomQty.getMaterials()) {
+                    if (m.getBranch() != ConsumptionBranch.finishing || !m.isClientApproved()
+                            || m.isAppliedFromPackage() || m.getConcreteFinishingMaterial() == null) {
+                        continue;
+                    }
+                    BigDecimal unit = m.getConcreteNet() != null ? m.getConcreteNet()
+                            : m.getConcreteFinishingMaterial().getRetailNet();
+                    if (unit != null) {
+                        sum = sum.add(unit.multiply(EstimateAssignmentService.materialNeed(m)));
+                    }
+                }
+            }
+        }
+        return sum.setScale(2, java.math.RoundingMode.HALF_UP);
+    }
+
+    /**
+     * FOR-05-15 (R1.5): a work line is In_Package_Work when its work is a package member AND it was created
+     * by applying the package; a line added by hand ({@code MANUAL}) is always over-package.
+     */
+    public static boolean isInPackage(EstimateLineEntity line, Set<Long> memberWorkIds) {
+        return line != null && line.getWorkItem() != null
+                && line.getOrigin() == LineOrigin.PACKAGE
+                && memberWorkIds.contains(line.getWorkItem().getId());
     }
 
     /** Ids of the works covered (member) by the package. */

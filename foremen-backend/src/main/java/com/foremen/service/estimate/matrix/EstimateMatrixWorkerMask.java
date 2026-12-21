@@ -62,7 +62,7 @@ public final class EstimateMatrixWorkerMask {
         }
         return new CellDto(c.workItemId(), c.roomId(), c.assigned(), c.volume(), c.formulaUsed(), c.formulaKey(),
                 c.fallbackUsed(), c.volumeOverridden(), null, c.materials(), withoutLabour(c.costRange(), c.labour()),
-                c.fillState(), null, c.ai());
+                c.fillState(), null, c.ai(), c.pkg());
     }
 
     /** The cell cost band minus its labour part, i.e. the material range only. */

@@ -2299,6 +2299,100 @@ class EstimateAssignmentServiceIntegrationTest {
     }
 
     @Test
+    @DisplayName("FOR-05-15: the package quantity is the position maxQty (12), not the group referenceQty (20); "
+            + "the package line is PACKAGE origin, the over-package remainder MANUAL")
+    void packageQuantityComesFromMaxQtyAndSetsLineOrigin() {
+        MergeFixture f = createMergeFixture();
+        tx().executeWithoutResult(status -> {
+            for (AssortmentPositionPriceEntity price : assortmentPositionPriceDao.findAll()) {
+                if (price.getOfferPackage() != null && f.packageCode.equals(price.getOfferPackage().getCode())) {
+                    price.setMaxQty(new BigDecimal("12.0000"));
+                    assortmentPositionPriceDao.save(price);
+                }
+            }
+        });
+        assignmentService.saveAndAssemble(f.projectId, List.of(
+                EstimateAssignmentService.StagedEdit.assign(f.workItemId, f.smallRoomId, f.packageCode),
+                EstimateAssignmentService.StagedEdit.assign(f.workItemId, f.largeRoomId, f.packageCode),
+                EstimateAssignmentService.StagedEdit.mergePackageMaterials(f.packageCode)));
+        tx().executeWithoutResult(status -> {
+            List<EstimateLineRoomMaterialEntity> small = finishingLines(f.projectId, f.workItemId, f.smallRoomId);
+            assertThat(small).hasSize(1);
+            assertThat(small.get(0).isAppliedFromPackage()).isTrue();
+            assertThat(small.get(0).getManualQty()).isEqualByComparingTo("10");
+            assertThat(small.get(0).getOrigin()).isEqualTo(com.foremen.dao.model.LineOrigin.PACKAGE);
+            List<EstimateLineRoomMaterialEntity> large = finishingLines(f.projectId, f.workItemId, f.largeRoomId);
+            assertThat(large).hasSize(2);
+            EstimateLineRoomMaterialEntity pkgLine = large.stream()
+                    .filter(EstimateLineRoomMaterialEntity::isAppliedFromPackage).findFirst().orElseThrow();
+            EstimateLineRoomMaterialEntity extra = large.stream()
+                    .filter(l -> !l.isAppliedFromPackage()).findFirst().orElseThrow();
+            assertThat(pkgLine.getManualQty()).isEqualByComparingTo("2");
+            assertThat(extra.getManualQty()).isEqualByComparingTo("13");
+            assertThat(extra.getOrigin()).isEqualTo(com.foremen.dao.model.LineOrigin.MANUAL);
+            assertThat(lineOf(f.projectId, f.workItemId).getOrigin())
+                    .as("the work line was created by applying the package")
+                    .isEqualTo(com.foremen.dao.model.LineOrigin.PACKAGE);
+        });
+    }
+
+    @Test
+    @DisplayName("Bugfix round 1 (D3): a 30 m2 cell with maxQty 20 gets exactly 20 (package) + 10 (extra); a "
+            + "second work consuming the same type in the room keeps its own need; the total does not grow")
+    void packageMaxQtySplitKeepsEachCellsOwnRemainder() {
+        MergeFixture f = createMergeFixture();
+        Long[] secondWork = new Long[1];
+        tx().executeWithoutResult(status -> {
+            RoomEntity large = roomDao.findById(f.largeRoomId).orElseThrow();
+            large.setFloorArea(new BigDecimal("30.00"));
+            roomDao.save(large);
+            OfferPackageEntity pkg = null;
+            for (AssortmentPositionPriceEntity price : assortmentPositionPriceDao.findAll()) {
+                if (price.getOfferPackage() != null && f.packageCode.equals(price.getOfferPackage().getCode())) {
+                    price.setMaxQty(new BigDecimal("20.0000"));
+                    assortmentPositionPriceDao.save(price);
+                    pkg = price.getOfferPackage();
+                }
+            }
+            WorkItemEntity first = workItemDao.findById(f.workItemId).orElseThrow();
+            MaterialTypeEntity type = entityManager.createQuery(
+                            "select c.finishingMaterialType from WorkMaterialConsumptionEntity c "
+                                    + "where c.workItem.id = :id", MaterialTypeEntity.class)
+                    .setParameter("id", f.workItemId).getSingleResult();
+            CurrencyEntity currency = entityManager.createQuery(
+                            "select p.currency from WorkPriceEntity p where p.workItem.id = :id", CurrencyEntity.class)
+                    .setParameter("id", f.workItemId).getSingleResult();
+            WorkItemEntity second = persistWorkItem("WM2_" + runId, first.getWorkCategory(), first.getUnit());
+            persistWorkPrice(second, currency, new BigDecimal("50.00"));
+            persistFinishingConsumptionNorm(second, type, first.getUnit(), new BigDecimal("0.5000"));
+            persistMembership(second, pkg);
+            secondWork[0] = second.getId();
+        });
+        List<EstimateAssignmentService.StagedEdit> apply = List.of(
+                EstimateAssignmentService.StagedEdit.assign(f.workItemId, f.largeRoomId, f.packageCode),
+                EstimateAssignmentService.StagedEdit.assign(secondWork[0], f.largeRoomId, f.packageCode),
+                EstimateAssignmentService.StagedEdit.mergePackageMaterials(f.packageCode));
+        assignmentService.saveAndAssemble(f.projectId, apply);
+        // Re-applying the package must give the same result (replace-on-reapply).
+        assignmentService.saveAndAssemble(f.projectId, List.of(
+                EstimateAssignmentService.StagedEdit.mergePackageMaterials(f.packageCode)));
+        tx().executeWithoutResult(status -> {
+            List<EstimateLineRoomMaterialEntity> main = finishingLines(f.projectId, f.workItemId, f.largeRoomId);
+            assertThat(main).hasSize(2);
+            EstimateLineRoomMaterialEntity pkgLine = main.stream()
+                    .filter(EstimateLineRoomMaterialEntity::isAppliedFromPackage).findFirst().orElseThrow();
+            EstimateLineRoomMaterialEntity extra = main.stream()
+                    .filter(l -> !l.isAppliedFromPackage()).findFirst().orElseThrow();
+            assertThat(pkgLine.getManualQty()).as("package part = maxQty").isEqualByComparingTo("20");
+            assertThat(extra.getManualQty()).as("extra = need 30 - allocated 20").isEqualByComparingTo("10");
+            List<EstimateLineRoomMaterialEntity> other = finishingLines(f.projectId, secondWork[0], f.largeRoomId);
+            assertThat(other).as("the second work keeps its own line").hasSize(1);
+            assertThat(other.get(0).isAppliedFromPackage()).isFalse();
+            assertThat(other.get(0).isQtyOverridden()).as("its need (0.5 x 30 = 15) is untouched").isFalse();
+        });
+    }
+
+    @Test
     @DisplayName("Remove_Package: unassigns the cells that still equal the package apply result, keeps a "
             + "manually changed cell, reverts its package finishing lines and clears the applied package")
     void removePackageRevertsUntouchedCellsAndKeepsManualOnes() {

@@ -99,7 +99,7 @@ class OfferControllersAbacTest {
     private final OfferNegotiationController negotiationController =
             new OfferNegotiationController(null, null, null, null);
     private final ClientOfferController clientOfferController =
-            new ClientOfferController(null);
+            new ClientOfferController(null, null);
     private final NotificationController notificationController =
             new NotificationController(null);
 
@@ -248,12 +248,21 @@ class OfferControllersAbacTest {
         }
 
         @Test
-        @DisplayName("POST /{offerId}/finishing/{lineId}/choose-concrete → (OFFERS, UPDATE)")
-        void chooseConcreteIsOffersUpdate() {
+        @DisplayName("POST /{offerId}/finishing/{lineId}/choose-concrete → (OFFERS, APPROVE)")
+        void chooseConcreteIsOffersApprove() {
             assertResolvesTo(
                     clientOfferHandler("chooseConcrete", Long.class, Long.class,
                             ClientOfferController.ChooseConcreteRequest.class),
-                    OFFERS, UPDATE);
+                    OFFERS, "APPROVE");
+        }
+
+        @Test
+        @DisplayName("N1: GET /{offerId}/finishing/{lineId}/materials → (OFFERS, READ), handler COMPLETE; the client "
+                + "never needs the admin MATERIALS_FINISHING grant")
+        void clientMaterialCatalogIsOffersRead() {
+            HandlerMethod h = clientOfferHandler("materials", Long.class, Long.class, String.class, int.class, int.class);
+            assertResolvesTo(h, OFFERS, READ);
+            assertComplete(h);
         }
 
         @Test

@@ -55,7 +55,29 @@ public record CellDto(
         FillState fillState,
         BigDecimal baseLabour,
         @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-        com.foremen.service.estimate.CellAiMeta ai) {
+        com.foremen.service.estimate.CellAiMeta ai,
+        /** FOR-05-15 (R3.1): the cell's work is covered by the applied package (shows the "Package" label). */
+        boolean pkg) {
+
+    /** Pre FOR-05-15 shape: not a package cell. */
+    public CellDto(
+            Long workItemId,
+            Long roomId,
+            boolean assigned,
+            BigDecimal volume,
+            String formulaUsed,
+            String formulaKey,
+            boolean fallbackUsed,
+            boolean volumeOverridden,
+            BigDecimal labour,
+            List<MaterialLineDto> materials,
+            MoneyRange costRange,
+            FillState fillState,
+            BigDecimal baseLabour,
+            com.foremen.service.estimate.CellAiMeta ai) {
+        this(workItemId, roomId, assigned, volume, formulaUsed, formulaKey, fallbackUsed,
+                volumeOverridden, labour, materials, costRange, fillState, baseLabour, ai, false);
+    }
 
     /**
      * FOR-05-04 (Requirement 21.9): shape without the staff-only AI explanation {@code ai} (manual cells,
@@ -76,7 +98,7 @@ public record CellDto(
             FillState fillState,
             BigDecimal baseLabour) {
         this(workItemId, roomId, assigned, volume, formulaUsed, formulaKey, fallbackUsed,
-                volumeOverridden, labour, materials, costRange, fillState, baseLabour, null);
+                volumeOverridden, labour, materials, costRange, fillState, baseLabour, null, false);
     }
 
     /**

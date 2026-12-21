@@ -146,4 +146,13 @@ public class EstimateLineRoomMaterialEntity extends BaseEntity {
      */
     @Column(name = "applied_from_package", nullable = false)
     private boolean appliedFromPackage = false;
+
+    /** FOR-05-15 (R1.5): {@code PACKAGE} when created by applying a package, {@code MANUAL} otherwise. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "origin", nullable = false, length = 16)
+    private LineOrigin origin = LineOrigin.MANUAL;
+
+    /** FOR-05-15 (R4.7): the client chose the concrete material on the offer page. */
+    @Column(name = "client_approved", nullable = false)
+    private boolean clientApproved = false;
 }

@@ -48,7 +48,9 @@ class MessageTemplateSeedCompletenessTest {
     private static final Path MAIN_JAVA = BACKEND.resolve("src/main/java");
     private static final List<Path> SEEDS = List.of(
             BACKEND.resolve("database_files/changesets/407-seed-message-templates.xml"),
-            BACKEND.resolve("database_files/changesets/409-seed-team-message-templates.xml"));
+            BACKEND.resolve("database_files/changesets/409-seed-team-message-templates.xml"),
+            BACKEND.resolve("database_files/changesets/427-seed-client-material-notification-templates.xml"),
+            BACKEND.resolve("database_files/changesets/429-seed-package-funded-message-template.xml"));
 
     private static final Pattern EMITTED = Pattern.compile(
             "static final String\\s+[A-Z0-9_]+\\s*=\\s*\"(notification\\.[A-Za-z0-9_.]+)\"");

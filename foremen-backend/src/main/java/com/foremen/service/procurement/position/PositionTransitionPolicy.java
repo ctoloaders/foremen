@@ -85,8 +85,12 @@ public class PositionTransitionPolicy {
         system(SourcingPath.AGREED, IN_PROFORMA, ACCEPTED);
         system(SourcingPath.AGREED, IN_PROFORMA, CLIENT_PAID);
         system(SourcingPath.AGREED, CLIENT_PAID, WITH_BUYER);
+        // FOR-11-08 (R2.1): a client-approved PACKAGE position is ACCEPTED (set by the approval / estimate sync) and
+        // leaves ACCEPTED only through the funding service (R3.4); the manual PLANNED -> WITH_BUYER edge is gone.
+        system(SourcingPath.PACKAGE, PLANNED, ACCEPTED);
+        system(SourcingPath.PACKAGE, ACCEPTED, PLANNED);
+        system(SourcingPath.PACKAGE, ACCEPTED, WITH_BUYER);
         // Manual shortcuts.
-        manual(SourcingPath.PACKAGE, PLANNED, WITH_BUYER);
         manual(SourcingPath.CLIENT_OWN, PLANNED, IN_DELIVERY);
     }
 

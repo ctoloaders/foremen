@@ -89,11 +89,13 @@ public record PlannerRowDto(
                         BigDecimal actualPurchasePrice, Long purchaseVatRateId, Long saleVatRateId,
                         BigDecimal deliveryCostShare, BigDecimal saleNetTotal, BigDecimal saleGrossTotal,
                         BigDecimal costNetTotal, BigDecimal marginAmount, BigDecimal marginPct,
-                        boolean overCeiling) {
+                        boolean overCeiling,
+                        /* FOR-11-08 R5.2: catalog (retail gross) unit price and total; PACKAGE positions, STAFF_FULL only. */
+                        BigDecimal catalogUnitPrice, BigDecimal catalogTotal) {
     }
 
     /** Manual actions the UI may offer for the caller and the row (R1.7). */
     public enum Action {
-        EDIT, DELETE, SEND_TO_BUYER, MARK_CLIENT_OWN_IN_DELIVERY, CANCEL, REOPEN, REPLACE_VARIANT
+        EDIT, DELETE, FUND_FROM_WORKS, MARK_CLIENT_OWN_IN_DELIVERY, CANCEL, REOPEN, REPLACE_VARIANT
     }
 }

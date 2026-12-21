@@ -20,6 +20,15 @@ public final class PositionPriceVisibility {
     private PositionPriceVisibility() {
     }
 
+    /**
+     * FOR-11-08 (R5.3, R6.1): the catalog (retail gross) price of a {@code PACKAGE} position is shown to the
+     * {@code STAFF_FULL} audience only; every other audience, and every other path, gets {@code null}.
+     */
+    public static java.math.BigDecimal catalogPrice(Audience audience, SourcingPath path,
+                                                    java.math.BigDecimal retailGross) {
+        return audience == Audience.STAFF_FULL && path == SourcingPath.PACKAGE ? retailGross : null;
+    }
+
     public static PositionMoney apply(Audience audience, SourcingPath path, PositionStatus status, PositionMoney raw) {
         if (audience == null || raw == null) {
             return PositionMoney.NONE;

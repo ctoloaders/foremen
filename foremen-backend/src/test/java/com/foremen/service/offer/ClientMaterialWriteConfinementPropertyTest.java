@@ -6,6 +6,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -115,7 +116,7 @@ class ClientMaterialWriteConfinementPropertyTest {
             assertThat(result).isSameAs(offer);
             // The single-line write is delegated exactly once for the targeted line.
             verify(f.estimateAssignmentService)
-                    .chooseConcrete(PROJECT_ID, MATERIAL_LINE_ID, MATERIAL_ID);
+                    .chooseConcreteAsClient(PROJECT_ID, MATERIAL_LINE_ID, MATERIAL_ID, false);
         } else {
             ForemenApiException ex = catchThrowableOfType(
                     () -> f.service.chooseFinishingConcrete(OFFER_ID, MATERIAL_LINE_ID, MATERIAL_ID),
@@ -124,7 +125,7 @@ class ClientMaterialWriteConfinementPropertyTest {
             assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
             assertThat(ex.getMessageCode()).isEqualTo(expectedCode(kind));
             // Nothing is written for a non-writable target.
-            verify(f.estimateAssignmentService, never()).chooseConcrete(anyLong(), anyLong(), anyLong());
+            verify(f.estimateAssignmentService, never()).chooseConcreteAsClient(anyLong(), anyLong(), anyLong(), anyBoolean());
         }
     }
 
@@ -155,15 +156,15 @@ class ClientMaterialWriteConfinementPropertyTest {
 
         // Exactly one delegated write, scoped to the target line + the requested material only.
         verify(f.estimateAssignmentService, times(1))
-                .chooseConcrete(PROJECT_ID, MATERIAL_LINE_ID, MATERIAL_ID);
+                .chooseConcreteAsClient(PROJECT_ID, MATERIAL_LINE_ID, MATERIAL_ID, false);
         // No other line id and no other material id is ever written (any distinct id is untouched).
         if (otherLineId != MATERIAL_LINE_ID) {
             verify(f.estimateAssignmentService, never())
-                    .chooseConcrete(anyLong(), eq(otherLineId), anyLong());
+                    .chooseConcreteAsClient(anyLong(), eq(otherLineId), anyLong(), anyBoolean());
         }
         if (otherMaterialId != MATERIAL_ID) {
             verify(f.estimateAssignmentService, never())
-                    .chooseConcrete(anyLong(), anyLong(), eq(otherMaterialId));
+                    .chooseConcreteAsClient(anyLong(), anyLong(), eq(otherMaterialId), anyBoolean());
         }
         // No other estimate write path is exercised (only chooseConcrete is delegated).
         verify(f.estimateAssignmentService, never()).applyAssignments(anyLong(), any());
@@ -191,14 +192,13 @@ class ClientMaterialWriteConfinementPropertyTest {
         EstimateLineRoomMaterialEntity line = materialLine(LineKind.FINISHING_PLACEHOLDER);
         when(f.estimateLineRoomMaterialDao.findById(MATERIAL_LINE_ID)).thenReturn(Optional.of(line));
 
-        boolean negotiable = status == OfferStatus.SENT
-                || status == OfferStatus.CHANGES_REQUESTED
-                || status == OfferStatus.COUNTERED;
+        // FOR-05-15 (R4.5): every non-terminal offer accepts the choice (DRAFT included).
+        boolean negotiable = !status.isTerminal();
 
         if (negotiable) {
             f.service.chooseFinishingConcrete(OFFER_ID, MATERIAL_LINE_ID, MATERIAL_ID);
             verify(f.estimateAssignmentService)
-                    .chooseConcrete(PROJECT_ID, MATERIAL_LINE_ID, MATERIAL_ID);
+                    .chooseConcreteAsClient(PROJECT_ID, MATERIAL_LINE_ID, MATERIAL_ID, false);
         } else {
             ForemenApiException ex = catchThrowableOfType(
                     () -> f.service.chooseFinishingConcrete(OFFER_ID, MATERIAL_LINE_ID, MATERIAL_ID),
@@ -207,8 +207,62 @@ class ClientMaterialWriteConfinementPropertyTest {
             assertThat(ex.getStatus()).isEqualTo(HttpStatus.CONFLICT);
             assertThat(ex.getMessageCode()).isEqualTo("error.offer.illegal.transition");
             // A non-negotiable offer is rejected before any write is delegated.
-            verify(f.estimateAssignmentService, never()).chooseConcrete(anyLong(), anyLong(), anyLong());
+            verify(f.estimateAssignmentService, never()).chooseConcreteAsClient(anyLong(), anyLong(), anyLong(), anyBoolean());
         }
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // FOR-05-15 (R4.5, R4.6): the choice is open for DRAFT..ACTIVE projects; ACTIVE goes to the position,
+    // COMPLETED is rejected 409 error.approval.outsideWindow.
+    // ------------------------------------------------------------------------------------------
+    @org.junit.jupiter.api.Test
+    void projectOutsideTheApprovalWindowIsRejected() {
+        Fixture f = new Fixture();
+        OfferEntity offer = offer(OfferStatus.SENT);
+        offer.getProject().setStatus(com.foremen.dao.model.ProjectStatus.COMPLETED);
+        when(f.offerDao.findById(OFFER_ID)).thenReturn(Optional.of(offer));
+        ForemenApiException ex = catchThrowableOfType(
+                () -> f.service.chooseFinishingConcrete(OFFER_ID, MATERIAL_LINE_ID, MATERIAL_ID),
+                ForemenApiException.class);
+        assertThat(ex).isNotNull();
+        assertThat(ex.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(ex.getMessageCode()).isEqualTo("error.approval.outsideWindow");
+        verify(f.estimateAssignmentService, never())
+                .chooseConcreteAsClient(anyLong(), anyLong(), anyLong(), anyBoolean());
+    }
+
+    @org.junit.jupiter.api.Test
+    void activeProjectDelegatesTheChoiceToThePositionAndLeavesTheEstimateAlone() {
+        Fixture f = new Fixture();
+        OfferEntity offer = offer(OfferStatus.SENT);
+        offer.getProject().setStatus(com.foremen.dao.model.ProjectStatus.ACTIVE);
+        when(f.offerDao.findById(OFFER_ID)).thenReturn(Optional.of(offer));
+        EstimateLineRoomMaterialEntity line = materialLine(LineKind.FINISHING_PLACEHOLDER);
+        when(f.estimateLineRoomMaterialDao.findById(MATERIAL_LINE_ID)).thenReturn(Optional.of(line));
+        com.foremen.service.procurement.approval.ClientMaterialChoiceService choice =
+                mock(com.foremen.service.procurement.approval.ClientMaterialChoiceService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(f.service, "clientMaterialChoiceService", choice);
+
+        f.service.chooseFinishingConcrete(OFFER_ID, MATERIAL_LINE_ID, MATERIAL_ID);
+
+        verify(choice).chooseOnPosition(PROJECT_ID, line, MATERIAL_ID);
+        verify(f.estimateAssignmentService, never())
+                .chooseConcreteAsClient(anyLong(), anyLong(), anyLong(), anyBoolean());
+    }
+
+    @org.junit.jupiter.api.Test
+    void draftProjectAndDraftOfferAcceptTheChoice() {
+        Fixture f = new Fixture();
+        OfferEntity offer = offer(OfferStatus.DRAFT);
+        offer.getProject().setStatus(com.foremen.dao.model.ProjectStatus.DRAFT);
+        when(f.offerDao.findById(OFFER_ID)).thenReturn(Optional.of(offer));
+        EstimateLineRoomMaterialEntity line = materialLine(LineKind.FINISHING_PLACEHOLDER);
+        when(f.estimateLineRoomMaterialDao.findById(MATERIAL_LINE_ID)).thenReturn(Optional.of(line));
+
+        f.service.chooseFinishingConcrete(OFFER_ID, MATERIAL_LINE_ID, MATERIAL_ID);
+
+        verify(f.estimateAssignmentService)
+                .chooseConcreteAsClient(PROJECT_ID, MATERIAL_LINE_ID, MATERIAL_ID, false);
     }
 
     // ------------------------------------------------------------------------------------------
@@ -238,7 +292,7 @@ class ClientMaterialWriteConfinementPropertyTest {
         assertThat(ex).isNotNull();
         assertThat(ex.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(ex.getMessageCode()).isEqualTo("error.entity.not.found");
-        verify(f.estimateAssignmentService, never()).chooseConcrete(anyLong(), anyLong(), anyLong());
+        verify(f.estimateAssignmentService, never()).chooseConcreteAsClient(anyLong(), anyLong(), anyLong(), anyBoolean());
     }
 
     // ---- Fixture and helpers ----
@@ -317,6 +371,8 @@ class ClientMaterialWriteConfinementPropertyTest {
     private static OfferEntity offer(OfferStatus status) {
         ProjectEntity project = new ProjectEntity();
         project.setId(PROJECT_ID);
+        // FOR-05-15: the choice is open for the whole approval window.
+        project.setStatus(com.foremen.dao.model.ProjectStatus.OFFERED);
 
         EstimateEntity estimate = new EstimateEntity();
         estimate.setId(ESTIMATE_ID);

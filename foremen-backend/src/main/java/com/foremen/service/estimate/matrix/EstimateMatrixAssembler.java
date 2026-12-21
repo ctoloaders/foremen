@@ -72,6 +72,9 @@ public class EstimateMatrixAssembler {
     private final WorkMaterialConsumptionDao workMaterialConsumptionDao;
     private final WorkPriceDao workPriceDao;
     private final com.foremen.service.estimate.EstimatePackagePricingService packagePricingService;
+    /** FOR-05-15: catalog products for the staff price range; setter-injected so the constructors stay stable. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.foremen.dao.FinishingMaterialDao finishingMaterialDao;
 
     public EstimateMatrixAssembler(
             RoomDao roomDao,
@@ -122,6 +125,7 @@ public class EstimateMatrixAssembler {
         // Index the estimate's assigned cells by (workItemId, roomId) for O(1) lookup per cell.
         Map<CellKey, EstimateLineRoomQtyEntity> assigned = indexAssignedCells(estimate);
         Map<Long, EstimateLineEntity> lineByWork = indexLinesByWork(estimate);
+        PackageContext packageContext = packageContext(estimate);
 
         Map<Long, WorkVolumeFormulaEntity> formulasByWork = indexFormulasByWork();
 
@@ -184,7 +188,8 @@ public class EstimateMatrixAssembler {
                 }
                 EstimateLineEntity line = lineByWork.get(work.getId());
                 CellDto cell = assembleCell(
-                        work, room, roomQty, line, defaultFormula, ru, consumptionsByWorkId, appliedPackageCode);
+                        work, room, roomQty, line, defaultFormula, ru, consumptionsByWorkId, appliedPackageCode,
+                        packageContext);
                 cells.add(cell);
                 group.fold.add(cell);
                 headerFold.add(cell);
@@ -262,7 +267,8 @@ public class EstimateMatrixAssembler {
             WorkVolumeFormulaEntity defaultFormula,
             boolean ru,
             Map<Long, List<WorkMaterialConsumptionEntity>> consumptionsByWorkId,
-            String appliedPackageCode) {
+            String appliedPackageCode,
+            PackageContext packageContext) {
         BigDecimal volume = roomQty.getQuantity() != null ? roomQty.getQuantity() : BigDecimal.ZERO;
 
         // Volume provenance for the Cell_Report (R4.4, R5.3): re-derived, package-less, via the pure
@@ -298,7 +304,7 @@ public class EstimateMatrixAssembler {
         int total = 0;
         for (EstimateLineRoomMaterialEntity material : roomQty.getMaterials()) {
             MaterialLineDto dto = materialLineDto(
-                    work, material, volume, ru, consumptionsByWorkId, appliedPackageCode);
+                    work, material, volume, ru, consumptionsByWorkId, appliedPackageCode, packageContext);
             materialDtos.add(dto);
             materialsRange = add(materialsRange, materialContribution(dto));
             total++;
@@ -324,7 +330,54 @@ public class EstimateMatrixAssembler {
                 costRange,
                 fillState,
                 baseLabour,
-                roomQty.getAiMeta());
+                roomQty.getAiMeta(),
+                com.foremen.service.estimate.EstimatePackagePricingService.isInPackage(line, packageContext.members()));
+    }
+
+    /** FOR-05-15: the applied package's member works and the catalog unit price band per finishing type. */
+    private record PackageContext(java.util.Set<Long> members, Map<Long, BigDecimal[]> unitBandByType) {
+    }
+
+    /**
+     * FOR-05-15 (R3.1, R3.4): the member works of the applied package (empty without a package) and the
+     * min/max retail net of the active catalog products of every finishing type that has an over-package
+     * placeholder row, loaded in one query.
+     */
+    private PackageContext packageContext(EstimateEntity estimate) {
+        java.util.Set<Long> members = java.util.Set.of();
+        if (packagePricingService != null && estimate.getProject() != null && estimate.getProject().isPackageApplied()
+                && estimate.getProject().getOfferPackage() != null) {
+            members = packagePricingService.memberWorkIds(estimate.getProject().getOfferPackage().getId());
+        }
+        java.util.Set<Long> typeIds = new java.util.HashSet<>();
+        if (finishingMaterialDao != null && estimate.getLines() != null) {
+            for (EstimateLineEntity l : estimate.getLines()) {
+                if (l.getRoomQtys() == null) {
+                    continue;
+                }
+                for (EstimateLineRoomQtyEntity rq : l.getRoomQtys()) {
+                    for (EstimateLineRoomMaterialEntity m : rq.getMaterials()) {
+                        if (m.getBranch() == ConsumptionBranch.finishing && m.getFinishingType() != null
+                                && m.getConcreteFinishingMaterial() == null && !m.isAppliedFromPackage()) {
+                            typeIds.add(m.getFinishingType().getId());
+                        }
+                    }
+                }
+            }
+        }
+        Map<Long, BigDecimal[]> bands = new java.util.HashMap<>();
+        if (!typeIds.isEmpty()) {
+            for (FinishingMaterialEntity product : finishingMaterialDao.findActiveByTypes(new ArrayList<>(typeIds))) {
+                if (product.getType() == null || product.getRetailNet() == null) {
+                    continue;
+                }
+                BigDecimal[] band = bands.computeIfAbsent(product.getType().getId(),
+                        k -> new BigDecimal[] {product.getRetailNet(), product.getRetailNet()});
+                band[0] = band[0].min(product.getRetailNet());
+                band[1] = band[1].max(product.getRetailNet());
+            }
+        }
+        return new PackageContext(members, bands);
     }
 
     /**
@@ -336,7 +389,8 @@ public class EstimateMatrixAssembler {
      */
     private MaterialLineDto materialLineDto(
             WorkItemEntity work, EstimateLineRoomMaterialEntity material, BigDecimal volume, boolean ru,
-            Map<Long, List<WorkMaterialConsumptionEntity>> consumptionsByWorkId, String appliedPackageCode) {
+            Map<Long, List<WorkMaterialConsumptionEntity>> consumptionsByWorkId, String appliedPackageCode,
+            PackageContext packageContext) {
         ConsumptionBranch branch = material.getBranch();
         Long typeId;
         String typeName;
@@ -395,7 +449,24 @@ public class EstimateMatrixAssembler {
                 material.isAppliedFromPackage(),
                 chosenProductPackageName,
                 chosenPackageDiffersFromApplied,
-                material.isManualQuantity());
+                material.isManualQuantity(),
+                priceRangeOf(material, typeId, resolvedQty, packageContext));
+    }
+
+    /** FOR-05-15 (R3.4): the staff price range of an over-package finishing placeholder; null otherwise. */
+    private static MoneyRange priceRangeOf(
+            EstimateLineRoomMaterialEntity material, Long typeId, BigDecimal quantity, PackageContext ctx) {
+        if (material.getBranch() != ConsumptionBranch.finishing || material.isAppliedFromPackage()
+                || material.getConcreteFinishingMaterial() != null || typeId == null || ctx == null) {
+            return null;
+        }
+        BigDecimal[] band = ctx.unitBandByType().get(typeId);
+        if (band == null) {
+            return null;
+        }
+        BigDecimal q = quantity == null ? BigDecimal.ZERO : quantity;
+        return new MoneyRange(band[0].multiply(q).setScale(2, java.math.RoundingMode.HALF_UP),
+                band[1].multiply(q).setScale(2, java.math.RoundingMode.HALF_UP));
     }
 
     /**

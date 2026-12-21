@@ -15,6 +15,7 @@ import java.math.BigDecimal;
  *                        basis, whole pieces for the piece unit), summed over all rooms; no reserve
  * @param rangeMin        the lowest copied type price per physical unit, or {@code null}
  * @param rangeMax        the highest copied type price per physical unit, or {@code null}
+ * @param pkg             true when the row is folded from {@code appliedFromPackage} lines (FOR-11-08)
  */
 public record PlaceholderRowDto(
         Long finishingTypeId,
@@ -22,10 +23,20 @@ public record PlaceholderRowDto(
         String unit,
         BigDecimal qty,
         BigDecimal rangeMin,
-        BigDecimal rangeMax) {
+        BigDecimal rangeMax,
+        boolean pkg) {
 
-    /** Stable row key of a placeholder row, {@code "T:" + finishingTypeId}. */
+    /** Compatibility constructor for a non-package placeholder row. */
+    public PlaceholderRowDto(Long finishingTypeId, String typeName, String unit, BigDecimal qty,
+                             BigDecimal rangeMin, BigDecimal rangeMax) {
+        this(finishingTypeId, typeName, unit, qty, rangeMin, rangeMax, false);
+    }
+
+    /**
+     * Stable row key of a placeholder row, {@code "T:" + finishingTypeId}; the package part gets the
+     * {@code :PKG} suffix (FOR-11-08 R1.3, bugfix round 1 D2).
+     */
     public String sourceKey() {
-        return "T:" + finishingTypeId;
+        return pkg ? "T:" + finishingTypeId + ":PKG" : "T:" + finishingTypeId;
     }
 }

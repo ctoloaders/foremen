@@ -1146,4 +1146,11 @@
     <include file="database_files/changesets/424-goods-receipts-line-reduced.xml"/>
     <!-- FOR-11-03 bug-report Round 5 (#17): unit purchase price with 6 decimals. -->
     <include file="database_files/changesets/425-external-order-lines-unit-scale.xml"/>
+    <!-- FOR-05-15 task 1.1/1.2: line origin, client approval mark, position origin, notification templates. -->
+    <include file="database_files/changesets/426-package-estimate-origin.xml"/>
+    <include file="database_files/changesets/427-seed-client-material-notification-templates.xml"/>
+    <!-- FOR-11-08 task 1.1 (R3.4, R3.7, R3.8): package_material_fundings. -->
+    <include file="database_files/changesets/428-create-package-material-fundings.xml"/>
+    <!-- FOR-11-08 task 1.2 (R7.2): notification.position.packageFunded template. -->
+    <include file="database_files/changesets/429-seed-package-funded-message-template.xml"/>
 </databaseChangeLog>

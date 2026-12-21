@@ -65,7 +65,24 @@ public record MaterialLineDto(
         boolean appliedFromPackage,
         String chosenProductPackageName,
         boolean chosenPackageDiffersFromApplied,
-        boolean manualQuantity) {
+        boolean manualQuantity,
+        /**
+         * FOR-05-15 (R3.4): staff-only min..max line price of the active catalog options of the type, for an
+         * over-package finishing placeholder; {@code null} for package rows, chosen products and construction.
+         */
+        MoneyRange priceRange) {
+
+    /** Pre FOR-05-15 shape: no price range. */
+    public MaterialLineDto(
+            Long id, ConsumptionBranch branch, Long typeId, String typeName, BigDecimal norm,
+            BigDecimal rangeMin, BigDecimal rangeMax, Long concreteMaterialId, String concreteMaterialName,
+            BigDecimal concreteNet, String normUnit, BigDecimal quantity, boolean quantityOverridden,
+            ConsumptionBasis consumptionBasis, boolean appliedFromPackage, String chosenProductPackageName,
+            boolean chosenPackageDiffersFromApplied, boolean manualQuantity) {
+        this(id, branch, typeId, typeName, norm, rangeMin, rangeMax, concreteMaterialId, concreteMaterialName,
+                concreteNet, normUnit, quantity, quantityOverridden, consumptionBasis, appliedFromPackage,
+                chosenProductPackageName, chosenPackageDiffersFromApplied, manualQuantity, null);
+    }
 
     /** Compatibility constructor for callers that predate the FOR-05-14 {@code manualQuantity} flag. */
     public MaterialLineDto(
@@ -76,7 +93,7 @@ public record MaterialLineDto(
             boolean chosenPackageDiffersFromApplied) {
         this(id, branch, typeId, typeName, norm, rangeMin, rangeMax, concreteMaterialId, concreteMaterialName,
                 concreteNet, normUnit, quantity, quantityOverridden, consumptionBasis, appliedFromPackage,
-                chosenProductPackageName, chosenPackageDiffersFromApplied, false);
+                chosenProductPackageName, chosenPackageDiffersFromApplied, false, null);
     }
 
     /** Whether this line has a chosen concrete product (⇒ its contribution is a point, R6.4). */

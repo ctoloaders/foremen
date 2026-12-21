@@ -327,7 +327,7 @@ class PositionApprovalServiceFlowsIntegrationTest extends ProcurementIntegration
     // --- package choice ---
 
     @Test
-    @DisplayName("package choice: price-less options, accept replaces the variant, position stays PLANNED")
+    @DisplayName("package choice: price-less options, accept replaces the variant, position becomes ACCEPTED")
     void packageChoiceAccept() {
         PurchasePositionEntity p = position(project, SourcingPath.PACKAGE, PositionStatus.PLANNED);
         FinishingMaterialEntity a = material(project);
@@ -353,7 +353,8 @@ class PositionApprovalServiceFlowsIntegrationTest extends ProcurementIntegration
         assertThat(closed.getChosenOption().getId()).isEqualTo(chosen);
         PurchasePositionEntity after = reload(p);
         assertThat(after.getPlannedMaterial().getId()).isEqualTo(b.getId());
-        assertThat(after.getStatus()).isEqualTo(PositionStatus.PLANNED);
+        // e2e run 2 N4 (FOR-11-08 R2.1): an accepted package choice puts the PACKAGE position into ACCEPTED.
+        assertThat(after.getStatus()).isEqualTo(PositionStatus.ACCEPTED);
         assertThat(after.getDecisionDeadline()).isNull();
     }
 

@@ -127,6 +127,11 @@ public class PurchasePositionEntity extends BaseEntity implements com.foremen.se
     @Column(name = "added_by_buyer", nullable = false)
     private boolean addedByBuyer;
 
+    /** FOR-05-15 (R6.5): where the position came from; {@code CLIENT_AI} positions are kept by the estimate sync. */
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    @Column(name = "origin", nullable = false, length = 16)
+    private PositionOrigin origin = PositionOrigin.ESTIMATE;
+
     @Column(name = "client_unpaid", nullable = false)
     private boolean clientUnpaid;
 

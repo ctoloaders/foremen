@@ -211,10 +211,10 @@ class PurchasePlannerIntegrationTest extends ProcurementIntegrationTestBase {
             List<String> actions = new ArrayList<>();
             row.get("allowedActions").forEach(n -> actions.add(n.asText()));
             if (row.get("positionId").asLong() == cancelled.getId()) {
-                assertThat(actions).contains("REOPEN").doesNotContain("SEND_TO_BUYER", "CANCEL");
+                assertThat(actions).contains("REOPEN").doesNotContain("FUND_FROM_WORKS", "CANCEL");
             } else {
                 assertThat(row.get("money").get("saleNetTotal").decimalValue()).isEqualByComparingTo("500.00");
-                assertThat(actions).contains("EDIT", "SEND_TO_BUYER", "CANCEL").doesNotContain("REOPEN");
+                assertThat(actions).contains("EDIT", "CANCEL").doesNotContain("REOPEN", "FUND_FROM_WORKS");
             }
         }
         JsonNode asForeman = page(as(foreman, "FOREMAN"), "projectId", pid);
