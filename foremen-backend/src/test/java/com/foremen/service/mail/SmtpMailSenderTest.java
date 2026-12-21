@@ -58,8 +58,10 @@ class SmtpMailSenderTest {
         real.setJavaMailProperties(new Properties());
         when(javaMailSender.createMimeMessage()).thenAnswer(inv -> real.createMimeMessage());
 
-        sender = new SmtpMailSender(javaMailSender, templateEngine, messageResolver,
-                "noreply@foremen.test", BASE_URL);
+        sender = new SmtpMailSender(
+                new MailTransport(javaMailSender, "noreply@foremen.test", "", "", "Foremen",
+                        MailTransport.SENDGRID_URL),
+                templateEngine, messageResolver, BASE_URL);
     }
 
     private static UserEntity user(String email, String localeTag) {

@@ -6,18 +6,15 @@ import java.util.Locale;
 import com.foremen.config.i18n.MessageResolver;
 import com.foremen.dao.model.UserEntity;
 import com.foremen.service.EmailLocaleResolver;
-import jakarta.mail.internet.MimeMessage;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Component;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
 
 /**
  * {@link OtpMailSender} implementation that renders the HTML OTP-code body with the shared
- * Thymeleaf {@link TemplateEngine} and dispatches it through Spring's {@link JavaMailSender} using
+ * Thymeleaf {@link TemplateEngine} and dispatches it through the shared {@link MailTransport} (SendGrid) using
  * a {@link MimeMessageHelper} in HTML mode (Requirement 4.7).
  *
  * <p>The recipient locale is resolved from {@link UserEntity#getLocale()} via
@@ -37,19 +34,16 @@ public class ThymeleafOtpMailSender implements OtpMailSender {
 
     private static final String OTP_TEMPLATE = "mail/otp-code";
 
-    private final JavaMailSender javaMailSender;
+    private final MailTransport mailTransport;
     private final TemplateEngine templateEngine;
     private final MessageResolver messageResolver;
-    private final String from;
 
-    public ThymeleafOtpMailSender(JavaMailSender javaMailSender,
+    public ThymeleafOtpMailSender(MailTransport mailTransport,
                                   TemplateEngine templateEngine,
-                                  MessageResolver messageResolver,
-                                  @Value("${foremen.mail.from:}") String from) {
-        this.javaMailSender = javaMailSender;
+                                  MessageResolver messageResolver) {
+        this.mailTransport = mailTransport;
         this.templateEngine = templateEngine;
         this.messageResolver = messageResolver;
-        this.from = from;
     }
 
     @Override
@@ -71,21 +65,12 @@ public class ThymeleafOtpMailSender implements OtpMailSender {
     }
 
     /**
-     * Builds and sends an HTML message through {@link JavaMailSender}. Any messaging failure is
+     * Builds and sends an HTML message through {@link MailTransport}. Any messaging failure is
      * propagated (wrapped in a runtime exception) so the caller's transaction rolls back.
      */
     private void send(String toEmail, String subject, String htmlBody) {
         try {
-            MimeMessage message = javaMailSender.createMimeMessage();
-            MimeMessageHelper helper =
-                    new MimeMessageHelper(message, false, StandardCharsets.UTF_8.name());
-            if (from != null && !from.isBlank()) {
-                helper.setFrom(from);
-            }
-            helper.setTo(toEmail);
-            helper.setSubject(subject);
-            helper.setText(htmlBody, true);
-            javaMailSender.send(message);
+            mailTransport.sendHtml(toEmail, subject, htmlBody);
         } catch (Exception e) {
             throw new IllegalStateException("Failed to dispatch OTP email to " + toEmail, e);
         }

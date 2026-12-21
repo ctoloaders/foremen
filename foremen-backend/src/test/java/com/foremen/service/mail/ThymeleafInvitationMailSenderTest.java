@@ -79,8 +79,9 @@ class ThymeleafInvitationMailSenderTest {
         when(javaMailSender.createMimeMessage()).thenAnswer(inv -> real.createMimeMessage());
 
         sender = new ThymeleafInvitationMailSender(
-                javaMailSender, templateEngine, messageResolver, "noreply@foremen.test",
-                "https://portal.foremen.test/auth/otp");
+                new MailTransport(javaMailSender, "noreply@foremen.test", "", "", "Foremen",
+                        MailTransport.SENDGRID_URL),
+                templateEngine, messageResolver, "https://portal.foremen.test/auth/otp");
     }
 
     private static UserEntity user(String email, String localeTag) {
