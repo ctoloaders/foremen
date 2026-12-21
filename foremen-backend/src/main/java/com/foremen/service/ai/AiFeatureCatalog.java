@@ -29,7 +29,8 @@ import com.foremen.service.translation.GeminiMessageTranslationService;
 @Component
 public class AiFeatureCatalog {
 
-    public static final int MAX_INSTRUCTION = 20_000;
+    /** Upper bound on a saved instruction (characters). The column is TEXT, so this is the only limit. */
+    public static final int MAX_INSTRUCTION = 200_000;
 
     private final List<Definition> definitions;
 
