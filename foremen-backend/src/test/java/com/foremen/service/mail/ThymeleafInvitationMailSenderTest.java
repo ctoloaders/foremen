@@ -154,7 +154,8 @@ class ThymeleafInvitationMailSenderTest {
         // Requirement 4.4: no set-password link anywhere in the body.
         assertThat(body).doesNotContain("token=");
         assertThat(body).doesNotContain("set-password");
-        assertThat(body).doesNotContain("<a ");
+        // The client-portal invitation links to the portal login with the email prefilled.
+        assertThat(body).contains("https://portal.foremen.test/auth/otp?email=");
     }
 
     @Test
@@ -169,7 +170,8 @@ class ThymeleafInvitationMailSenderTest {
         assertThat(body).contains("клиентский портал");
         assertThat(body).doesNotContain("token=");
         assertThat(body).doesNotContain("set-password");
-        assertThat(body).doesNotContain("<a ");
+        // The client-portal invitation links to the portal login with the email prefilled.
+        assertThat(body).contains("https://portal.foremen.test/auth/otp?email=");
     }
 
     // --- Requirement 4.6: dispatch goes through the injected JavaMailSender ---
