@@ -86,7 +86,7 @@ import lombok.extern.slf4j.Slf4j;
 public class EstimateAiWorker {
 
     /** Total size of the input files re-attached to the planning call. */
-    static final long MAX_ATTACHMENT_BYTES = 15L * 1024 * 1024;
+    static final long MAX_ATTACHMENT_BYTES = 100L * 1024 * 1024;
 
     private final RoomsImportJobDao jobDao;
     private final RoomsImportJobMapper mapper;

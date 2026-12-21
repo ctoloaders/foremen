@@ -74,7 +74,7 @@ public class DocumentMediaService {
             "image/webp");
 
     /** Maximum accepted upload size (R7.3). */
-    private static final long MAX_SIZE_BYTES = DataSize.ofMegabytes(15).toBytes();
+    private static final long MAX_SIZE_BYTES = DataSize.ofMegabytes(100).toBytes();
 
     private final DocumentMediaDao mediaDao;
     private final DocumentSignatureDao signatureDao;

@@ -78,7 +78,7 @@ public class RoomMediaService {
                             ImageStorage objectStorage,
                             RoomMediaSupport support,
                             AuditLogDao auditLogDao,
-                            @Value("${foremen.room-media.max-file-size:20MB}") DataSize maxFileSize,
+                            @Value("${foremen.room-media.max-file-size:100MB}") DataSize maxFileSize,
                             @Value("${foremen.room-media.max-files:20}") int maxFiles) {
         this.mediaDao = mediaDao;
         this.roomDao = roomDao;
