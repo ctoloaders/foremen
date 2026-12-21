@@ -9,8 +9,8 @@ files up to 100 MB too.
 
 ## Tasks
 
-- [ ] 1. Raise the upload limits to 100 MB in every layer
-  - [~] 1.1 Backend, nginx and frontend limits
+- [x] 1. Raise the upload limits to 100 MB in every layer
+  - [x] 1.1 Backend, nginx and frontend limits
     - nginx `foremen-frontend/nginx.conf` `/api/` block: `client_max_body_size 100m` (and a request timeout that
       fits a 100 MB upload). Spring `spring.servlet.multipart.max-file-size` 100MB and a `max-request-size` that
       fits several files. `foremen.rooms-import.limits.max-file-size` (also used by estimate AI through
@@ -20,7 +20,7 @@ files up to 100 MB too.
       `INVOICE_MAX_BYTES` and other client-side checks, with their i18n hints.
     - Tests: validators accept 100 MB and reject 100 MB + 1 byte; frontend validate tests updated.
     - _Requirements: upload limits_
-  - [~] 1.2 Estimate AI and rooms import accept files up to 100 MB end to end
+  - [x] 1.2 Estimate AI and rooms import accept files up to 100 MB end to end
     - Verify the whole path of "Create estimate with AI" (`GenerateRoomsDialog`, the estimate-AI upload endpoint,
       `RoomsImportUploadValidator`, extractors, `GenAiPlanJsonTransport` and `GenAiJsonTransport`): a single
       file of 100 MB must pass validation and reach the model.
@@ -31,7 +31,7 @@ files up to 100 MB too.
       files, delete them afterwards, bound the total bytes per job and report a localized error.
     - Tests: validator and transport tests for a 100 MB file, a PDF above 50 MB, too many total bytes.
     - _Requirements: FOR-05-04 (estimate AI)_
-- [~] 2. Author test-cases.md
+- [x] 2. Author test-cases.md
   - Create `test-cases.md` in the spec folder following the `.kiro/steering/test-cases.md` standard (API tests
     against the Dockerized app: uploads of 50 MB, 100 MB and 100 MB + 1 byte for rooms import, AI estimate,
     media, documents and invoices; nginx and Spring errors; MD report template).

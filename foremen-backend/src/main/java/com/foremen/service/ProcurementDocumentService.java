@@ -117,8 +117,11 @@ public class ProcurementDocumentService
     static final Set<String> ACCEPTED_CONTENT_TYPES = Set.of(
             "image/png", "image/jpeg", "image/webp", "application/pdf");
 
-    /** Fallback max upload size when {@code foremen.image-storage.max-upload-size} is unset (mirrors GcsImageStorage). */
-    private static final DataSize DEFAULT_MAX_UPLOAD_SIZE = DataSize.ofMegabytes(5);
+    /**
+     * FOR-05-04e: max size of an uploaded invoice / proforma / receipt document (100 MB). Independent of
+     * {@code foremen.image-storage.max-upload-size}, which keeps limiting the small material pictures (5 MB).
+     */
+    private static final DataSize DEFAULT_MAX_UPLOAD_SIZE = DataSize.ofMegabytes(100);
 
     /**
      * FOR-06-04 R5.1 — a disjoint temporary {@code line_no} band used while re-numbering a re-processed
@@ -180,8 +183,7 @@ public class ProcurementDocumentService
         this.reprocessLinePartitioner = reprocessLinePartitioner;
         this.eventPublisher = eventPublisher;
         this.readFields = new ProcurementReadFields(serviceMapper, imageStorage, candidateProvider);
-        this.maxUploadSize = parseMaxUploadSize(
-                imageStorageProperties == null ? null : imageStorageProperties.maxUploadSize());
+        this.maxUploadSize = DEFAULT_MAX_UPLOAD_SIZE;
     }
 
     // --- CRUD plumbing (inherited via ProjectScopedService) ------------------------------------
@@ -983,12 +985,5 @@ public class ProcurementDocumentService
             throw new ForemenApiException(HttpStatus.BAD_REQUEST, UPLOAD_UNSUPPORTED_TYPE,
                     file.getContentType());
         }
-    }
-
-    private static DataSize parseMaxUploadSize(String configured) {
-        if (configured == null || configured.isBlank()) {
-            return DEFAULT_MAX_UPLOAD_SIZE;
-        }
-        return DataSize.parse(configured.strip());
     }
 }

@@ -7,8 +7,8 @@ spring:
   # foremen.image-storage.max-upload-size) keep enforcing them in code.
   servlet:
     multipart:
-      max-file-size: 50MB
-      max-request-size: 220MB
+      max-file-size: 100MB
+      max-request-size: 500MB
   # FOR-05-13 collaborative estimate: Redis holds only ephemeral collaboration state (presence +
   # shared staged-edit drafts). No Spring Data Redis repositories are used.
   data:
@@ -125,7 +125,7 @@ foremen:
       location: ${FOREMEN_GDRIVE_IMPORT_CREDENTIALS_LOCATION:}
     section-pool-size: ${FOREMEN_GDRIVE_IMPORT_SECTION_POOL_SIZE:4}
     counter-flush-units: ${FOREMEN_GDRIVE_IMPORT_COUNTER_FLUSH_UNITS:20}
-    max-file-size: 50MB
+    max-file-size: 100MB
     script-timeout: 60s
     job-timeout: 2h
     tolerance-money: 1.00
@@ -193,7 +193,7 @@ foremen:
         location: ${FOREMEN_ROOMS_IMPORT_LLM_CREDENTIALS_LOCATION:${foremen.ocr.llm.credentials.location:}}
     limits:
       max-files: 10
-      max-file-size: 50MB
+      max-file-size: 100MB
       max-pdf-pages: 50
       min-pdf-text-chars: 40
     ttl:

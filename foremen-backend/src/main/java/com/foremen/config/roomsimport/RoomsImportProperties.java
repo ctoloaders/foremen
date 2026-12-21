@@ -91,7 +91,7 @@ public record RoomsImportProperties(
     }
 
     /**
-     * Input limits. Defaults apply when a value is absent/non-positive: 10 files, 20MB per file,
+     * Input limits. Defaults apply when a value is absent/non-positive: 10 files, 100MB per file,
      * 50 PDF pages, 40 text-layer characters.
      */
     public record Limits(int maxFiles, DataSize maxFileSize, int maxPdfPages, int minPdfTextChars) {
@@ -101,7 +101,7 @@ public record RoomsImportProperties(
                 maxFiles = 10;
             }
             if (maxFileSize == null || maxFileSize.toBytes() <= 0) {
-                maxFileSize = DataSize.ofMegabytes(20);
+                maxFileSize = DataSize.ofMegabytes(100);
             }
             if (maxPdfPages <= 0) {
                 maxPdfPages = 50;

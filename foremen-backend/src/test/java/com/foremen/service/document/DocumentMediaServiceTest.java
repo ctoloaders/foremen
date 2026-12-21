@@ -53,7 +53,7 @@ import static org.mockito.Mockito.when;
  * with DAO collaborators (no Spring context).
  *
  * <p><b>Upload validation (R7.3).</b> {@link DocumentMediaService#upload} rejects an empty/null
- * upload, a disallowed content type, an oversized file ({@code > 15 MB}), or a {@code null} kind
+ * upload, a disallowed content type, an oversized file ({@code > 100 MB}), or a {@code null} kind
  * with {@code 400 error.document.media.invalid}. Each rejection stores nothing — the tests assert
  * {@code objectStorage.store} is NEVER invoked and no media row is saved. The happy path stores the
  * bytes and persists the metadata + kind.
@@ -93,7 +93,7 @@ class DocumentMediaServiceTest {
     private static final Long UPLOADER_USER_ID = 11L;
     private static final String STORED_KEY = "document-media/abc-123";
 
-    private static final long MAX_SIZE_BYTES = DataSize.ofMegabytes(15).toBytes();
+    private static final long MAX_SIZE_BYTES = DataSize.ofMegabytes(100).toBytes();
 
     @BeforeEach
     void setUp() {
@@ -179,12 +179,12 @@ class DocumentMediaServiceTest {
     }
 
     @Test
-    @DisplayName("upload: oversized file (> 15 MB) rejected 400 error.document.media.invalid, stores nothing (R7.3)")
+    @DisplayName("upload: oversized file (> 100 MB) rejected 400 error.document.media.invalid, stores nothing (R7.3)")
     void uploadOversizedRejected() {
         authenticateUploader();
         when(documentDao.findById(DOCUMENT_ID)).thenReturn(Optional.of(document()));
 
-        // One byte over the 15 MB limit.
+        // One byte over the 100 MB limit.
         byte[] tooBig = new byte[(int) (MAX_SIZE_BYTES + 1)];
         MultipartFile oversized = new MockMultipartFile("file", "huge.pdf", "application/pdf", tooBig);
 
@@ -251,7 +251,7 @@ class DocumentMediaServiceTest {
     }
 
     @Test
-    @DisplayName("upload: file at exactly the 15 MB limit is accepted (R7.3 boundary)")
+    @DisplayName("upload: file at exactly the 100 MB limit is accepted (R7.3 boundary)")
     void uploadExactlyAtLimitAccepted() {
         authenticateUploader();
         SignableDocumentEntity document = document();

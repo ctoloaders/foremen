@@ -47,7 +47,7 @@ public record GdriveImportProperties(
         Credentials credentials,
         @DefaultValue("4") int sectionPoolSize,
         @DefaultValue("20") int counterFlushUnits,
-        @DefaultValue("50MB") DataSize maxFileSize,
+        @DefaultValue("100MB") DataSize maxFileSize,
         @DefaultValue("60s") Duration scriptTimeout,
         @DefaultValue("2h") Duration jobTimeout,
         @DefaultValue("1.00") BigDecimal toleranceMoney,

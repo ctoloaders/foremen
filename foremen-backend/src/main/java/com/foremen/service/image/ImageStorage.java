@@ -53,8 +53,8 @@ public interface ImageStorage {
      * raster image types). The object key extension is derived from the content type, falling back
      * to {@code bin} for an unrecognized type.
      *
-     * <p>Still rejects an empty upload and an oversized file (same size guard as {@link #store}),
-     * storing nothing. When storage is not configured the disabled implementation rejects the call
+     * <p>Still rejects an empty upload, storing nothing. It applies no size cap: the caller enforces its
+     * own limit (FOR-05-04e). When storage is not configured the disabled implementation rejects the call
      * gracefully, exactly like {@link #store}.
      *
      * @param file         the already-validated binary upload; must be non-empty within the size limit

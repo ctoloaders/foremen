@@ -144,10 +144,8 @@ public class GcsImageStorage implements ImageStorage {
         if (file == null || file.isEmpty()) {
             throw new ForemenValidationException("error.image.empty");
         }
-        if (file.getSize() > maxUploadSize.toBytes()) {
-            throw new ForemenValidationException(
-                    "error.image.too.large", file.getSize(), maxUploadSize.toBytes());
-        }
+        // FOR-05-04e: no size cap here. The caller enforces its own limit (up to 100 MB for documents,
+        // media and imports; 5 MB for goods-receipt photos); maxUploadSize only limits store() pictures.
         String contentType = file.getContentType();
         // No image-only allow-list here — the caller validates its own permitted types. Resolve a
         // sensible extension, defaulting to "bin" for an unrecognized content type.
