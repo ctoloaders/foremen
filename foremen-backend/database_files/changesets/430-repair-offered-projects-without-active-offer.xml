@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+        FOR-05-07 bug-report Round 7 (#32): a withdrawn or rejected offer used to leave the project in OFFERED,
+        which locks the estimate. One-off repair: a project in OFFERED / READY_TO_OFFER with no offer that is
+        still out with the client (SENT, CHANGES_REQUESTED, COUNTERED) and no APPROVED offer goes back to DRAFT.
+        Re-running changes nothing (the same predicate is false after the first run).
+    -->
+    <changeSet id="430-repair-offered-projects-without-active-offer" author="foremen">
+        <sql dbms="postgresql">
+            UPDATE projects p SET status = 'DRAFT'
+            WHERE p.status IN ('OFFERED', 'READY_TO_OFFER')
+              AND NOT EXISTS (SELECT 1 FROM offers o WHERE o.project_id = p.id
+                              AND o.status IN ('SENT', 'CHANGES_REQUESTED', 'COUNTERED', 'APPROVED'))
+        </sql>
+    </changeSet>
+</databaseChangeLog>

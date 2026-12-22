@@ -140,3 +140,27 @@ Terminology (confirmed with user): "work types" = **Work_Categories** (the worke
 - **Wave 2 (parallel):** 2 (bar popup + dropdown) and 3 (mismatch badge) — both depend on 1's
   `categoryMismatch` flag; 2 and 3 both edit `GanttBar.tsx`, so serialize 2 → 3 (shared file).
 - **Wave 3:** V1 — browser validation; depends on 1, 2, 3, 4.
+
+## Round 2 (2026-12-22)
+
+Screen URL: https://dev.foremen.eu/projects/35/scheduleDesign (and /projects/13/scheduleDesign)
+
+- [x] 20. The height of a work-category group row always equals the height of its calendar row (item 20)
+  - Result: confirmed on project 9619: label cell stretches to the lane height
+  - Triage: observed, with many workers in a group the calendar side (bars, one lane per worker) grows taller than the left row label (`schedule-row-label-*` in `GanttRow.tsx`), so the label column and the calendar drift apart. Expected, one height per row, shared by the label and the calendar. Layer: frontend. Suspect: `project-schedule/components/GanttGrid.tsx` / `GanttRow.tsx` (label and lanes are separate flex columns with their own height). Fix: render label and lanes in one grid row (CSS grid with a shared row track, or measure the lanes and set the label `min-height`), so the label stretches to the lanes' height; check the same pattern in `company-schedule/CompanyGanttRow.tsx`.
+  - _Requirements: FOR-05-10 (Gantt rows)_
+  - _Depends on: none_
+- [~] 31. "Electrical, finish" (ELEKTRYKA BIAŁY MONTAŻ) is always the last work category (item 31)
+  - Result: ELECTRICAL_FINISH sorts last in ScheduleRowDerivation, unit test passes; not browser-checked
+  - Triage: observed, the order of the category rows follows the estimate / catalog order, so the finishing electrics can sit in the middle of the schedule. Expected, the category of finishing electrics (white assembly) is always the last row and is scheduled after every other category. Layer: both. Backend: the schedule generator's category ordering and the dependency rule (`ProjectScheduleService`: a fixed last stage); frontend row order follows the server. Needs the rule definition: which category code is "finishing electrics" (a flag on the work category, e.g. `schedule_last`, is cleaner than matching the name). Open question: should the rule also move already generated schedules, or only new / regenerated ones (default: regenerate only).
+  - _Requirements: FOR-05-10 (schedule generation)_
+  - _Depends on: none_
+- [ ] V2. Validate Round 2 in the browser
+  - _Depends on: 20, 31_
+
+## Parallel execution plan (waves) - Round 2
+
+- **Wave 1 (parallel):** 20 (frontend), 31 (backend + ordering) - different files.
+- **Wave 2:** V2.
+
+Note: the recorded 401s are an expired session and the gdrive 404s are the normal "no import" answer; they are not part of these items.

@@ -305,6 +305,23 @@ class OfferServiceIntegrationTest {
         assertThat(second.getStatus()).isEqualTo(OfferStatus.DRAFT);
     }
 
+    @Test
+    @DisplayName("withdrawing the only sent offer returns the project OFFERED -> DRAFT (bug item 32)")
+    void withdrawOfSentOfferReopensProject() {
+        Fixture f = createFixture(EstimateStatus.PRICED, null);
+        OfferEntity offer = offerService.prepareOffer(f.projectId);
+        setProjectStatus(f.projectId, ProjectStatus.READY_TO_OFFER);
+        authenticateAdmin();
+        offerService.send(offer.getId());
+        assertThat(projectStatusOf(f.projectId)).isEqualTo(ProjectStatus.OFFERED);
+
+        offerService.withdraw(offer.getId());
+
+        assertThat(projectStatusOf(f.projectId))
+                .as("no offer is out with the client, so the estimate must be editable again")
+                .isEqualTo(ProjectStatus.DRAFT);
+    }
+
     // =====================================================================================
     // send: DRAFT -> SENT, project READY_TO_OFFER -> OFFERED, visibility ON_APPROVAL (R3.2/R17.6)
     // =====================================================================================
@@ -476,6 +493,10 @@ class OfferServiceIntegrationTest {
     }
 
     /** Sets the project's status directly (to stage it at READY_TO_OFFER before a send). */
+    private ProjectStatus projectStatusOf(Long projectId) {
+        return tx().execute(status -> projectDao.findById(projectId).orElseThrow().getStatus());
+    }
+
     private void setProjectStatus(Long projectId, ProjectStatus projectStatus) {
         tx().executeWithoutResult(status -> {
             ProjectEntity project = projectDao.findById(projectId).orElseThrow();

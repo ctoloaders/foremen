@@ -472,3 +472,27 @@ Screen URL: https://dev.foremen.eu/projects/32/pricing and https://dev.foremen.e
 
 - **Wave 1 (parallel):** 1, 2, 3, 4, 5, 6, 7
 - **Wave 2:** V6
+
+## Round 7 (2026-12-22)
+
+Screen URL: https://dev.foremen.eu/projects/13/estimate, /projects/13/pricing, /projects/30/pricing
+
+- [x] 32. After the active offer is withdrawn the estimate is editable again, and the project is not left in OFFERED (item 32)
+  - Result: withdraw/reject return OFFERED/READY_TO_OFFER to DRAFT when no offer is out with the client; integration test passes; changeset 430 repairs stuck projects
+  - Triage: observed, the manager withdrew the active offer on project 13, the status stayed OFFERED and the estimate hint "Kosztorys można edytować tylko w wersji roboczej" remains. Cause: `OfferService.withdraw` moves the offer to WITHDRAWN but never moves the project back, and `EstimateTab` is editable only when `project.status === 'DRAFT'`. Expected: when no offer of the project is in a sent state (SENT / OFFERED), the project returns from OFFERED (and READY_TO_OFFER) to DRAFT, so the estimate is editable and the status shows the truth. Rule: withdraw / reject of the last active offer -> `OFFERED -> DRAFT` (an APPROVED project is not touched). Layer: backend (`OfferService`, a status transition `OFFERED -> DRAFT` in the status machine and `ProjectStatus` rules), frontend only reads the status. Existing stuck projects (OFFERED with no active offer, e.g. #13) need a one-off fix: a changeset or an admin repair endpoint (default: changeset).
+  - _Requirements: FOR-05-07 (offer lifecycle), FOR-05-03 (estimate edit rule)_
+  - _Depends on: none_
+- [~] 33. The offer summary explains where net, VAT, gross and labour come from (item 33)
+  - Result: breakdown and hover hints built, typecheck and tests pass; not browser-checked
+  - Triage: observed, `offer-summary` shows "Netto / VAT / Brutto" and (staff) the labour comparison with no indication of how the numbers are built. Expected: (a) a breakdown under the totals: labour net, materials net, discounts / margins, net total, VAT per rate (8 % / 23 %), gross; (b) a hover / info popover on each figure saying its source ("suma pozycji kosztorysu", "pakiet START: marża X%", "VAT 8% od robocizny"); (c) the labour comparison labelled as "robocizna wg cennika" vs "po korekcie". Layer: frontend + the offer totals DTO (needs the per-component amounts; the snapshot builder already has them, `OfferSnapshotBuilder`). Open question: which of these numbers did you find unclear (all four?) and is a breakdown by labour / materials what you expect? Defaults as above.
+  - _Requirements: FOR-05-07 (offer totals)_
+  - _Depends on: none_
+- [ ] V7. Validate Round 7 in the browser
+  - _Depends on: 32, 33_
+
+## Parallel execution plan (waves) - Round 7
+
+- **Wave 1 (parallel):** 32 (backend status), 33 (summary breakdown) - different files.
+- **Wave 2:** V7.
+
+Note: the recorded 401s are an expired session and the gdrive 404s are the normal "no import" answer; they are not part of these items.

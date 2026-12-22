@@ -509,6 +509,19 @@ class MergeFieldResolverTest {
         }
 
         @Test
+        @DisplayName("FOR-04-13 bug-report R5 #36: the rooms' floor area sum wins over a typed project area")
+        void usableAreaPrefersTheRoomsSum() {
+            ProjectEntity project = new ProjectEntity();
+            project.setArea(new BigDecimal("99.00"));
+            MergeContext ctx = MergeContext.builder()
+                    .document(bareDocument())
+                    .project(project)
+                    .rooms(List.of(room(new BigDecimal("30.00")), room(new BigDecimal("42.50"))))
+                    .build();
+            assertThat(resolver.resolve(PropertyResolver.TOKEN_USABLE_AREA, ctx)).isEqualTo("72.50");
+        }
+
+        @Test
         @DisplayName("resolves null works address when the project is absent")
         void unresolvedWorksAddressWithoutProject() {
             MergeContext ctx = emptyContext();

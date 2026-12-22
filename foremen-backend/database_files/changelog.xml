@@ -1153,4 +1153,6 @@
     <include file="database_files/changesets/428-create-package-material-fundings.xml"/>
     <!-- FOR-11-08 task 1.2 (R7.2): notification.position.packageFunded template. -->
     <include file="database_files/changesets/429-seed-package-funded-message-template.xml"/>
+    <!-- FOR-05-07 bug #32: projects stuck in OFFERED without an active offer return to DRAFT. -->
+    <include file="database_files/changesets/430-repair-offered-projects-without-active-offer.xml"/>
 </databaseChangeLog>

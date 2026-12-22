@@ -24,6 +24,7 @@ import com.foremen.dao.model.UserEntity;
 import com.foremen.dao.model.WorkItemEntity;
 import com.foremen.dao.model.WorkReportEntity;
 import com.foremen.dao.model.WorkerTypeEntity;
+import com.foremen.exception.ForemenApiException;
 import com.foremen.mapper.ServiceToDaoMapper;
 import com.foremen.service.ProjectAccessCache;
 import com.foremen.service.ProjectScopedService;
@@ -185,41 +186,13 @@ public class WorkerCostService
             if (report == null) {
                 continue;
             }
-            UserEntity worker = report.getWorker();
-            Long workerId = worker == null ? null : worker.getId();
-            String workerName = worker == null ? null : worker.getName();
-            WorkItemEntity workItem = report.getWorkItem();
-            Long workItemId = workItem == null ? null : workItem.getId();
-            String workItemName = workItem == null ? null : workItemName(workItem, ru);
-
-            WorkerProfile profile = workerId == null ? null : profilesById.get(workerId);
-            ResolvedTier resolved = WorkerProfile.resolve(profile, baseType);
-            String tierName = resolved.baseTierFallback()
-                    ? baseTierName
-                    : activeTypeName(profile.workerType(), ru);
-            BigDecimal seniorityPct = profile == null ? BigDecimal.ZERO : profile.seniorityPct();
-
-            BigDecimal rate = report.payrollBase();   // FOR-04-11: internal price else client price
-            BigDecimal quantity = report.getTotalQuantity();
-            BigDecimal unitServiceCost =
-                    WorkerCostDerivation.unitServiceCost(rate, resolved.tier(), baseTier);
-            BigDecimal costValue =
-                    WorkerCostDerivation.costValue(rate, resolved.tier(), baseTier, quantity);
-
-            lines.add(new WorkerCostLineDto(
-                    report.getId(),
-                    workerId,
-                    workerName,
-                    workItemId,
-                    workItemName,
-                    resolved.workerTypeId(),
-                    tierName,
-                    resolved.baseTierFallback(),
-                    seniorityPct,
-                    rate,
-                    quantity,
-                    unitServiceCost,
-                    costValue));
+            WorkerCostLineDto line = buildLine(report, profilesById, baseType, baseTier, baseTierName, ru);
+            lines.add(line);
+            Long workerId = line.workerId();
+            String workerName = line.workerName();
+            Long workItemId = line.workItemId();
+            String workItemName = line.workItemName();
+            BigDecimal costValue = line.costValue();
 
             // Fold the aggregates — a report whose cost is unavailable is excluded from every sum
             // (R3.4), so it never contributes a fabricated zero.
@@ -230,6 +203,89 @@ public class WorkerCostService
         }
 
         return new WorkerCostReadModelDto(projectId, lines, byWorker.toList(), byWorkItem.toList());
+    }
+
+    /** Builds the cost line of one report (any status) from pre-resolved lookups. */
+    private WorkerCostLineDto buildLine(WorkReportEntity report,
+                                        Map<Long, WorkerProfile> profilesById,
+                                        WorkerTypeEntity baseType,
+                                        WorkerTypeTier baseTier,
+                                        String baseTierName,
+                                        boolean ru) {
+        UserEntity worker = report.getWorker();
+        Long workerId = worker == null ? null : worker.getId();
+        String workerName = worker == null ? null : worker.getName();
+        WorkItemEntity workItem = report.getWorkItem();
+        Long workItemId = workItem == null ? null : workItem.getId();
+        String workItemName = workItem == null ? null : workItemName(workItem, ru);
+
+        WorkerProfile profile = workerId == null ? null : profilesById.get(workerId);
+        ResolvedTier resolved = WorkerProfile.resolve(profile, baseType);
+        String tierName = resolved.baseTierFallback()
+                ? baseTierName
+                : activeTypeName(profile.workerType(), ru);
+        BigDecimal seniorityPct = profile == null ? BigDecimal.ZERO : profile.seniorityPct();
+
+        BigDecimal rate = report.payrollBase();   // FOR-04-11: internal price else client price
+        BigDecimal quantity = report.getTotalQuantity();
+        BigDecimal unitServiceCost =
+                WorkerCostDerivation.unitServiceCost(rate, resolved.tier(), baseTier);
+        BigDecimal costValue =
+                WorkerCostDerivation.costValue(rate, resolved.tier(), baseTier, quantity);
+
+        return new WorkerCostLineDto(
+                report.getId(),
+                workerId,
+                workerName,
+                workItemId,
+                workItemName,
+                resolved.workerTypeId(),
+                tierName,
+                resolved.baseTierFallback(),
+                seniorityPct,
+                rate,
+                quantity,
+                unitServiceCost,
+                costValue);
+    }
+
+    /**
+     * The payout of one report for the review screen (any status, not only APPROVED): the worker type,
+     * the work-item rate, the seniority and the unit and total pay. Restricted to ADMIN, MANAGER and
+     * FINANCIER, because it shows what the worker earns.
+     */
+    @Transactional(readOnly = true)
+    public WorkerCostLineDto lineForReport(Long reportId) {
+        assertProjectAccess(reportId);
+        if (!callerMaySeeWorkerPay()) {
+            throw new ForemenApiException(org.springframework.http.HttpStatus.FORBIDDEN, "error.workReport.access.notOwner");
+        }
+        WorkReportEntity report = workReportDao.findById(reportId)
+                .orElseThrow(() -> new ForemenApiException(org.springframework.http.HttpStatus.NOT_FOUND, "error.entity.not.found", reportId));
+        boolean ru = isRussianLocale();
+        WorkerTypeEntity baseType = findBaseType();
+        WorkerTypeTier baseTier = baseType == null ? null : WorkerTypeTier.base(baseType.getTierPct());
+        String baseTierName = baseType == null ? null : workerTypeName(baseType, ru);
+        Long workerId = report.getWorker() == null ? null : report.getWorker().getId();
+        Map<Long, WorkerProfile> profiles = workerProfilesById(workerId == null ? List.of() : List.of(workerId));
+        return buildLine(report, profiles, baseType, baseTier, baseTierName, ru);
+    }
+
+    private static final Set<String> PAY_VISIBLE_ROLES = Set.of("ADMIN", "MANAGER", "FINANCIER");
+
+    private static boolean callerMaySeeWorkerPay() {
+        org.springframework.security.core.Authentication auth =
+                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated()) {
+            return false;
+        }
+        for (org.springframework.security.core.GrantedAuthority ga : auth.getAuthorities()) {
+            String a = ga.getAuthority();
+            if (a != null && PAY_VISIBLE_ROLES.contains(a.startsWith("ROLE_") ? a.substring(5) : a)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

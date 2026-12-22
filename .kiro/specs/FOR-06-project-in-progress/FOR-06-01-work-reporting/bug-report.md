@@ -330,3 +330,38 @@ User decisions: a manager may create a report; the page is embedded in the shell
 - 2: the matrix is ordered like the catalog: categories by `orderNo`, works by localized name. Unit tests pass; not compared on screen.
 - 3: `/work-reports/new` renders inside the app shell at any width. Browser: side menu and top bar stay, "Złóż raport" with the project picker.
 - V6 stays open.
+
+## Round 7 (2026-12-22)
+
+Screen URL: https://dev.foremen.eu/projects/35/workReporting, /projects/36/workReporting, /projects/36/planActual
+
+- [x] 21. Pagination on the work reports list, remembered per user (item 21)
+  - Result: confirmed in the browser: pagination bar, page size 10 kept after reload (localStorage per user and project)
+  - Triage: observed, `work-reporting-panel` loads the whole list (no page controls). Expected, the shared `DataTable` pagination (page size 10 / 25 / 50) with the page, page size, filters and sort kept in `localStorage` (the table state of FOR-02-06t R9), so a reload returns to the same view. Layer: frontend (check that `GET /api/work-reports` already takes `page`/`size`/`sort`). Suspect: `project-execution/work-reporting/WorkReportingPanel.tsx` (a hand-made list; move it onto `DataTable` or add `TablePagination` + the table-state hook).
+  - _Requirements: FOR-06-01 (reports list), FOR-02-06t R9_
+  - _Depends on: none_
+- [~] 22. "Popraw" (Fix) button next to Approve / Reject of a pending report, for ADMIN, FOREMAN and MANAGER (item 22)
+  - Result: "Popraw" button and correction dialog covered by a unit test; not browser-checked, the local data has no pending plan/actual category. The PUT /api/work-reports/{id} path is unchanged
+  - Triage: observed, a pending report in the plan / actual dialog (`plan-actual-pending-item` in `PendingReportsDialog.tsx`) has only "Zatwierdź" / "Odrzuć". Expected, a third button "Popraw" for ADMIN, FOREMAN and MANAGER (permission `WORK_REPORTS` UPDATE) that opens the same correction form as the report review (volumes per line, quantity or percent), saves the corrected volumes and keeps the report pending (approval stays a separate click). Layer: both: check that `PUT /api/work-reports/{id}` accepts a manager correction of a SUBMITTED report and records who corrected (audit). Suspect: `PendingReportsDialog.tsx`, `WorkReportReview.tsx` (reuse its edit form), `WorkReportService.update`.
+  - _Requirements: FOR-06-01 (review and correction)_
+  - _Depends on: none_
+- [x] 23. Column "% done" in the report lines table, computed in both directions (item 23)
+  - Result: confirmed in the browser: "% wykonania" column (25 %, 60 %)
+  - Triage: observed, the lines table of a report shows "Tryb" (mode) and the entered value only. Expected, one more column "% wykonania" next to the quantity: a line entered as percent shows the percent and the computed quantity; a line entered as quantity shows the quantity and the computed percent (quantity / planned quantity of the work item in that room). Layer: frontend (the planned quantity is on the line or the plan-actual read; add it to the report DTO if missing). Suspect: the lines table next to the "Tryb" header in `WorkReportReview.tsx` / `WorkReportForm`.
+  - _Requirements: FOR-06-01 (report lines)_
+  - _Depends on: none_
+- [x] 24. "Payout to the worker" price in the review (calculated by the worker type), with hover info (item 24)
+  - Result: confirmed in the browser: "Do wypłaty" 328.00 with hover (worker, type, rate, seniority); API endpoint limited to ADMIN/MANAGER/FINANCIER
+  - Triage: observed, `work-report-review-body` shows client unit price ("Cena jedn. klienta") only. Expected, a field "Do wypłaty" with the amount the worker earns for the line, calculated from his worker type rate (FOR-06-10 worker cost rates: piece rate / hourly / percent of the client price) and the approved quantity; hovering shows the worker type, the rate and the formula. Visible only to roles that may see worker costs (ADMIN, MANAGER, FINANCIER). The request text ends after "…o typie robotnika i": please confirm what the hover should also show (my default: worker name, worker type, rate, and the seniority supplement). Layer: both: a read-model field `workerPayout` computed server-side (never in the client view).
+  - _Requirements: FOR-06-01 (review), FOR-06-10 (worker cost rates)_
+  - _Depends on: none_
+- [ ] V7. Validate Round 7 in the browser
+  - _Depends on: 21, 22, 23, 24_
+
+## Parallel execution plan (waves) - Round 7
+
+- **Wave 1 (parallel):** 21, 22, 23 - different components (22 reuses the review form of 23's file: do 23 first if both are in `WorkReportReview.tsx`).
+- **Wave 2:** 24 (adds a field to the same review body and the DTO).
+- **Wave 3:** V7.
+
+Note: the recorded 401s are an expired session and the gdrive 404s are the normal "no import" answer; they are not part of these items.

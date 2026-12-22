@@ -74,15 +74,23 @@ public final class ScheduleRowDerivation {
                             Comparator.nullsLast(Comparator.naturalOrder()));
 
     /**
-     * Orders rows by {@code WorkCategory.orderNo} ascending (a {@code null} {@code orderNo} sorts
+     * Orders rows with the finishing-electrics category last, then by {@code WorkCategory.orderNo} ascending (a {@code null} {@code orderNo} sorts
      * last) and then by work category id ascending (a {@code null} id sorts last).
      */
     private static final Comparator<RowSource> ROW_ORDER =
-            Comparator.<RowSource, Integer>comparing(
+            Comparator.<RowSource, Boolean>comparing(row -> isAlwaysLast(row.category()))
+                    .thenComparing(
                             row -> row.category().getOrderNo(),
                             Comparator.nullsLast(Comparator.naturalOrder()))
                     .thenComparing(row -> row.category().getId(),
                             Comparator.nullsLast(Comparator.naturalOrder()));
+
+    /** Code of the finishing-electrics category, always scheduled after every other category. */
+    static final String ALWAYS_LAST_CATEGORY_CODE = "ELECTRICAL_FINISH";
+
+    private static boolean isAlwaysLast(WorkCategoryEntity category) {
+        return category != null && ALWAYS_LAST_CATEGORY_CODE.equals(category.getCode());
+    }
 
     /**
      * Derives the ordered {@code Schedule_Row} skeleton from a project's estimate lines.

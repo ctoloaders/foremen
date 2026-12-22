@@ -244,6 +244,21 @@ public class ProcurementDocumentService
         return readFields.toReadModel(entity);
     }
 
+    /** What the document viewer needs besides the URLs: the stored file type and whether processed equals raw. */
+    public record ImageMeta(String sourceMimeType, boolean processedSameAsRaw) {
+    }
+
+    /** Image metadata of one document, under the same project-scope guard as {@link #findById}. */
+    @Transactional(readOnly = true)
+    public ImageMeta imageMeta(Long id) {
+        assertProjectAccess(id);
+        ProcurementDocumentEntity entity = documentDao.findById(id)
+                .orElseThrow(() -> new ForemenApiException(HttpStatus.NOT_FOUND, NOT_FOUND_MESSAGE, id));
+        boolean same = entity.getProcessedObjectKey() != null
+                && entity.getProcessedObjectKey().equals(entity.getRawObjectKey());
+        return new ImageMeta(entity.getSourceMimeType(), same);
+    }
+
     /**
      * Amendment A1 (R16.1) — the lightweight status read the client polls while a document is
      * processing. Resolves ONLY the lifecycle fields ({@code status} + {@code failureReason}) under

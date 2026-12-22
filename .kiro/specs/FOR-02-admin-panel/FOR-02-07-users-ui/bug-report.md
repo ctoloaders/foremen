@@ -325,3 +325,21 @@ dev value for validation. This is unrelated to the bugfixes and was not committe
 
 - **Wave 1:** 8 — single shared-component CSS/handler fix.
 - **Wave 2:** V4 — browser validation; depends on 8.
+
+## Round 5 (2026-12-22)
+
+Screen URL: https://dev.foremen.eu/users (user form)
+
+- [ ] 26. The optional phone field accepts being empty (item 26)
+  - Triage: observed, the form shows "Expected string, received null" under the second field of the first row. The phone field (`PhoneInput`, `react-phone-number-input`) returns `null` / `undefined` when it is cleared, but `phoneSchema` is `z.string().optional().or(z.literal(''))`, which rejects `null`. Expected, an empty phone is valid and is saved as no phone. Layer: frontend. Fix: `phoneSchema` accepts `null` (`z.string().nullish()`), the form maps null to '' / null on submit (`phone: values.phone || null` already). Also check the other optional string fields of the form for the same null. Test: clearing the phone and saving.
+  - _Requirements: FOR-02-07 (user form)_
+  - _Depends on: none_
+- [ ] V5. Validate Round 5 in the browser
+  - _Depends on: 26_
+
+## Parallel execution plan (waves) - Round 5
+
+- **Wave 1:** 26.
+- **Wave 2:** V5.
+
+Note: the recorded 401s are an expired session and the gdrive 404s are the normal "no import" answer; they are not part of these items.

@@ -291,7 +291,9 @@ public class ProcurementDocumentController {
     @RequiresPermission(resource = RESOURCE, operation = READ)
     public ResponseEntity<ProcurementDocumentImagesResponse> images(@PathVariable Long id) {
         ProcurementDocumentServiceExtendedModel model = service.findById(id);
+        ProcurementDocumentService.ImageMeta meta = service.imageMeta(id);
         return ResponseEntity.ok(new ProcurementDocumentImagesResponse(
-                model.getId(), model.getRawImageUrl(), model.getProcessedImageUrl()));
+                model.getId(), model.getRawImageUrl(), model.getProcessedImageUrl(),
+                meta.sourceMimeType(), meta.processedSameAsRaw()));
     }
 }

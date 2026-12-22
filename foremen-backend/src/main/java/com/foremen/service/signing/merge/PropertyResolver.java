@@ -15,7 +15,7 @@ import com.foremen.dao.model.RoomEntity;
  *   <caption>Supported tokens</caption>
  *   <tr><th>Token</th><th>Source</th></tr>
  *   <tr><td>{@code {property.worksAddress}}</td><td>address of works — the project address</td></tr>
- *   <tr><td>{@code {property.usableArea}}</td><td>usable area — the project area, falling back to the sum of the project rooms' floor areas</td></tr>
+ *   <tr><td>{@code {property.usableArea}}</td><td>usable area — the sum of the project rooms' floor areas, falling back to the project area</td></tr>
  * </table>
  *
  * <p>The works address resolves to the project's formatted address (then its plain address); the
@@ -54,9 +54,8 @@ public class PropertyResolver implements MergeFieldResolver {
 
     private static String usableArea(MergeContext ctx) {
         ProjectEntity project = ctx.project();
-        if (project != null && isPositive(project.getArea())) {
-            return project.getArea().toPlainString();
-        }
+        // FOR-04-13 bug-report R5 #36: the project area is optional; when the project has rooms with a floor area
+        // the contract uses their sum, the typed project area is only the fallback.
         BigDecimal roomsTotal = BigDecimal.ZERO;
         boolean anyRoomArea = false;
         for (RoomEntity room : ctx.rooms()) {
@@ -66,7 +65,10 @@ public class PropertyResolver implements MergeFieldResolver {
                 anyRoomArea = true;
             }
         }
-        return anyRoomArea ? roomsTotal.toPlainString() : null;
+        if (anyRoomArea && isPositive(roomsTotal)) {
+            return roomsTotal.toPlainString();
+        }
+        return project != null && isPositive(project.getArea()) ? project.getArea().toPlainString() : null;
     }
 
     private static boolean isPositive(BigDecimal value) {

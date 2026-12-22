@@ -81,3 +81,22 @@ Screen URL: https://dev.foremen.eu/projects/32/rooms
 
 - **Wave 1 (parallel):** 1
 - **Wave 2:** V3
+
+## Round 4 (2026-12-22)
+
+Screen URL: https://dev.foremen.eu/projects/30/pricing (offer) and the estimate tab
+
+- [x] 34. No AI badges anywhere for the CLIENT role (item 34)
+  - Result: shared guard useIsClient in both AiBadge components, test passes; client DTO has no AI fields
+  - Triage: observed, `offer-ai-badge-11` (`AiBadge`) is visible to the logged-in role in the offer; the request is that a CLIENT never sees an AI marker, in the offer or the estimate. `OfferCard` already hides the offer badge and report for `isClient`, so the leak is elsewhere: audit every AI marker (`AiBadge` in `project-offer` and `rooms/autoimport`, AI chips on estimate rows, "AI" text in tooltips, `aiGenerated` fields in client DTOs). Expected, none of them rendered for CLIENT, and the client API does not carry `aiGenerated` / `aiReport` either. Layer: both: frontend guard in one shared place (`useIsClient` in `AiBadge`) plus a server-side check that the client offer DTO omits AI fields (contract test). Please say which exact screen showed the badge to a client (the reported element is in the staff view, `offer-ai-badge-11`).
+  - _Requirements: FOR-05-04 R14 (AI warning), FOR-05-07 (client offer view)_
+  - _Depends on: none_
+- [ ] V4. Validate Round 4 in the browser
+  - _Depends on: 34_
+
+## Parallel execution plan (waves) - Round 4
+
+- **Wave 1:** 34.
+- **Wave 2:** V4.
+
+Note: the recorded 401s are an expired session and the gdrive 404s are the normal "no import" answer; they are not part of these items.

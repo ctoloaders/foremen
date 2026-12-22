@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.foremen.config.security.PermissionOperation;
 import com.foremen.config.security.PermissionResource;
+import com.foremen.service.workercost.WorkerCostLineDto;
 import com.foremen.service.workercost.WorkerCostReadModelDto;
 import com.foremen.service.workercost.WorkerCostService;
 
@@ -69,5 +70,15 @@ public class WorkerCostController {
     @PermissionOperation(READ)
     public ResponseEntity<WorkerCostReadModelDto> workerCosts(@PathVariable Long projectId) {
         return ResponseEntity.ok(workerCostService.costForProject(projectId));
+    }
+
+    /**
+     * The worker payout of one report (any status) for the review screen. {@code WORK_REPORTS} READ plus
+     * a role check (ADMIN, MANAGER, FINANCIER) in the service.
+     */
+    @GetMapping("/{projectId}/worker-costs/reports/{reportId}")
+    @PermissionOperation(READ)
+    public ResponseEntity<WorkerCostLineDto> workerPayout(@PathVariable Long projectId, @PathVariable Long reportId) {
+        return ResponseEntity.ok(workerCostService.lineForReport(reportId));
     }
 }

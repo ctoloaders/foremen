@@ -203,3 +203,42 @@ Fix applied on dev: granted `roles/secretmanager.viewer` on the single secret `f
 ## Dev validation (2026-11-27, after deploy of root `3f2cf7b` and frontend `7012e3f`)
 
 - Browser, MANAGER, `/projects` → new project form → address field, typed "Jana Kazimierza": `GET /api/addresses/autocomplete` 200 with 4 suggestions (Warsaw, Gdynia, Szczecin, Nieporęt); picking the first one called `GET /api/addresses/details` 200 and filled "Jana Kazimierza, Warszawa, Poland". ✅
+
+## Round 5 (2026-12-22)
+
+Screen URL: https://dev.foremen.eu/projects (list, create / edit sheet) and the workspace header
+
+- [ ] 25. All project statuses have PL / RU labels; the workspace header shows no raw keys (item 25)
+  - Triage: observed, `projects.status.OFFERED` is shown as a raw key. Cause: the enum has eight statuses (DRAFT, READY_TO_OFFER, OFFERED, APPROVED, ACTIVE, ON_HOLD, COMPLETED, CANCELLED) but `pl.json` / `ru.json` `projects.status` holds only five (READY_TO_OFFER, OFFERED, APPROVED are missing). Expected, all eight present in both languages (PL: Gotowy do oferty / Oferta wysłana / Zatwierdzony; RU: Готов к оферте / Оферта отправлена / Утверждён). Layer: frontend. Also grep every other `*.status.<ENUM>` family for missing keys (a parity test over the backend enums prevents the next one), as requested ("check and fix all statuses").
+  - _Requirements: FOR-04-13 (project status)_
+  - _Depends on: none_
+- [ ] 27. The projects list status column is translated (item 27)
+  - Triage: observed, the list shows `projects.status.OFFERED` raw. Same cause and fix as #25 (`ProjectStatusBadge`, the status filter options).
+  - _Requirements: FOR-04-13 (list)_
+  - _Depends on: 25_
+- [ ] 28. The project form shows the clients already attached to the project (item 28)
+  - Triage: observed, in edit mode the "Klient" picker (`aria-label="Klient"`, "Wybierz klienta") is empty although the project has clients. Expected, the attached clients (one or several, from `project.clients`) are listed as chips and can be removed or added. Layer: frontend (prefill in `ProjectFormSheet.tsx` from `projectData.clients`; the read already returns them for staff). Check that saving without touching the picker does not drop the clients.
+  - _Requirements: FOR-04-13 (project form), FOR-05-09 (team)_
+  - _Depends on: none_
+- [ ] 29. Opening a project for edit keeps its status (item 29)
+  - Triage: observed risk, confirmed by reading the code: the status `<select id="project-status">` lists `PROJECT_STATUSES`, and the form default is `DRAFT`; for a project in READY_TO_OFFER / OFFERED / APPROVED the option labels are raw keys (#25), and if the list lacks a status the browser shows the first option, so saving would silently change the status. Expected, the select always shows and keeps the project's real status; the three offer stages are shown (read-only, because the offer flow owns them) and never selectable by hand. Layer: frontend (`ProjectFormSheet.tsx`, `project-schema.ts`); server: reject a manual jump into / out of the offer stages (409) if it does not already.
+  - _Requirements: FOR-04-13 (status), FOR-05-07 (status owner)_
+  - _Depends on: 25_
+- [ ] 30. Google Places lookup only on explicit typing / focus (item 30)
+  - Triage: observed, `GoogleAddressAutocomplete.tsx` debounces `value` and calls `GET /api/addresses/autocomplete` on every change of `value`, including the prefill when a project is opened, so a lookup fires without the user touching the field. Expected, the search runs only after the user types in the field (input event) or focuses it with a changed text; prefilled or programmatic values never search. Layer: frontend (track `userTyped` set in `onChange`; skip the effect otherwise).
+  - _Requirements: FOR-04-13 (address)_
+  - _Depends on: none_
+- [ ] 36. Project area is optional and later computed from the rooms (item 36)
+  - Triage: observed, the "Powierzchnia" field rejects an empty value (`z.coerce.number()` turns "" into 0, which fails `min(0.01)`). Expected, optional: empty is allowed. When the project has rooms the area is computed as the sum of the room areas (read-only hint "z pomieszczeń"), and the contract uses that value. Layer: both: frontend schema (empty -> null); backend derives `area` from rooms when null and the project has rooms (FOR-05-02 rooms), and the contract merge field reads the derived value (FOR-05-08 `PropertyResolver`). Open question: if both a typed area and room areas exist, which wins (default: the room sum, the typed value is only a fallback).
+  - _Requirements: FOR-04-13 (area), FOR-05-02 (rooms), FOR-05-08 (contract)_
+  - _Depends on: none_
+- [ ] V5. Validate Round 5 in the browser
+  - _Depends on: 25, 27, 28, 29, 30, 36_
+
+## Parallel execution plan (waves) - Round 5
+
+- **Wave 1 (parallel):** 25, 28, 30, 36 - different files (25 is locale files only).
+- **Wave 2:** 27, 29 - depend on the status labels of 25.
+- **Wave 3:** V5.
+
+Note: the recorded 401s are an expired session and the gdrive 404s are the normal "no import" answer; they are not part of these items.

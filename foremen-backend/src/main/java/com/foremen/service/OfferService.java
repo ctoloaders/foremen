@@ -800,6 +800,7 @@ public class OfferService
         transitionStatus(offer, OfferAction.WITHDRAW);
         offerDao.save(offer);
         entityManager.flush();
+        reopenProjectWhenNoActiveOffer(offer);
         return offer;
     }
 
@@ -809,8 +810,8 @@ public class OfferService
      * Rejects a {@code SENT}/{@code COUNTERED} offer on behalf of the CLIENT, transitioning it
      * {@code → REJECTED} (R3.6). The transition (and the acting-role gate) is validated by
      * {@link OfferStatusMachine}, which rejects an illegal triple — including any exit from a terminal
-     * state — with 409 {@code error.offer.illegal.transition}. The project status is left unchanged (a
-     * rejected offer does not itself move the project out of {@code OFFERED}).
+     * state — with 409 {@code error.offer.illegal.transition}. When no other offer of the project is
+     * still out with the client, the project returns to {@code DRAFT} so the estimate can be edited.
      *
      * @param offerId the offer to reject
      * @return the updated offer entity
@@ -822,6 +823,7 @@ public class OfferService
         transitionStatus(offer, OfferAction.REJECT);
         offerDao.save(offer);
         entityManager.flush();
+        reopenProjectWhenNoActiveOffer(offer);
         return offer;
     }
 
@@ -1251,6 +1253,30 @@ public class OfferService
      */
     public void transitionOfferStatus(OfferEntity offer, OfferAction action) {
         transitionStatus(offer, action);
+    }
+
+    /** Offer states in which an offer is out with the client (the project must stay OFFERED). */
+    private static final Set<OfferStatus> OUT_WITH_CLIENT =
+            Set.of(OfferStatus.SENT, OfferStatus.CHANGES_REQUESTED, OfferStatus.COUNTERED);
+
+    /**
+     * After a withdraw or reject: when the project is {@code OFFERED} / {@code READY_TO_OFFER} and no
+     * offer of it is still out with the client, the project returns to {@code DRAFT} (the estimate is
+     * editable again and the status shows the truth). An approved project is never touched.
+     */
+    private void reopenProjectWhenNoActiveOffer(OfferEntity offer) {
+        ProjectEntity project = offer.getProject();
+        if (project == null
+                || (project.getStatus() != ProjectStatus.OFFERED
+                        && project.getStatus() != ProjectStatus.READY_TO_OFFER)) {
+            return;
+        }
+        List<OfferEntity> all = offerDao.findByProjectIdOrderByIdAsc(project.getId());
+        boolean anyOut = all != null && all.stream()
+                .anyMatch(o -> o.getStatus() != null && OUT_WITH_CLIENT.contains(o.getStatus()));
+        if (!anyOut) {
+            project.setStatus(ProjectStatus.DRAFT);
+        }
     }
 
     /**
