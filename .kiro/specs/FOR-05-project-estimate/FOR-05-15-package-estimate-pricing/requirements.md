@@ -235,3 +235,24 @@ Notification templates (`message_templates`):
 |---|---|---|
 | `notification.position.clientAdded` | Klient dodał zatwierdzony materiał: {material} | Клиент добавил согласованный материал: {material} |
 | `notification.position.clientReplaced` | Klient zamienił {oldMaterial} na {newMaterial} | Клиент заменил {oldMaterial} на {newMaterial} |
+
+### Requirement 9: Material images on the client choice screen (amendment 2026-12-22)
+
+**User Story:** As a client, I want to see what the chosen and the offered materials look like.
+
+#### Acceptance Criteria
+
+1. WHEN a finishing row of the client choice screen (offer page and approvals page before `ACTIVE`) has a
+   chosen material, THE row SHALL show the material's thumbnail at its left edge, at the row height. A row
+   without a chosen material SHALL keep an empty slot of the same width.
+2. WHEN the client opens the material picker of a row, THE picker SHALL show a thumbnail before each option,
+   package rows included. THE client catalog endpoint SHALL return the option's `photoUrl`.
+3. WHEN the client clicks a thumbnail (row or package choice round option), THE UI SHALL open the full
+   image in a dialog.
+4. WHEN a material has no photo or the image fails to load, THE UI SHALL show a "no photo" icon instead.
+5. No notification is emitted. New UI keys:
+
+| Key | PL | RU |
+|---|---|---|
+| `offer.finishing.openImage` | Powiększ zdjęcie | Открыть фото |
+| `offer.finishing.noImage` | Brak zdjęcia | Нет фото |

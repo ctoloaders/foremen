@@ -86,6 +86,18 @@
 - [x] 8. Checkpoint: run the affected test classes, build the local stack, run test-cases.md
   - Done 2026-12-21: 3 browser runs, report `docs/e2e-reports/2026-12-21-package-specs/report.md` (run 3: 12/12 cases pass, TC-05 step 1 and TC-10 step 2 have no UI path).
 
+- [x] 9. Amendment 2026-12-22: material images on the client choice screen
+- [x] 9.1 Backend: `photoUrl` on the client catalog options
+  - `ClientFinishingCatalogService.Option.photoUrl` via `ImageStorage.toCdnUrl`; `ClientFinishingCatalogServiceTest`.
+  - _Requirements: 9.2_
+- [x] 9.2 Frontend: row thumbnail with full-image dialog, picker thumbnails, package choice round preview
+  - `MaterialImageThumb`, `AsyncEntitySelect.imageField` (+ `useReferenceOptions.imageField`),
+    `OfferFinishingChoice`, `PackageChoiceList`; PL/RU keys; `MaterialImageThumb.test.tsx`.
+  - _Requirements: 9.1, 9.3, 9.4, 9.5_
+- [x] 9.3 Browser check of TC-11 on the local stack
+  - Runs 6-7 (report section "Картинки материалов на экране выбора"); N14 fixed: offer images use signed URLs.
+  - _Requirements: 9.1-9.4_
+
 ## Task Dependency Graph
 
 ```json
@@ -100,7 +112,9 @@
     { "id": 6, "tasks": ["4.4", "6.1", "6.2", "6.4"] },
     { "id": 7, "tasks": ["6.3"] },
     { "id": 8, "tasks": ["6.5", "7"] },
-    { "id": 9, "tasks": ["8"] }
+    { "id": 9, "tasks": ["8", "9.1"] },
+    { "id": 10, "tasks": ["9.2"] },
+    { "id": 11, "tasks": ["9.3"] }
   ]
 }
 ```

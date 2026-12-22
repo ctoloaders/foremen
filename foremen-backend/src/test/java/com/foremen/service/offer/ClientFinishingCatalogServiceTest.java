@@ -36,7 +36,8 @@ import jakarta.persistence.TypedQuery;
 class ClientFinishingCatalogServiceTest {
 
     private final EntityManager em = mock(EntityManager.class);
-    private final ClientFinishingCatalogService service = new ClientFinishingCatalogService(em);
+    private final com.foremen.service.image.ImageStorage imageStorage = mock(com.foremen.service.image.ImageStorage.class);
+    private final ClientFinishingCatalogService service = new ClientFinishingCatalogService(em, imageStorage);
     private OfferEntity offer;
     private FinishingMaterialEntity product;
 
@@ -111,6 +112,17 @@ class ClientFinishingCatalogServiceTest {
         row(2L, false, 100L);
         ClientFinishingCatalogService.OptionPage page = service.page(7L, 2L, null, 0, 20, Locale.ENGLISH);
         assertThat(page.content().get(0).retailNet()).isEqualByComparingTo("52.30");
+    }
+
+    @Test
+    @DisplayName("R9.2: every option carries the resolved photo URL for the picker thumbnail, package rows included")
+    void optionsCarryThePhotoUrl() {
+        product.setPhoto("materials/70.jpg");
+        when(imageStorage.readableUrl("materials/70.jpg")).thenReturn("https://cdn.test/materials/70.jpg");
+        row(3L, true, 100L);
+        ClientFinishingCatalogService.OptionPage page = service.page(7L, 3L, null, 0, 20, Locale.ENGLISH);
+        assertThat(page.content().get(0).photoUrl()).isEqualTo("https://cdn.test/materials/70.jpg");
+        assertThat(page.content().get(0).retailNet()).isNull();
     }
 
     @Test

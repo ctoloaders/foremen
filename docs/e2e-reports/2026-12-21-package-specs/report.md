@@ -180,6 +180,7 @@
 | N10 — 502 при выставлении проформы (GCS 400) | Закрыт в прогоне 4 (окружение: креды Google обновлены). Проформа PF/2026/001091 выставлена, PDF загружен | [R4-TC07-3](screenshots/R4-TC07-3-proforma-issued.png), [R4-TC07-4](screenshots/R4-TC07-4-pdf-opened.png) |
 | N12 — у сверхпакетной позиции `AGREED` плитки 10 м² (позиция 7620) нет цены для клиента: «Utwórz i wystaw» → 409 `error.proforma.position.noSalePrice` | Закрыт (прогон 5): цена клиента берётся из цены магазина при ИИ-импорте; для новых выборов проформы PF/2026/001092 и 001093 выставлены | [R5-N12-5](screenshots/R5-N12-5-proforma-issued.png), [R5-N12-7](screenshots/R5-N12-7-two-proformas.png) |
 | N13 — оплата наличными: дата по умолчанию 22.12.2026 (браузер, CET) отклонена как будущая (сервер в UTC, 21.12 23:27) → 400 `error.proforma.cash.paidOnFuture` | Открыт, код, низкий приоритет (часовой пояс). Обход: выбрать 21.12 | [R4-TC07-5](screenshots/R4-TC07-5-cash-400-paidOnFuture.png) |
+| N14 — картинки материалов на экране выбора не грузятся (неподписанные CDN-ссылки `imageUrl`/`photoUrl`) | Исправлен (прогон 7): ссылки подписаны (`X-Goog-Signature`), картинки грузятся (200), миниатюра открывает диалог | [R7-TC11-1](screenshots/R7-TC11-1-row-thumbnail.png), [R7-TC11-2](screenshots/R7-TC11-2-full-image-dialog.png) |
 | N11 — клиент 403 на `choose-concrete` | Исправлен (эндпоинт требует `OFFERS APPROVE`) и перепроверен: 200 до `ACTIVE` | [N11-2](screenshots/R3-N11-2-choose-200-row-approved.png) |
 
 Для закрытия N9 нужен отдельный шаг: клиент → «Zatwierdzanie pozycji» → «Wszystkie» → ожидается сверхпакетная плитка с ценой.
@@ -199,6 +200,7 @@
 ## Тестовые данные
 | Данные | Значение |
 |---|---|
+| Фото в справочнике (прогон 6, не откачены) | Тестовые PNG загружены через «Prześlij obraz»: «Cersanit Zen miska WC … S701-428» (id 118, красная шахматка), «Blink beige» płytka ścienna (id 391) и «Blink beige» płytka podłogowa (синяя шахматка). Проект 11732 `E2E-PKG-IMG-1797893000`, клиент `client+img1797893000@example.com`, оферта 3903 |
 | Проекты прогона 1 | 11722 `E2E-PKG-1797881753`, 11723 `E2E-PKG2-1797881753`, 11724 `E2E-NOPKG-1797881753` |
 | Проекты прогона 2 | 11725 `E2E-PKG-1797885349`, 11727 `E2E-NOPKG-1797885349` (`COMPLETED`), 11728 `E2E-PKG2-1797885349` |
 | Проекты прогона 3 | 11729 `E2E-PKG-1797890762` (`ACTIVE`), 11730 `E2E-PKG3-1797890762` (`COMPLETED`), 11731 `E2E-NOPKG-1797890762` (`ACTIVE`) |
@@ -237,3 +239,58 @@
 | FOR-11-08 | 4 (TC-01, 02, R1, R2) | 1 (TC-08) | 0 | 5 (TC-03 … TC-07) | 10 |
 
 Новые дефекты: N1 (клиенту закрыт каталог, 403), N2 и N3 (выбор при `ACTIVE`), N4 (`PACKAGE` не доходит до `ACCEPTED`, блокер FOR-11-08), N5 (вкладка согласования до `ACTIVE`), N6 (ИИ-замена → 409), N7 (текст ошибки), N8 (доплата не входит в итог), N9 (клиент не видит сверхпакетные позиции). Проформа: 502 (позже N10, окружение).
+
+## Картинки материалов на экране выбора (прогон 6, TC-11)
+Дата: 2026-12-22 01:11–01:31 CET. Стек не пересобирался. Run-id `1797893000`, стратегия повторяемости: генератор (имя проекта и e-mail клиента содержат run-id). Только браузер; OTP клиентов читался из `otp_tokens`.
+
+Подготовка:
+- Новый проект `E2E-PKG-IMG-1797893000` (id 11732), клиент `client+img1797893000@example.com`. Смета создана ИИ («Łazienka» 30 м²), пакет «Norma (COMFORT)» применён и сохранён, оферта 3903 отправлена («Wyślij mimo to»), проект в `OFFERED`.
+- У материалов каталога на локальном стеке фото не было: на 604 строках «Materiały wykończeniowe» нет ни одной картинки, и в ответах выбора у клиента `photoUrl: null` у всех строк. Поэтому ADMIN загрузил тестовые PNG через «Prześlij obraz» трём материалам: «Cersanit Zen miska WC … S701-428» (id 118), «Blink beige» (płytka ścienna, id 391) и «Blink beige» (płytka podłogowa). **Эти фото остались в справочнике, не откачены.**
+- Для шага 5 на 11729 (`ACTIVE`) ADMIN в «Dostawy» у позиции `PACKAGE` «płytka ścienna» (7632) выбрал «Zaproponuj wybór z pakietu» с вариантами Blink beige и Blink grey: `POST /api/position-approvals/staff/send-choice` → 200, раунд 3266 `PACKAGE_CHOICE` открыт.
+
+| Шаг | Действие | Ожидание | Факт | Статус | Скриншот |
+|---|---|---|---|---|---|
+| 1 | Клиент 11732 открывает оферту | У строки с выбранным материалом слева миниатюра на высоту строки; у строк без выбора пустое место той же ширины | Пустой слот 40×40 у строк без выбора есть (`span.h-10.w-10`), строки выровнены. У «Miska WC» с выбранным S701-428 вместо картинки значок «Brak zdjęcia» (`offer-finishing-thumb-234699-none`). `GET /api/offers/3903` отдаёт `imageUrl` = `https://storage.googleapis.com/foremen-dev-media-42938/finishing-materials/fc07c6cd-….png` без подписи, браузер не загружает картинку (`Image.onerror`), и срабатывает запасной значок (N14) | ❌ N14 | [R6-TC11-1](screenshots/R6-TC11-1-row-thumbnails.png) |
+| 2 | Кликнуть миниатюру строки | Диалог с полной картинкой и названием, закрывается по Esc | Слот с запасным значком — это `span`, а не кнопка. Клик ничего не открывает. Диалог на этом экране проверить нельзя, пока не исправлен N14. Тот же диалог в раунде закупки (шаг 5) работает | ❌ N14 | [R6-TC11-1](screenshots/R6-TC11-1-row-thumbnails.png) |
+| 3 | Открыть дропдаун у пакетной строки «Miska WC» (и «płytka ścienna») | У каждого варианта миниатюра или значок «Нет фото», цен нет | `GET /api/offers/3903/finishing/234699/materials?page=0&size=20&sort=model,asc` → 200, у каждой строки есть поле `photoUrl`, у всех `retailNet: null`. У S701-428 `photoUrl` заполнен (URL без подписи), у остальных `null`. В списке у всех вариантов значок «Brak zdjęcia» (`async-select-option-no-image`), у S701-428 тоже, потому что картинка не загрузилась (N14). Цен нет | ⚠ (значок и поле есть, картинка не загружается из-за N14) | [R6-TC11-3](screenshots/R6-TC11-3-dropdown-thumbnails.png), [R6-TC11-3b](screenshots/R6-TC11-3b-dropdown-tile-thumbnails.png) |
+| 4 | Выбрать S701-428 (материал с фото) | Миниатюра в строке обновилась | `GET …/quote?materialId=118` → 200, `POST …/choose-concrete` → 200. В строке «Cersanit Zen mis… S701-428» и галочка, слот слева сменился с пустого на значок «Brak zdjęcia». Самой картинки нет (N14) | ❌ N14 | [R6-TC11-4](screenshots/R6-TC11-4-row-after-choice.png) |
+| 5 | Клиент 11729 `client+1797890762@example.com`, «Zatwierdzanie pozycji», раунд «Wybór z pakietu»: клик по миниатюре Blink beige | Полная картинка открывается, радиокнопка не переключается | Миниатюра загружена (подписанный URL, `naturalWidth` 240). Кнопка «Powiększ zdjęcie» открыла диалог с заголовком «Blink beige» и картинкой. Esc закрыл диалог. Обе радиокнопки остались `false`, «Wybierz tę opcję» неактивна. У Blink grey без фото миниатюры нет | ✅ | [R6-TC11-5a](screenshots/R6-TC11-5a-package-choice-round.png), [R6-TC11-5b](screenshots/R6-TC11-5b-package-choice-full-image.png) |
+
+Строки оферты: у строк без выбора пустой слот, у «Miska WC» значок «Brak zdjęcia» вместо картинки:
+
+![](screenshots/R6-TC11-1-row-thumbnails.png)
+
+Полная картинка (раунд «Wybór z pakietu» на 11729; в оферте диалог не открывается из-за N14):
+
+![](screenshots/R6-TC11-5b-package-choice-full-image.png)
+
+Дропдаун выбора у «Miska WC»: значки перед вариантами, цен нет:
+
+![](screenshots/R6-TC11-3-dropdown-thumbnails.png)
+
+### Дефекты прогона 6
+- **N14 (medium, код backend).** Клиентский экран выбора отделки получает ссылку на картинку без подписи. `ClientFinishingCatalogService.java:106` (`photoUrl` в выборе материала) и `ClientOfferReadModelAssembler.java:269` (`imageUrl` строки оферты) вызывают `imageStorage.toCdnUrl(...)`. Этот метод строит `cdnBase + "/" + key`. Локальный бакет `foremen-dev-media-42938` закрыт, поэтому браузер не загружает картинку. Админский список материалов (`FinishingMaterialServiceMapper.java:225`) и раунд закупки (`ClientViewAssembler.java:72,106`, `PositionVariantService.java:173`) вызывают `imageStorage.readableUrl(...)` и получают подписанный URL, там картинки видны. Из-за N14 на экране оферты вместо миниатюры всегда значок «Brak zdjęcia», и диалог полной картинки не открывается (TC-11 шаги 1, 2, 4). Вероятное исправление: `readableUrl` в двух клиентских местах. Если на prod CDN публичный, там дефект может не проявиться; на локальном стеке и dev он есть.
+- Наблюдение (не дефект по TC-11): в раунде «Wybór z pakietu» у варианта без фото (Blink grey) нет ни пустого слота, ни значка, и названия вариантов не выровнены. На экране оферты пустой слот есть.
+
+Итог TC-11 (прогон 6): 1 ✅ (шаг 5), 1 ⚠ (шаг 3), 3 ❌ (шаги 1, 2, 4, общая причина N14). Отклонение от правил прогона: один раз картинка запрошена `curl` по URL из ответа API, чтобы проверить код ответа (403). Затем то же самое проверено в браузере (`new Image()` → `onerror`).
+
+## Прогон 7 (после исправления N14)
+Дата: 2026-12-22 01:38–01:42 CET. Backend пересобран, стек в прогоне не пересобирался. Проект 11732, оферта 3903 (`OFFERED`), клиент `client+img1797893000@example.com` (OTP из `otp_tokens`). Только браузер. Стратегия повторяемости: данные не создаются, повторный запуск перезаписывает выбор плитки в строке.
+| Шаг | Действие | Ожидание | Факт | Статус | Скриншот |
+|---|---|---|---|---|---|
+| 1 | Клиент 11732 открывает «Oferty» | Миниатюра выбранного S701-428 на высоту строки | У «Miska WC» слева миниатюра 38×38 в строке высотой 58, картинка загружена. `imageUrl` подписан (`X-Goog-Signature`, `X-Goog-Expires=3600`), запрос картинки → 200 | ✅ | [R7-TC11-1](screenshots/R7-TC11-1-row-thumbnail.png) |
+| 2 | Клик по миниатюре | Диалог с полной картинкой и названием, Esc закрывает | Миниатюра теперь кнопка. Диалог «Cersanit Zen miska WC z deską wolnoopadającą S701-428 · Cersanit» с картинкой. Esc закрыл | ✅ | [R7-TC11-2](screenshots/R7-TC11-2-full-image-dialog.png) |
+| 3 | Открыть выбор у строки «płytka ścienna» | У вариантов миниатюры; у Blink beige картинка, у остальных значок «нет фото» | `GET /api/offers/3903/finishing/233976/materials?page=0&size=20&sort=model,asc` → 200. У «Blink beige» картинка загружена (подписанный URL, 200), у «Blink beige STR», «brown», «graphite», «grey» значок «нет фото». Строка «Poza pakietem», поэтому в вариантах есть цена (73,00). Пакетную строку с плиткой не открывали | ✅ | [R7-TC11-3](screenshots/R7-TC11-3-dropdown-tile.png) |
+| 4 | Выбрать «Blink beige» | Миниатюра в строке обновилась | В строке картинка Blink beige (`naturalWidth` 240, URL подписан), отметка выбора, поле «73,00 - Blink beige» | ✅ | [R7-TC11-4](screenshots/R7-TC11-4-row-after-choice.png) |
+
+Сеть (`browser_network_requests`): все запросы картинок `storage.googleapis.com/foremen-dev-media-42938/finishing-materials/*.png?X-Goog-Algorithm=…&X-Goog-Signature=…` → 200.
+Итог прогона 7: TC-11 шаги 1–4 ✅ (4/4). N14 исправлен.
+
+Строка после выбора Blink beige:
+![](screenshots/R7-TC11-4-row-after-choice.png)
+
+Диалог полной картинки:
+![](screenshots/R7-TC11-2-full-image-dialog.png)
+
+Выбор у плитки с миниатюрами:
+![](screenshots/R7-TC11-3-dropdown-tile.png)

@@ -69,7 +69,7 @@ class ClientOfferReadModelAssemblerFinishingTest {
     @DisplayName("projects both an unchosen Placeholder and a chosen finishing line with correct flags/prices")
     void projectsPlaceholderAndChosenFinishingLines() {
         LocaleContextHolder.setLocale(java.util.Locale.forLanguageTag("pl"));
-        when(imageStorage.toCdnUrl(eq("finishing/photo.webp"))).thenReturn("https://cdn/finishing/photo.webp");
+        when(imageStorage.readableUrl(eq("finishing/photo.webp"))).thenReturn("https://cdn/finishing/photo.webp");
 
         EstimateLineRoomMaterialEntity placeholder = finishingLine(
                 101L, "Tynk", /* placeholderName */ null,
@@ -131,7 +131,7 @@ class ClientOfferReadModelAssemblerFinishingTest {
     @DisplayName("chosen product IN the selected package → differs=false/name=null; NOT in → differs=true/name; placeholder → false/null")
     void differsFromSelectedPackageLogic() {
         LocaleContextHolder.setLocale(java.util.Locale.forLanguageTag("pl"));
-        lenient().when(imageStorage.toCdnUrl(any())).thenReturn(null);
+        lenient().when(imageStorage.readableUrl(any())).thenReturn(null);
 
         OfferPackageEntity standard = offerPackage("STD", "Standard RU", "Standard PL");
         OfferPackageEntity premium = offerPackage("PRM", "Premium RU", "Premium PL");
@@ -222,7 +222,7 @@ class ClientOfferReadModelAssemblerFinishingTest {
     @DisplayName("chosenProductName composes '{model} · {producer}' when the chosen product has both")
     void composesModelAndProducerForChosenProductName() {
         LocaleContextHolder.setLocale(java.util.Locale.forLanguageTag("pl"));
-        lenient().when(imageStorage.toCdnUrl(any())).thenReturn(null);
+        lenient().when(imageStorage.readableUrl(any())).thenReturn(null);
 
         // Chosen product with a specific model AND a producer → product line shows "{model} · {producer}".
         EstimateLineRoomMaterialEntity withModelAndProducer = finishingLine(
@@ -256,7 +256,7 @@ class ClientOfferReadModelAssemblerFinishingTest {
     @DisplayName("Russian locale composes the RU producer name into the chosen product name")
     void composesRussianProducerName() {
         LocaleContextHolder.setLocale(java.util.Locale.forLanguageTag("ru"));
-        lenient().when(imageStorage.toCdnUrl(any())).thenReturn(null);
+        lenient().when(imageStorage.readableUrl(any())).thenReturn(null);
 
         EstimateLineRoomMaterialEntity line = finishingLine(
                 501L, "Двери", "Двери RU", new BigDecimal("1.00"), new BigDecimal("2.00"),

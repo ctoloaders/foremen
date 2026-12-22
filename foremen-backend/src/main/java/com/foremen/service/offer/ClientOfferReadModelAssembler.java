@@ -266,7 +266,7 @@ public class ClientOfferReadModelAssembler {
             chosenProductName = finishingMaterialName(concrete, ru);
             // A chosen line's offer price is its collapsed concreteNet; a Placeholder has none yet.
             chosenOfferPrice = line.getConcreteNet();
-            imageUrl = imageStorage.toCdnUrl(concrete.getPhoto());
+            imageUrl = imageStorage.readableUrl(concrete.getPhoto()); // signed: the media bucket is private (e2e N14)
             if (chosenPackageDiffersFromSelected(concrete, selectedPackage)) {
                 differsFromSelected = true;
                 chosenProductPackageName = representativePackageName(concrete, ru);

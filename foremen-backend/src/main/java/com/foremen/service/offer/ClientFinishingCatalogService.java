@@ -16,6 +16,7 @@ import com.foremen.dao.model.EstimateLineRoomMaterialEntity;
 import com.foremen.dao.model.FinishingMaterialEntity;
 import com.foremen.dao.model.OfferEntity;
 import com.foremen.exception.ForemenApiException;
+import com.foremen.service.image.ImageStorage;
 
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
@@ -37,9 +38,14 @@ public class ClientFinishingCatalogService {
     private static final Pattern SEARCH = Pattern.compile("~ct~(.*)$");
 
     private final EntityManager entityManager;
+    private final ImageStorage imageStorage;
 
-    /** One catalog row; {@code retailNet} is {@code null} for a package row. */
-    public record Option(Long id, String model, String sku, String producerName, BigDecimal retailNet) {
+    /**
+     * One catalog row; {@code retailNet} is {@code null} for a package row. {@code photoUrl} is the resolved image
+     * URL for the picker thumbnail (null when the material has no photo or image storage is off).
+     */
+    public record Option(Long id, String model, String sku, String producerName, BigDecimal retailNet,
+                         String photoUrl) {
     }
 
     /** The page shape the shared option picker reads ({@code PaginatedResponse}). */
@@ -96,7 +102,8 @@ public class ClientFinishingCatalogService {
         for (FinishingMaterialEntity m : rows) {
             String producer = m.getProducer() == null ? null
                     : pl ? m.getProducer().getNamePL() : m.getProducer().getNameRU();
-            content.add(new Option(m.getId(), m.getModel(), m.getSku(), producer, priced ? m.getRetailNet() : null));
+            content.add(new Option(m.getId(), m.getModel(), m.getSku(), producer, priced ? m.getRetailNet() : null,
+                    imageStorage.readableUrl(m.getPhoto())));
         }
         int totalPages = (int) ((total + pageSize - 1) / pageSize);
         return new OptionPage(content, total, totalPages, pageNo, pageSize, pageNo == 0, pageNo + 1 >= totalPages);
