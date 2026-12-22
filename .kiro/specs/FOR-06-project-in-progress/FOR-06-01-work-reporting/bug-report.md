@@ -398,3 +398,21 @@ Screen URLs: https://dev.foremen.eu/projects/35/workReporting, /projects/36/plan
 - **Wave 2:** V8.
 
 Note: the recorded 401s are an expired DevTools session and the gdrive 404s are the normal "no import" answer; they are not part of these items.
+
+## Round 9 (2026-12-22)
+
+Screen URL: https://dev.foremen.eu/projects/36/workReporting (report review dialog)
+
+- [x] 24. Align the summary: all headings on one row, all figures on the second row, on one line (item 24, round 3)
+  - Result: checked locally on report 358 at 2115x1202: all five headings end on one line (bottom 661 px), all figures on one line (top 665 px) even with two wrapped headings; at 390x844 two columns, each pair of headings and figures on one line.
+  - Triage: observed, in `work-report-review-body` the summary `dl` is a grid of separate `div`s, each with its own `dt` + `dd`. The headings have different lengths ("Ilość" vs "Cena jedn. dla pracownika"), so a long heading wraps to two lines and pushes its figure lower than the figures next to it. (The reported selector `dl.grid.grid-cols-3` is the build before the 17:07 UTC deploy; the new build has five columns and the same problem.) Expected: row 1 holds every heading, row 2 every figure, with the figures on one baseline even when a heading wraps. Fix: make the item wrappers `display: contents` and lay the `dl` out as a two-row grid flowing by column (`grid-flow-col grid-rows-[auto_auto]`), headings aligned to the bottom of row 1, figures in row 2; on mobile keep two columns per row pair. Layer: frontend. Suspect: `WorkReportReview.tsx` (summary `dl`).
+  - _Requirements: FOR-06-01 (review)_
+  - _Depends on: none_
+- [x] V9. Validate Round 9 in the browser (desktop, with and without the payout fields; mobile)
+  - Result: see item 24 (desktop and mobile measured in the browser).
+  - _Depends on: 24_
+
+## Parallel execution plan (waves) - Round 9
+
+- **Wave 1:** 24.
+- **Wave 2:** V9.
