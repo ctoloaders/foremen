@@ -76,6 +76,14 @@ class WorkerCostServiceUserTypeTest {
         baseType = type(1L, "BASE", "0.40", true, true);
         firmType = type(2L, "FIRM", "0.65", false, true);
         lenient().when(workerTypeDao.findActiveOrdered()).thenReturn(List.of(baseType, firmType));
+        // FOR-06-01 bug #24: no project-level worker types in these cases.
+        @SuppressWarnings("unchecked")
+        jakarta.persistence.TypedQuery<Object[]> noProjectTypes = org.mockito.Mockito.mock(jakarta.persistence.TypedQuery.class);
+        lenient().when(noProjectTypes.setParameter(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(noProjectTypes);
+        lenient().when(noProjectTypes.getResultList()).thenReturn(List.of());
+        lenient().when(entityManager.createQuery(org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.eq(Object[].class))).thenReturn(noProjectTypes);
     }
 
     @Test

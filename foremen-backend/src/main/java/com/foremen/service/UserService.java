@@ -103,7 +103,8 @@ public class UserService implements AdminService<
         if (CLIENT_ROLE_CODE.equals(role.getCode()) && !CLIENT_CREATE_ALLOWED.get()) {
             throw new ForemenApiException(HttpStatus.FORBIDDEN, "error.user.client.role.forbidden");
         }
-        validateEmailUniqueness(model.email(), null);
+        validateEmailPresence(role, model.email());
+        validateEmailUniqueness(blankToNull(model.email()), null);
         validateLocale(model.locale());
         // FOR-05-10b (R1.1–R1.4) — validate the submitted ids up front so a duplicate/invalid id
         // rejects before anything is persisted (changing nothing). The resolved list is applied
@@ -131,7 +132,8 @@ public class UserService implements AdminService<
         if (!ADMIN_ROLE_CODE.equals(existingRoleCode) && ADMIN_ROLE_CODE.equals(targetRole.getCode())) {
             throw new ForemenApiException(HttpStatus.FORBIDDEN, "error.user.admin.role.forbidden");
         }
-        validateEmailUniqueness(update.email(), existing.getId());
+        validateEmailPresence(targetRole, update.email());
+        validateEmailUniqueness(blankToNull(update.email()), existing.getId());
         validateLocale(update.locale());
         // FOR-05-10b (R1.1–R1.4) — validate the submitted ids up front so a duplicate/invalid id
         // rejects before any field is changed (changing nothing). The resolved list is applied onto
@@ -197,6 +199,9 @@ public class UserService implements AdminService<
         // resolved list is empty for a non-WORKER user, which clears / keeps the list empty (R1.4).
         UserEntity entity = dao.findById(id)
                 .orElseThrow(() -> new ForemenApiException(HttpStatus.NOT_FOUND, "error.entity.not.found", id));
+        if (entity.getEmail() != null && entity.getEmail().isBlank()) {
+            entity.setEmail(null); // bug #26: an empty e-mail of a worker is stored as none
+        }
         List<WorkCategoryEntity> categories = resolveWorkCategories(entity.getRole(), model.workCategoryIds());
         entity.getWorkCategories().clear();
         entity.getWorkCategories().addAll(categories);
@@ -225,6 +230,14 @@ public class UserService implements AdminService<
      */
     @Override
     public void afterCreate(UserEntity user) {
+        if (user.getEmail() == null || user.getEmail().isBlank()) {
+            // A worker record without an e-mail: nothing to invite (bug #26).
+            if (user.getEmail() != null) {
+                user.setEmail(null);
+            }
+            ensureClientProfile(user);
+            return;
+        }
         inviteService.issueInvite(user);
         // FOR-05-14 (R2.1) - a CLIENT user gets a client profile on creation.
         ensureClientProfile(user);
@@ -399,6 +412,18 @@ public class UserService implements AdminService<
     }
 
     // --- Validation helpers ---
+
+    /** FOR-02-07 bug #26: only a WORKER may have no e-mail. */
+    private static void validateEmailPresence(RoleEntity role, String email) {
+        boolean worker = role != null && WORKER_ROLE_CODE.equals(role.getCode());
+        if (!worker && (email == null || email.isBlank())) {
+            throw new ForemenApiException(HttpStatus.BAD_REQUEST, "error.user.email.required");
+        }
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
 
     private void validateEmailUniqueness(String email, Long excludeId) {
         if (email == null) return;

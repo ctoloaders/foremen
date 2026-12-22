@@ -202,7 +202,7 @@ public class PayoutSuggestionService {
                 }
                 // The advance basis is the planned quantity (FOR-06-11 R3.5, FOR-07-06 R4.7).
                 BigDecimal cost = WorkerCostDerivation.costValue(report.payrollBase(),
-                        ctx.resolved().tier(), ctx.baseTier(), line.getPlanQuantity());
+                        ctx.resolvedFor(report).tier(), ctx.baseTier(), line.getPlanQuantity());
                 LineRow row = new LineRow(line, line.getPlanQuantity(), cost, null);
                 breakdown.add(toDto(row, BigDecimal.ZERO.setScale(SCALE), ctx, ru));
                 if (cost != null) {
@@ -220,7 +220,7 @@ public class PayoutSuggestionService {
     /** The line's {@code Cost_Value} on its reported quantity; {@code null} ⇒ unavailable. */
     private static BigDecimal lineCost(WorkReportRoomEntity line, CostContext ctx) {
         return WorkerCostDerivation.costValue(line.getReport().payrollBase(),
-                ctx.resolved().tier(), ctx.baseTier(), line.getQuantity());
+                ctx.resolvedFor(line.getReport()).tier(), ctx.baseTier(), line.getQuantity());
     }
 
     /** {@code max(0, cost − paid)} at scale 2; {@code null} when the cost is unavailable. */
@@ -249,6 +249,11 @@ public class PayoutSuggestionService {
                                WorkerProfile profile,
                                ResolvedTier resolved) {
 
+        /** FOR-06-01 bug #24: the tier on the report's project (membership type, user type, base). */
+        ResolvedTier resolvedFor(WorkReportEntity report) {
+            return WorkerProfile.resolve(profile, baseType, projectIdOf(report));
+        }
+
         BigDecimal seniorityPct() {
             return profile == null ? BigDecimal.ZERO : profile.seniorityPct();
         }
@@ -264,7 +269,7 @@ public class PayoutSuggestionService {
         WorkReportEntity report = line.getReport();
         ProjectEntity project = report.getProject();
         BigDecimal unitServiceCost = WorkerCostDerivation.unitServiceCost(
-                report.payrollBase(), ctx.resolved().tier(), ctx.baseTier());
+                report.payrollBase(), ctx.resolvedFor(report).tier(), ctx.baseTier());
         BigDecimal paid = line.getPaidAmount() == null ? BigDecimal.ZERO : line.getPaidAmount();
         return new PayoutLineDto(
                 line.getId(),
@@ -274,8 +279,8 @@ public class PayoutSuggestionService {
                 roomName(line.getRoom(), ru),
                 report.getPerformedFrom(),
                 report.getPerformedTo(),
-                tierName(ctx, ru),
-                ctx.resolved().baseTierFallback(),
+                tierName(ctx, report, ru),
+                ctx.resolvedFor(report).baseTierFallback(),
                 ctx.seniorityPct(),
                 row.quantity(),
                 unitServiceCost,
@@ -286,12 +291,16 @@ public class PayoutSuggestionService {
                 row.cost() != null);
     }
 
-    private static String tierName(CostContext ctx, boolean ru) {
-        if (ctx.resolved().baseTierFallback()) {
+    private static String tierName(CostContext ctx, WorkReportEntity report, boolean ru) {
+        if (ctx.resolvedFor(report).baseTierFallback()) {
             return ctx.baseType() == null ? null : workerTypeName(ctx.baseType(), ru);
         }
-        WorkerTypeEntity type = ctx.profile() == null ? null : ctx.profile().workerType();
+        WorkerTypeEntity type = ctx.profile() == null ? null : ctx.profile().typeFor(projectIdOf(report));
         return type == null ? null : workerTypeName(type, ru);
+    }
+
+    private static Long projectIdOf(WorkReportEntity report) {
+        return report == null || report.getProject() == null ? null : report.getProject().getId();
     }
 
     // --- localized-name helpers (ru → pl → code) -----------------------------------------------

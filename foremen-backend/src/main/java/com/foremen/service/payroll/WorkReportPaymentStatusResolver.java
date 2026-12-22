@@ -95,7 +95,8 @@ public class WorkReportPaymentStatusResolver {
             }
             Long workerId = report.getWorker() == null ? null : report.getWorker().getId();
             WorkerProfile profile = workerId == null || profiles == null ? null : profiles.get(workerId);
-            ResolvedTier resolved = WorkerProfile.resolve(profile, baseType);
+            Long projectId = report.getProject() == null ? null : report.getProject().getId();
+            ResolvedTier resolved = WorkerProfile.resolve(profile, baseType, projectId);
             result.put(report.getId(), statusOf(report, resolved.tier(), baseTier));
         }
         return result;

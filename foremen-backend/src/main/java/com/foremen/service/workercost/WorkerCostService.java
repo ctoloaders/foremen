@@ -220,10 +220,14 @@ public class WorkerCostService
         String workItemName = workItem == null ? null : workItemName(workItem, ru);
 
         WorkerProfile profile = workerId == null ? null : profilesById.get(workerId);
-        ResolvedTier resolved = WorkerProfile.resolve(profile, baseType);
+        Long projectId = report.getProject() == null ? null : report.getProject().getId();
+        ResolvedTier resolved = WorkerProfile.resolve(profile, baseType, projectId);
         String tierName = resolved.baseTierFallback()
                 ? baseTierName
-                : activeTypeName(profile.workerType(), ru);
+                : activeTypeName(profile.typeFor(projectId), ru);
+        String typeSource = resolved.baseTierFallback() || profile == null
+                ? WorkerProfile.TypeSource.BASE.name()
+                : profile.typeSourceFor(projectId).name();
         BigDecimal seniorityPct = profile == null ? BigDecimal.ZERO : profile.seniorityPct();
 
         BigDecimal rate = report.payrollBase();   // FOR-04-11: internal price else client price
@@ -246,7 +250,8 @@ public class WorkerCostService
                 rate,
                 quantity,
                 unitServiceCost,
-                costValue);
+                costValue,
+                typeSource);
     }
 
     /**
@@ -330,7 +335,8 @@ public class WorkerCostService
         UserEntity worker = report.getWorker();
         Long workerId = worker == null ? null : worker.getId();
         WorkerProfile profile = workerId == null || profilesById == null ? null : profilesById.get(workerId);
-        ResolvedTier resolved = WorkerProfile.resolve(profile, baseType);
+        Long projectId = report.getProject() == null ? null : report.getProject().getId();
+        ResolvedTier resolved = WorkerProfile.resolve(profile, baseType, projectId);
         return WorkerCostDerivation.costValue(
                 report.payrollBase(), resolved.tier(), baseTier, report.getTotalQuantity());
     }
@@ -360,15 +366,39 @@ public class WorkerCostService
         if (ids.isEmpty()) {
             return Map.of();
         }
+        Map<Long, Map<Long, WorkerTypeEntity>> projectTypes = projectTypesByUser(ids);
         Map<Long, WorkerProfile> byId = new HashMap<>();
         for (UserEntity user : userDao.findWorkerProfiles(ids)) {
             if (user == null || user.getId() == null) {
                 continue;
             }
-            byId.putIfAbsent(user.getId(),
-                    new WorkerProfile(user.getId(), user.getWorkerType(), user.getSeniorityPct()));
+            byId.putIfAbsent(user.getId(), new WorkerProfile(user.getId(), user.getWorkerType(),
+                    user.getSeniorityPct(), projectTypes.getOrDefault(user.getId(), Map.of())));
         }
         return byId;
+    }
+
+    /**
+     * FOR-06-01 bug #24: the worker type set on each project membership of the given users
+     * ({@code userId → projectId → type}), one query. Members without a type are skipped.
+     */
+    private Map<Long, Map<Long, WorkerTypeEntity>> projectTypesByUser(Set<Long> userIds) {
+        if (entityManager == null || userIds.isEmpty()) {
+            return Map.of();
+        }
+        List<Object[]> rows = entityManager.createQuery(
+                        "SELECT pm.user.id, pm.projectId, wt FROM ProjectMemberEntity pm JOIN pm.workerType wt "
+                                + "WHERE pm.user.id IN :ids", Object[].class)
+                .setParameter("ids", userIds)
+                .getResultList();
+        Map<Long, Map<Long, WorkerTypeEntity>> result = new HashMap<>();
+        for (Object[] row : rows) {
+            if (row[0] instanceof Long userId && row[1] instanceof Long projectId
+                    && row[2] instanceof WorkerTypeEntity type) {
+                result.computeIfAbsent(userId, k -> new HashMap<>()).putIfAbsent(projectId, type);
+            }
+        }
+        return result;
     }
 
     /** The distinct, non-null worker ids present in the reports (insertion-ordered). */

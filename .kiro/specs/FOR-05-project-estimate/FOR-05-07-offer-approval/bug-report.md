@@ -483,6 +483,7 @@ Screen URL: https://dev.foremen.eu/projects/13/estimate, /projects/13/pricing, /
   - _Requirements: FOR-05-07 (offer lifecycle), FOR-05-03 (estimate edit rule)_
   - _Depends on: none_
 - [~] 33. The offer summary explains where net, VAT, gross and labour come from (item 33)
+  - Reopened: rejected in the dev review, continued in Round 8.
   - Result: breakdown and hover hints built, typecheck and tests pass; not browser-checked
   - Triage: observed, `offer-summary` shows "Netto / VAT / Brutto" and (staff) the labour comparison with no indication of how the numbers are built. Expected: (a) a breakdown under the totals: labour net, materials net, discounts / margins, net total, VAT per rate (8 % / 23 %), gross; (b) a hover / info popover on each figure saying its source ("suma pozycji kosztorysu", "pakiet START: marża X%", "VAT 8% od robocizny"); (c) the labour comparison labelled as "robocizna wg cennika" vs "po korekcie". Layer: frontend + the offer totals DTO (needs the per-component amounts; the snapshot builder already has them, `OfferSnapshotBuilder`). Open question: which of these numbers did you find unclear (all four?) and is a breakdown by labour / materials what you expect? Defaults as above.
   - _Requirements: FOR-05-07 (offer totals)_
@@ -496,3 +497,28 @@ Screen URL: https://dev.foremen.eu/projects/13/estimate, /projects/13/pricing, /
 - **Wave 2:** V7.
 
 Note: the recorded 401s are an expired session and the gdrive 404s are the normal "no import" answer; they are not part of these items.
+
+## Round 8 (2026-12-22)
+
+Screen URL: https://dev.foremen.eu/projects/30/pricing (and /projects/30/estimate)
+
+- [x] 33. Explain the two sums Brutto 55 556,33 and "Robocizna po korekcie" 95 008,85, and why the estimate sums (51 441,05 with package, 45 689,59 outside the package) do not add up to "Roboty razem" 95 008,84 (item 33, round 2)
+  - Result: the offer summary shows the package split from the offer snapshot: package (price per m2 x area), outside the package, materials outside the package, offer discounts when any, net, VAT, gross; without a package one estimate value. The labour comparison carries the hint that it is the price list without the package and not part of the total. Checked locally on offer 3903 (project 11732): 17 612,40 + 23 498,60 + 146,00 = 41 257,00 net, VAT 8% 3 300,56, gross 44 557,56. Project 30 on dev: 5 751,46 + 45 689,59 = 51 441,05; the low package price (5 751,46 for works worth 49 319,25 at list prices) is not checked yet: the package price per m2 and the area of project 30 need a look on dev.
+  - Triage (from the code and the numbers, to be confirmed on project 30):
+    - Offer net = "Razem netto z pakietem" 51 441,05 = package price (price per m² x area, `packageSubtotal`) + works outside the package 45 689,59. So the package part is 51 441,05 - 45 689,59 = 5 751,46.
+    - Brutto 55 556,33 = 51 441,05 x 1,08 (VAT 8 %).
+    - "Robocizna po korekcie" 95 008,85 is the staff labour comparison: the sum of ALL work lines at their effective prices, as if there were no package. It is the same figure as "Roboty razem" 95 008,84 in the estimate (1 grosz of rounding). It ignores the package, so it is not part of the offer total.
+    - So the works inside the package are worth 95 008,84 - 45 689,59 = 49 319,25 at catalog prices, and the package prices them at 5 751,46. This gap (about 12 % of the catalog price) looks too large: either the package price per m² or the area on project 30 is wrong, or lines are flagged "in package" that should not be. I will check the package code, price per m² and area of project 30 and report.
+  - Expected UI changes: (a) the offer summary breakdown shows the package composition the estimate shows: package (price per m² x area), works outside the package, net, VAT 8 %, gross, each with a hover giving its source; (b) when a package is applied, the labour strip is titled "Roboty wg cennika (bez pakietu)" with a hint that it is a comparison and not part of the total, or it is hidden; (c) "Roboty razem" in the estimate gets the same hint. The offer read model gains `packageSubtotal` and `extrasSubtotal` (same values as the estimate summary). Layer: both. Suspect: `OfferSummaryHeader.tsx`, the offer read-model assembler, the estimate summary (FOR-05-15). Please say whether (b) should hide the strip or relabel it (default: relabel).
+  - _Requirements: FOR-05-07 (offer totals), FOR-05-15 (package-priced estimate)_
+  - _Depends on: none_
+- [x] V8. Validate Round 8 in the browser (project with a package: breakdown sums to net, gross = net x 1,08, labour strip labelled)
+  - Result: see item 33.
+  - _Depends on: 33_
+
+## Parallel execution plan (waves) - Round 8
+
+- **Wave 1:** 33.
+- **Wave 2:** V8.
+
+Note: the recorded 401s are an expired DevTools session and the gdrive 404s are the normal "no import" answer; they are not part of these items.

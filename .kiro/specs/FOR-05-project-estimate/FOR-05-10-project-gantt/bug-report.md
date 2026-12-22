@@ -145,7 +145,8 @@ Terminology (confirmed with user): "work types" = **Work_Categories** (the worke
 
 Screen URL: https://dev.foremen.eu/projects/35/scheduleDesign (and /projects/13/scheduleDesign)
 
-- [x] 20. The height of a work-category group row always equals the height of its calendar row (item 20)
+- [~] 20. The height of a work-category group row always equals the height of its calendar row (item 20)
+  - Reopened: rejected in the dev review, continued in Round 3.
   - Result: confirmed on project 9619: label cell stretches to the lane height
   - Triage: observed, with many workers in a group the calendar side (bars, one lane per worker) grows taller than the left row label (`schedule-row-label-*` in `GanttRow.tsx`), so the label column and the calendar drift apart. Expected, one height per row, shared by the label and the calendar. Layer: frontend. Suspect: `project-schedule/components/GanttGrid.tsx` / `GanttRow.tsx` (label and lanes are separate flex columns with their own height). Fix: render label and lanes in one grid row (CSS grid with a shared row track, or measure the lanes and set the label `min-height`), so the label stretches to the lanes' height; check the same pattern in `company-schedule/CompanyGanttRow.tsx`.
   - _Requirements: FOR-05-10 (Gantt rows)_
@@ -164,3 +165,23 @@ Screen URL: https://dev.foremen.eu/projects/35/scheduleDesign (and /projects/13/
 - **Wave 2:** V2.
 
 Note: the recorded 401s are an expired session and the gdrive 404s are the normal "no import" answer; they are not part of these items.
+
+## Round 3 (2026-12-22)
+
+Screen URL: https://dev.foremen.eu/projects/35/scheduleDesign
+
+- [x] 20. Not fixed: the height of a work-category row still differs from its calendar row (item 20, round 2)
+  - Result: the user confirmed the row heights match on dev; the remaining nuance (the calendar scrolled vertically on its own) is fixed: the timeline has overflow-y hidden and the label column gets a spacer equal to the horizontal scrollbar height. Checked locally with classic scrollbars on project 9619: scrollbar 15 px, spacer 15 px, both columns 1336 px, scrollTop stays 0.
+  - Triage: the Round 2 fix kept the two-column layout (a label column and a separately scrolled calendar column) and synced heights with a ResizeObserver plus `min-height`. Locally on project 9619 (with expanded rows) the measured label and track heights are equal, so the drift on project 35 comes from a case the measurement misses (many parallel bars, fonts loading late, expand / collapse, the row lines panel). Patching the measurement again is the wrong approach. Expected: one height per category row by construction. Fix: render each category as one CSS-grid row that holds both the sticky label cell and the track cell, so the browser sizes both from the same row; the timeline still scrolls horizontally, with the label cell `position: sticky; left: 0`. The ResizeObserver height sync goes away. Same check on the company Gantt (`CompanyGanttGrid.tsx`), which uses the same pattern. Layer: frontend. Suspect: `project-schedule/components/GanttGrid.tsx`, `GanttRow.tsx`. Please send a screenshot of project 35 if the row you mean is an expanded one (with the lines list), so I reproduce the same state.
+  - _Requirements: FOR-05-10 (Gantt rows)_
+  - _Depends on: none_
+- [x] V3. Validate Round 3 in the browser (project with many workers in one category, rows collapsed and expanded, week and day zoom)
+  - Result: see item 20.
+  - _Depends on: 20_
+
+## Parallel execution plan (waves) - Round 3
+
+- **Wave 1:** 20.
+- **Wave 2:** V3.
+
+Note: the recorded 401s are an expired DevTools session and the gdrive 404s are the normal "no import" answer; they are not part of these items.

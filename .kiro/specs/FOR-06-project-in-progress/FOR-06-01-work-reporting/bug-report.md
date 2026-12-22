@@ -335,12 +335,14 @@ User decisions: a manager may create a report; the page is embedded in the shell
 
 Screen URL: https://dev.foremen.eu/projects/35/workReporting, /projects/36/workReporting, /projects/36/planActual
 
-- [x] 21. Pagination on the work reports list, remembered per user (item 21)
+- [~] 21. Pagination on the work reports list, remembered per user (item 21)
+  - Reopened: rejected in the dev review, continued in Round 8.
   - Result: confirmed in the browser: pagination bar, page size 10 kept after reload (localStorage per user and project)
   - Triage: observed, `work-reporting-panel` loads the whole list (no page controls). Expected, the shared `DataTable` pagination (page size 10 / 25 / 50) with the page, page size, filters and sort kept in `localStorage` (the table state of FOR-02-06t R9), so a reload returns to the same view. Layer: frontend (check that `GET /api/work-reports` already takes `page`/`size`/`sort`). Suspect: `project-execution/work-reporting/WorkReportingPanel.tsx` (a hand-made list; move it onto `DataTable` or add `TablePagination` + the table-state hook).
   - _Requirements: FOR-06-01 (reports list), FOR-02-06t R9_
   - _Depends on: none_
 - [~] 22. "Popraw" (Fix) button next to Approve / Reject of a pending report, for ADMIN, FOREMAN and MANAGER (item 22)
+  - Reopened: rejected in the dev review, continued in Round 8.
   - Result: "Popraw" button and correction dialog covered by a unit test; not browser-checked, the local data has no pending plan/actual category. The PUT /api/work-reports/{id} path is unchanged
   - Triage: observed, a pending report in the plan / actual dialog (`plan-actual-pending-item` in `PendingReportsDialog.tsx`) has only "Zatwierdź" / "Odrzuć". Expected, a third button "Popraw" for ADMIN, FOREMAN and MANAGER (permission `WORK_REPORTS` UPDATE) that opens the same correction form as the report review (volumes per line, quantity or percent), saves the corrected volumes and keeps the report pending (approval stays a separate click). Layer: both: check that `PUT /api/work-reports/{id}` accepts a manager correction of a SUBMITTED report and records who corrected (audit). Suspect: `PendingReportsDialog.tsx`, `WorkReportReview.tsx` (reuse its edit form), `WorkReportService.update`.
   - _Requirements: FOR-06-01 (review and correction)_
@@ -350,7 +352,8 @@ Screen URL: https://dev.foremen.eu/projects/35/workReporting, /projects/36/workR
   - Triage: observed, the lines table of a report shows "Tryb" (mode) and the entered value only. Expected, one more column "% wykonania" next to the quantity: a line entered as percent shows the percent and the computed quantity; a line entered as quantity shows the quantity and the computed percent (quantity / planned quantity of the work item in that room). Layer: frontend (the planned quantity is on the line or the plan-actual read; add it to the report DTO if missing). Suspect: the lines table next to the "Tryb" header in `WorkReportReview.tsx` / `WorkReportForm`.
   - _Requirements: FOR-06-01 (report lines)_
   - _Depends on: none_
-- [x] 24. "Payout to the worker" price in the review (calculated by the worker type), with hover info (item 24)
+- [~] 24. "Payout to the worker" price in the review (calculated by the worker type), with hover info (item 24)
+  - Reopened: rejected in the dev review, continued in Round 8.
   - Result: confirmed in the browser: "Do wypłaty" 328.00 with hover (worker, type, rate, seniority); API endpoint limited to ADMIN/MANAGER/FINANCIER
   - Triage: observed, `work-report-review-body` shows client unit price ("Cena jedn. klienta") only. Expected, a field "Do wypłaty" with the amount the worker earns for the line, calculated from his worker type rate (FOR-06-10 worker cost rates: piece rate / hourly / percent of the client price) and the approved quantity; hovering shows the worker type, the rate and the formula. Visible only to roles that may see worker costs (ADMIN, MANAGER, FINANCIER). The request text ends after "…o typie robotnika i": please confirm what the hover should also show (my default: worker name, worker type, rate, and the seniority supplement). Layer: both: a read-model field `workerPayout` computed server-side (never in the client view).
   - _Requirements: FOR-06-01 (review), FOR-06-10 (worker cost rates)_
@@ -365,3 +368,33 @@ Screen URL: https://dev.foremen.eu/projects/35/workReporting, /projects/36/workR
 - **Wave 3:** V7.
 
 Note: the recorded 401s are an expired session and the gdrive 404s are the normal "no import" answer; they are not part of these items.
+
+## Round 8 (2026-12-22)
+
+Screen URLs: https://dev.foremen.eu/projects/35/workReporting, /projects/36/planActual, /projects/36/workReporting
+
+- [~] 21. No pagination (item 21, round 2)
+  - Result: no code change: the dev bundle has the pagination; waiting for the user to re-check after a reload.
+  - Triage: the deployed dev bundle has the pagination (`WorkReportingPanel-CABvGqjl.js` contains `work-reporting-pagination`, index.html last modified 2026-12-22 13:19 UTC). The item 24 report of this batch points at `dl.grid.grid-cols-3`, a class the new build no longer has, so the page was still running the previous build (a tab opened before the deploy keeps its old JS until a reload). Expected: after a reload the list shows the page bar (10 / 25 / 50) and keeps the chosen size and page. Planned change: none, unless the check after a hard reload fails; then I reproduce on project 35 with your account. To stop stale tabs in future, the app can show a "new version, reload" banner when index.html changes (optional, ask).
+  - _Requirements: FOR-06-01 (reports list), FOR-02-06t R9_
+  - _Depends on: none_
+- [~] 22. No "Popraw" button (item 22, round 2)
+  - Result: no code change: the dev bundle has the "Popraw" button; waiting for the user to re-check after a reload.
+  - Triage: same as 21: the deployed `PlanActualPanel-D57JfpBB.js` renders `plan-actual-correct-one` next to Approve, under the same `canReview` flag as Approve and Reject, so a caller who sees Approve sees Popraw in the new build. Expected after a reload: "Popraw" opens the correction dialog (volume per room, quantity or percent), save keeps the report pending. Planned change: none, unless the re-check fails.
+  - _Requirements: FOR-06-01 (review and correction)_
+  - _Depends on: none_
+- [x] 24. Show the computed unit price payable to the worker, by his worker type: the type set on the project first, then the type in the users directory, then the base type (item 24, round 2)
+  - Result: one payroll rule (WorkerCostService, payroll read model, payout suggestions, payment status): rate = the work price on the project (estimate line + effective annex deltas, frozen on the report; the catalog internal price still overrides when set, FOR-04-11), base share, plus the type uplift and seniority. Type = project membership type, else the user type, else base. Review shows "Cena jedn. dla pracownika" and "Do wypłaty"; hover names the type and its source. Checked locally on report 358 (project 2): type "Pracownik najemny bez narzędzi (z projektu)", 223.85 per unit, 1790.80 total; API typeSource=PROJECT. Tests: workercost and payroll packages green, new WorkerProfileProjectTypeTest.
+  - Triage: observed (old build) only "Cena jedn. klienta". The new build adds "Do wypłaty" (total), but its worker type comes only from the user record (FOR-07-06 `WorkerProfile`), and the unit payout is only in the hover. Expected: next to "Cena jedn. klienta" a field "Cena jedn. dla pracownika" (unit pay) and "Do wypłaty" (unit pay x quantity), with the hover naming the type and where it came from (project / user / base), rate, seniority. Type resolution: `project_members.worker_type_id` of this worker on this project, else `users.worker_type_id`, else the base type. Layer: backend + frontend. Suspect: `WorkerCostService` (`workerProfilesById` and `lineForReport`), `WorkerProfile`, `WorkReportReview.tsx`. Impact: `WorkerCostService` is the single cost formula, so the same resolution also changes the project worker-cost read model, payroll and the margin matrix wherever a project type differs from the user type. My default is to apply it everywhere (one formula); say if payroll must keep the user type.
+  - _Requirements: FOR-06-01 (review), FOR-06-10 (worker cost rates), FOR-07-06 R2_
+  - _Depends on: none_
+- [~] V8. Validate Round 8 in the browser (after a hard reload on dev; locally for 24 with a project-level type that differs from the user type)
+  - Result: 24 confirmed locally; 21 and 22 wait for the user re-check.
+  - _Depends on: 21, 22, 24_
+
+## Parallel execution plan (waves) - Round 8
+
+- **Wave 1 (parallel):** 21, 22 (re-check only), 24 (backend cost + review field).
+- **Wave 2:** V8.
+
+Note: the recorded 401s are an expired DevTools session and the gdrive 404s are the normal "no import" answer; they are not part of these items.

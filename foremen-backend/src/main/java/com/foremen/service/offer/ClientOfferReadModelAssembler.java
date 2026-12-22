@@ -104,7 +104,11 @@ public class ClientOfferReadModelAssembler {
                 // FOR-05-07 Batch 2: custom name + whether an immutable snapshot exists (never the snapshot itself).
                 offer.getName(),
                 offer.getSnapshot() != null,
-                offer.isInactive());
+                offer.isInactive(),
+                offer.getSnapshot() == null ? null : offer.getSnapshot().packageSubtotal(),
+                OfferSnapshotTotals.extrasSubtotal(offer.getSnapshot()),
+                offer.getSnapshot() == null || offer.getSnapshot().packageSubtotal() == null
+                        ? null : offer.getSnapshot().materialSurcharge());
     }
 
     /**

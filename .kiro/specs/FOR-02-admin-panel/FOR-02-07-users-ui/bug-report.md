@@ -343,3 +343,23 @@ Screen URL: https://dev.foremen.eu/users (user form)
 - **Wave 2:** V5.
 
 Note: the recorded 401s are an expired session and the gdrive 404s are the normal "no import" answer; they are not part of these items.
+
+## Round 6 (2026-12-22)
+
+Screen URL: https://dev.foremen.eu/users
+
+- [x] 26. Still required: "Expected string, received null" (item 26, round 2)
+  - Result: e-mail optional for WORKER only (schema, form, API 400 error.user.email.required for other roles, no invite without e-mail). Checked locally: worker "NoEmail katarzyna" opens with an empty field labelled "(opcjonalnie)" and saves (PUT 200); a new Manager without e-mail shows "E-mail jest wymagany"; API create of a worker without e-mail 200, of a manager 400.
+  - Triage: the reported element is the second field of the first grid of the user form, which is E-mail, not phone. Round 5 fixed the phone schema only. A user created without an e-mail (for example a worker from the Drive import; 24 such users locally) loads `email: null`, and `userFormSchema.email` is `z.string().min(1).email()`, so zod fails before the form even reaches the server. Expected: e-mail is optional; empty saves as no e-mail; a typed value must still be a valid e-mail. Layer: both. Frontend: `user-schema.ts` (`email` nullish or empty, `.email()` only when filled), `UserFormSheet.tsx` (default `''` for null). Backend: `UserCreateRequest` / `UserUpdateRequest` `@NotBlank @Email` become `@Email` only; the uniqueness check skips null; any invite / password e-mail on create is skipped when there is no e-mail. The DB column is already nullable. Note: a user without an e-mail cannot log in with e-mail and password; that matches workers who never log in. Say if a role (ADMIN, MANAGER) must keep e-mail required.
+  - _Requirements: FOR-02-07 (user form)_
+  - _Depends on: none_
+- [x] V6. Validate Round 6 in the browser (edit a user with no e-mail, save; create a worker without e-mail)
+  - Result: see item 26.
+  - _Depends on: 26_
+
+## Parallel execution plan (waves) - Round 6
+
+- **Wave 1:** 26.
+- **Wave 2:** V6.
+
+Note: the recorded 401s are an expired DevTools session and the gdrive 404s are the normal "no import" answer; they are not part of these items.

@@ -510,7 +510,7 @@ public class PayrollReadModelService {
         }
 
         Map<Long, List<CostedLine>> lines = new HashMap<>();
-        Map<Long, ResolvedTier> tiers = new HashMap<>();
+        Map<String, ResolvedTier> tiers = new HashMap<>();
         for (WorkReportRoomEntity line : workReportRoomDao.findApprovedLinesForWorkers(ids, to)) {
             WorkReportEntity report = line == null ? null : line.getReport();
             if (report == null || report.getWorker() == null || report.getPerformedTo() == null) {
@@ -518,7 +518,10 @@ public class PayrollReadModelService {
             }
             Long wid = report.getWorker().getId();
             Map<Long, WorkerProfile> p = profiles;
-            ResolvedTier tier = tiers.computeIfAbsent(wid, k -> WorkerProfile.resolve(p.get(k), baseType));
+            // FOR-06-01 bug #24: the type is per project (membership type, then user type, then base).
+            Long pid = report.getProject() == null ? null : report.getProject().getId();
+            ResolvedTier tier = tiers.computeIfAbsent(wid + ":" + pid,
+                    k -> WorkerProfile.resolve(p.get(wid), baseType, pid));
             BigDecimal rate = report.payrollBase();
             BigDecimal unitCost = WorkerCostDerivation.unitServiceCost(rate, tier.tier(), baseTier);
             BigDecimal cost = scaledOrNull(WorkerCostDerivation.costValue(rate, tier.tier(), baseTier,

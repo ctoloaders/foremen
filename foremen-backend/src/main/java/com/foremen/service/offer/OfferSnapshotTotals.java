@@ -75,6 +75,30 @@ public final class OfferSnapshotTotals {
         return calculator.compute(prices, effective, snapshot.vatRatePct());
     }
 
+    /**
+     * FOR-05-07 bug #33: the net of the rows outside the package (works and materials at the price
+     * list), or {@code null} when the snapshot has no package.
+     */
+    static BigDecimal extrasSubtotal(OfferSnapshot snapshot) {
+        if (snapshot == null || snapshot.packageSubtotal() == null) {
+            return null;
+        }
+        BigDecimal sum = BigDecimal.ZERO;
+        if (snapshot.groups() != null) {
+            for (OfferSnapshot.Group group : snapshot.groups()) {
+                if (group == null || group.rows() == null) {
+                    continue;
+                }
+                for (OfferSnapshot.Row row : group.rows()) {
+                    if (row != null && !Boolean.TRUE.equals(row.packageCovered())) {
+                        sum = sum.add(rowNet(row));
+                    }
+                }
+            }
+        }
+        return sum.setScale(2, java.math.RoundingMode.HALF_UP);
+    }
+
     private static BigDecimal rowNet(OfferSnapshot.Row row) {
         if (row.unitPrice() == null || row.quantity() == null) {
             return row.valueNet() != null ? row.valueNet() : BigDecimal.ZERO;

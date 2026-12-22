@@ -19,7 +19,8 @@ import java.util.Map;
  */
 public record UserCreateRequest(
         @NotBlank String name,
-        @NotBlank @Email String email,
+        // FOR-02-07 bug #26: optional for a WORKER, required for other roles (checked in UserService).
+        @Email String email,
         String phone,
         @NotNull Long roleId,
         String locale,

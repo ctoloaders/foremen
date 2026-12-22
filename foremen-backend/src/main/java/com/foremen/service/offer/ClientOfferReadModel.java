@@ -62,5 +62,12 @@ public record ClientOfferReadModel(
         OfferReadinessView readiness,
         String name,
         boolean hasSnapshot,
-        boolean inactive) {
+        boolean inactive,
+        // FOR-05-07 bug #33: package split of the net (null when no package is applied).
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        BigDecimal packageSubtotal,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        BigDecimal extrasSubtotal,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        BigDecimal materialSurcharge) {
 }

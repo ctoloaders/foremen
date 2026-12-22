@@ -32,6 +32,7 @@ import java.math.BigDecimal;
  * @param totalQuantity    the FOR-06-01 derived reported quantity
  * @param unitServiceCost  the unit {@code Worker_Service_Cost}; {@code null} ⇒ unavailable (R1.5)
  * @param costValue        {@code unitServiceCost × totalQuantity}; {@code null} ⇒ unavailable (R1.3, R1.5)
+ * @param typeSource       where the worker type came from: PROJECT, USER or BASE (bug #24); nullable
  */
 public record WorkerCostLineDto(
         Long reportId,
@@ -46,5 +47,15 @@ public record WorkerCostLineDto(
         BigDecimal workItemRate,
         BigDecimal totalQuantity,
         BigDecimal unitServiceCost,
-        BigDecimal costValue) {
+        BigDecimal costValue,
+        String typeSource) {
+
+    /** Line without a type source (aggregations and older callers). */
+    public WorkerCostLineDto(Long reportId, Long workerId, String workerName, Long workItemId, String workItemName,
+                             Long workerTypeId, String workerTypeName, boolean baseTierFallback,
+                             BigDecimal seniorityPct, BigDecimal workItemRate, BigDecimal totalQuantity,
+                             BigDecimal unitServiceCost, BigDecimal costValue) {
+        this(reportId, workerId, workerName, workItemId, workItemName, workerTypeId, workerTypeName,
+                baseTierFallback, seniorityPct, workItemRate, totalQuantity, unitServiceCost, costValue, null);
+    }
 }
