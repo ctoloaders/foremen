@@ -41,6 +41,7 @@ class ClientPaymentServiceTest {
             mock(com.foremen.dao.BankTransactionLinkDao.class),
             mock(ClientPaymentQueryService.class), mock(ClientPaymentAssembler.class),
             new ClientPaymentAudienceResolver(), access, mock(ProformaPdfService.class),
+            mock(com.foremen.service.procurement.proforma.ProformaPurchaseDraftReader.class),
             Clock.fixed(Instant.parse("2026-05-01T00:00:00Z"), ZoneOffset.UTC));
 
     @AfterEach

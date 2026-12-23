@@ -60,6 +60,7 @@ public class ClientProformaService implements ProjectScopedService<ClientProform
     static final String ENTITY_NOT_FOUND = "error.entity.not.found";
     static final String POSITION_NOT_FOUND = "error.purchasePosition.notFound";
     static final String NOT_DRAFT = "error.proforma.notDraft";
+    static final String TYPE_NOT_POSITIONS = "error.proforma.type.notPositions";
     static final String PROJECT_NOT_ACTIVE = "error.proforma.project.notActive";
     static final String POSITIONS_INVALID = "error.proforma.positions.invalid";
     static final String DELIVERY_NEGATIVE = "error.proforma.deliveryNegative";
@@ -195,6 +196,7 @@ public class ClientProformaService implements ProjectScopedService<ClientProform
     public ClientProformaServiceExtendedModel update(Long id, ClientProformaServiceExtendedModel model) {
         assertProjectAccess(id);
         ClientProformaEntity entity = load(id);
+        requirePositionsType(entity);
         requireDraft(entity);
         Long projectId = entity.getProject().getId();
         if (model.getProjectId() != null && !Objects.equals(model.getProjectId(), projectId)) {
@@ -308,6 +310,10 @@ public class ClientProformaService implements ProjectScopedService<ClientProform
         assertProjectAccess(id);
         ClientProformaEntity entity = load(id);
         requireDraft(entity);
+        if (entity.getType() == ProformaType.CONSTRUCTION_MATERIALS) {
+            // FOR-06-14 (R3.12): the purchase lines lose the mark and become selectable again
+            ProformaPurchaseMarks.clear(entityManager, id);
+        }
         lineDao.deleteAll(lineDao.findByProformaIdOrderByLineNo(id));
         entityManager.flush();
         ProjectScopedService.super.deleteById(id);
@@ -345,6 +351,7 @@ public class ClientProformaService implements ProjectScopedService<ClientProform
         Set<Long> claimed = new HashSet<>(lineDao.findActivePositionIds(positionIds));
         if (proformaId != null) {
             lineDao.findByProformaIdOrderByLineNo(proformaId)
+                    .stream().filter(l -> l.getPosition() != null)
                     .forEach(l -> claimed.remove(l.getPosition().getId()));
         }
 
@@ -446,6 +453,13 @@ public class ClientProformaService implements ProjectScopedService<ClientProform
                 .orElseThrow(() -> new ForemenApiException(HttpStatus.NOT_FOUND, ENTITY_NOT_FOUND, id));
     }
 
+    /** FOR-06-14 (R3.9): this service edits {@code POSITIONS} proformas only; materials drafts use their own editor. */
+    private static void requirePositionsType(ClientProformaEntity entity) {
+        if (entity.getType() == ProformaType.CONSTRUCTION_MATERIALS) {
+            throw new ForemenApiException(HttpStatus.CONFLICT, TYPE_NOT_POSITIONS);
+        }
+    }
+
     private static void requireDraft(ClientProformaEntity entity) {
         if (entity.getStatus() != ProformaStatus.DRAFT) {
             throw new ForemenApiException(HttpStatus.CONFLICT, NOT_DRAFT);
@@ -453,7 +467,7 @@ public class ClientProformaService implements ProjectScopedService<ClientProform
     }
 
     /** Non-ADMIN callers may create only inside their allowed projects; denial is the usual 404. */
-    private void requireProjectAccess(Long projectId) {
+    void requireProjectAccess(Long projectId) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated()) {
             throw new ForemenApiException(HttpStatus.NOT_FOUND, ENTITY_NOT_FOUND, projectId);

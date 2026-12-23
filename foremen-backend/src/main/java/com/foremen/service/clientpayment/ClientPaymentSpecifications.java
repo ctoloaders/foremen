@@ -11,6 +11,7 @@ import org.springframework.data.jpa.domain.Specification;
 import com.foremen.dao.model.ClientPaymentEntity;
 import com.foremen.service.clientpayment.ClientPaymentStatusMapper.StoredMatch;
 import com.foremen.service.payment.ScheduleStatus;
+import com.foremen.service.procurement.proforma.ProformaType;
 
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Join;
@@ -69,6 +70,12 @@ public final class ClientPaymentSpecifications {
 
     public static Specification<ClientPaymentEntity> kind(ClientPaymentKind kind) {
         return (root, q, cb) -> kind == null ? cb.conjunction() : cb.equal(root.get("kind"), kind);
+    }
+
+    /** FOR-06-14: payments whose proforma has the given type; no filter when {@code type} is null. */
+    public static Specification<ClientPaymentEntity> proformaType(ProformaType type) {
+        return (root, q, cb) -> type == null ? cb.conjunction()
+                : cb.equal(root.join("proforma", JoinType.INNER).get("type"), type);
     }
 
     /** Display status translated to stored values per kind through the mapper's inverse. */

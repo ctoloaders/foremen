@@ -7,6 +7,9 @@ import com.foremen.dao.model.UnplannedExpenseCategoryEntity;
 import com.foremen.dao.model.WorkCategoryEntity;
 import com.foremen.dao.model.WorkItemEntity;
 import com.foremen.service.model.PurchaseLineServiceModel;
+import com.foremen.service.procurement.PurchaseLineSelectability;
+import com.foremen.service.procurement.PurchaseRequestOverdue;
+import com.foremen.service.procurement.proforma.ProformaStatus;
 
 /**
  * FOR-06-04 (Requirements 4.1, 9.1; design §5.3) — the read-path projection from a reconciled
@@ -41,6 +44,22 @@ public final class PurchaseLineServiceMapper {
      */
     public static PurchaseLineServiceModel toServiceModel(ProcurementLineEntity line,
                                                           String matchedMaterialName) {
+        return toServiceModel(line, matchedMaterialName, null, null, null);
+    }
+
+    /**
+     * FOR-06-14 variant: also fills the proforma mark and the selectability.
+     *
+     * @param packageMaterialId the package-consumption material id, or {@code null} when none exists
+     * @param proformaNumber    the line's proforma number, or {@code null}
+     * @param proformaStatus    the line's proforma status, or {@code null}
+     * @return the projected {@link PurchaseLineServiceModel}; never {@code null}
+     */
+    public static PurchaseLineServiceModel toServiceModel(ProcurementLineEntity line,
+                                                          String matchedMaterialName,
+                                                          Long packageMaterialId,
+                                                          String proformaNumber,
+                                                          ProformaStatus proformaStatus) {
         ProcurementDocumentEntity document = line.getDocument();
         UnplannedExpenseCategoryEntity category = line.getUnplannedCategory();
         WorkCategoryEntity workCategory = line.getWorkCategory();
@@ -67,7 +86,15 @@ public final class PurchaseLineServiceMapper {
                 workCategory == null ? null : workCategory.getId(),
                 workCategory == null ? null : firstNonBlank(workCategory.getNameRU(), workCategory.getNamePL()),
                 workItem == null ? null : workItem.getId(),
-                workItem == null ? null : firstNonBlank(workItem.getNameRU(), workItem.getNamePL()));
+                workItem == null ? null : firstNonBlank(workItem.getNameRU(), workItem.getNamePL()),
+                PurchaseLineSelectability.evaluate(line.getClientProformaId(), line.getMatchedMaterialId(),
+                        packageMaterialId, line.getUnitPrice(), line.getLineTotal()),
+                line.getClientProformaId(),
+                proformaNumber,
+                proformaStatus,
+                document == null || document.getUploadedAt() == null
+                        ? null
+                        : document.getUploadedAt().atZoneSameInstant(PurchaseRequestOverdue.ZONE).toLocalDate());
     }
 
     /**

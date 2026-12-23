@@ -27,6 +27,7 @@ import com.foremen.dao.model.ClientProformaLineEntity;
 import com.foremen.exception.ForemenApiException;
 import com.foremen.service.procurement.access.ProcurementProjectAccess;
 import com.foremen.service.procurement.proforma.ProformaPdfService;
+import com.foremen.service.procurement.proforma.ProformaPurchaseDraftReader;
 
 /**
  * FOR-11-06 (R1.3 - R1.7, R3.4; design 2 and 3): the facade of the unified client payment API. It owns the
@@ -56,13 +57,14 @@ public class ClientPaymentService {
     private final ClientPaymentAudienceResolver audienceResolver;
     private final ProcurementProjectAccess projectAccess;
     private final ProformaPdfService pdfService;
+    private final ProformaPurchaseDraftReader draftReader;
     private final Clock clock;
 
     public ClientPaymentService(ClientPaymentDao dao, ClientProformaLineDao lineDao, BankTransactionLinkDao linkDao,
                                 ClientPaymentQueryService queryService, ClientPaymentAssembler assembler,
                                 ClientPaymentAudienceResolver audienceResolver,
                                 ProcurementProjectAccess projectAccess, ProformaPdfService pdfService,
-                                Clock clock) {
+                                ProformaPurchaseDraftReader draftReader, Clock clock) {
         this.dao = dao;
         this.lineDao = lineDao;
         this.linkDao = linkDao;
@@ -71,6 +73,7 @@ public class ClientPaymentService {
         this.audienceResolver = audienceResolver;
         this.projectAccess = projectAccess;
         this.pdfService = pdfService;
+        this.draftReader = draftReader;
         this.clock = clock;
     }
 
@@ -100,8 +103,13 @@ public class ClientPaymentService {
     @Transactional(readOnly = true)
     public ClientPaymentView get(Long id) {
         ClientPaymentEntity p = loadVisible(id);
-        return assembler.assemble(p, audienceResolver.visibility(), LocalDate.now(clock), linesOf(p),
-                paymentsOf(p)).orElseThrow(() -> notFound(id));
+        ClientPaymentView view = assembler.assemble(p, audienceResolver.visibility(), LocalDate.now(clock),
+                linesOf(p), paymentsOf(p)).orElseThrow(() -> notFound(id));
+        if (view instanceof ClientPaymentDto dto && dto.proforma() != null) {
+            // FOR-06-14 (R2.10): staff view only; the client allow-list DTO never reaches this branch.
+            return dto.withProforma(draftReader.attach(dto.proforma()));
+        }
+        return view;
     }
 
     /** The stored PDF of an issued MATERIALS payment; a WORKS payment has none (404). */

@@ -20,3 +20,32 @@ Screen URL: https://dev.foremen.eu/projects/5/estimate (reproduce locally at `ht
 ## Round 1 — validation results (2026-11-19)
 
 Implemented: edit kind `REMOVE_PACKAGE` (preview and Save), `STAGE_BATCH` one-step undo/redo, "Zmiany (N)" popover with a line per action, "Usuń pakiet" button (seen on the estimate page of project 2). Tests pass (vitest estimate 368; `EstimateAssignmentServiceIntegrationTest` 35/35). Behavior of remove-package was not exercised in the browser, so the item stays `[~]`. Known limit: a cell assigned by hand before the package that equals the package result is also removed (no "created by package" marker).
+
+## Round 2 (2026-12-23)
+
+Screen URL: https://dev.foremen.eu/assortment
+
+- [ ] 5. Add a "Package works" tab to the assortment page, with a volume table, price calculation and an effect on the package estimate (moved to spec FOR-05-16-package-works-table)
+  - Triage: observed — `/assortment` (`[data-testid="assortment-editor"]`) has only the package material assortment. Expected, as reported:
+    - Source data: the Google Sheet `1XMo9eJxpIu05R2FfoHp4AioO0uVam3SILJcgaFVCg-c` (gid 884901141). Columns G-K are the budget package, L-P comfort, Q-U lux. Prepare seed data from it. Packages come from the database and may change, so columns are built from the package list.
+    - Table: rows are works grouped by work group (as in the standard sets), columns are packages, a cell holds the work volume included in the package. The table recalculates total quantity and price for a 50 m2 apartment (work price per m2).
+    - Subtotals: total work cost (net) and work cost per m2; construction materials +20% of works; project design 50 PLN/m2; finishing material cost from the package assortment; total price per m2.
+    - The admin edits cells, sees the effect, and saves explicitly (staged changes, as in the package assortment).
+    - Package price in the package estimate: today the estimate prepared for a package holds only the material assortment. The total package price must show there.
+    - Materials into the estimate: finishing quantities come from the package assortment. For construction materials add a row "Package consumption" as a special construction material with a "package" mark and a price of 20% of works. Later, purchases of construction materials are linked to this row.
+    - Project price = (finishing + works + construction materials + design) x area.
+    - Consumption norm covers the whole apartment and is distributed over rooms starting from the first. Rooms with the same consumption beyond the package amount become extra work, material or construction material.
+  - Layer: both. New table(s) for package work volumes with a seed changeset, a new endpoint and ABAC resource (or reuse of the package assortment resource), a new assortment tab, and changes in `EstimateAssignmentService` / `EstimatePackagePricing`. Suspect: `features/assortment/*`, `AssortmentPage.tsx`, `EstimateAssignmentService.mergePackageMaterials`, `EstimatePackagePricing`, FOR-05-15.
+  - Feature-sized and overlaps FOR-05-15 (package pricing, zero-priced package lines). Proposal: a new spec (e.g. FOR-05-16-package-works-table) with requirements, design and tasks; keep this leaf as the pointer. Needs a decision from you. Open questions: (a) the numeric edit of a cell: only per package, or also per room type; (b) whether the 20% and 50 PLN/m2 figures are settings per package or global; (c) the sheet is private to me, so please export it as CSV or share it for the seed; (d) how "package consumption" interacts with FOR-05-15 (package lines priced 0).
+  - Split out: requirements, design, tasks and test-cases are in `.kiro/specs/FOR-05-project-estimate/FOR-05-16-package-works-table/`. Answers from the product owner are recorded there. This leaf closes when that spec is done. Open input: the Google Sheet export for the seed.
+  - _Requirements: FOR-05-04-UI Assortment_UI (to be amended); FOR-05-15_
+  - _Depends on: none_
+- [ ] V2. Validate Round 2 in the browser
+  - Only after the split spec is approved and implemented.
+  - _Depends on: 5_
+
+## Parallel execution plan (waves) — Round 2
+
+- **Wave 1:** 5 — package works tab, seed and estimate effect (to be split into its own spec).
+- **Wave 2:** V2 — browser validation.
+

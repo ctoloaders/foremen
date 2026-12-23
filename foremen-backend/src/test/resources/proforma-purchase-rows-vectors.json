@@ -1,0 +1,57 @@
+[
+  {
+    "name": "line mode, markup 0, vat 8",
+    "mode": "LINE", "markup": "0", "vat": "8",
+    "sources": [
+      {"id": 1, "day": "2026-03-02", "qty": "2", "purchaseGross": "108.00", "override": null},
+      {"id": 2, "day": "2026-03-02", "qty": "1", "purchaseGross": "10.00", "override": null}
+    ],
+    "dayOverrides": {},
+    "rows": [
+      {"gross": "108.00", "net": "100.00", "vat": "8.00", "edited": false, "ids": [1]},
+      {"gross": "10.00", "net": "9.26", "vat": "0.74", "edited": false, "ids": [2]}
+    ],
+    "totals": {"net": "109.26", "vat": "8.74", "gross": "118.00"}
+  },
+  {
+    "name": "line mode, markup 10, one override kept",
+    "mode": "LINE", "markup": "10", "vat": "23",
+    "sources": [
+      {"id": 1, "day": "2026-03-02", "qty": "1", "purchaseGross": "100.00", "override": null},
+      {"id": 2, "day": "2026-03-03", "qty": "3", "purchaseGross": "50.55", "override": "70.00"}
+    ],
+    "dayOverrides": {},
+    "rows": [
+      {"gross": "110.00", "net": "89.43", "vat": "20.57", "edited": false, "ids": [1]},
+      {"gross": "70.00", "net": "56.91", "vat": "13.09", "edited": true, "ids": [2]}
+    ],
+    "totals": {"net": "146.34", "vat": "33.66", "gross": "180.00"}
+  },
+  {
+    "name": "day mode, markup 10, day override kept",
+    "mode": "DAY", "markup": "10", "vat": "8",
+    "sources": [
+      {"id": 1, "day": "2026-03-03", "qty": "1", "purchaseGross": "10.05", "override": null},
+      {"id": 2, "day": "2026-03-02", "qty": "1", "purchaseGross": "20.00", "override": null},
+      {"id": 3, "day": "2026-03-02", "qty": "1", "purchaseGross": "30.00", "override": null}
+    ],
+    "dayOverrides": {"2026-03-03": "99.00"},
+    "rows": [
+      {"gross": "55.00", "net": "50.93", "vat": "4.07", "edited": false, "ids": [2, 3], "qty": "2"},
+      {"gross": "99.00", "net": "91.67", "vat": "7.33", "edited": true, "ids": [1], "qty": "1"}
+    ],
+    "totals": {"net": "142.60", "vat": "11.40", "gross": "154.00"}
+  },
+  {
+    "name": "day mode, markup 0.5 rounds half up",
+    "mode": "DAY", "markup": "0.5", "vat": "8",
+    "sources": [
+      {"id": 1, "day": "2026-03-02", "qty": "1", "purchaseGross": "10.10", "override": null}
+    ],
+    "dayOverrides": {},
+    "rows": [
+      {"gross": "10.15", "net": "9.40", "vat": "0.75", "edited": false, "ids": [1], "qty": "1"}
+    ],
+    "totals": {"net": "9.40", "vat": "0.75", "gross": "10.15"}
+  }
+]

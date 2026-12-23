@@ -1159,4 +1159,12 @@
     <include file="database_files/changesets/431-package-works-table.xml"/>
     <!-- FOR-05-16 task 1.3: package work volumes seed (162 rows). -->
     <include file="database_files/changesets/432-seed-package-work-volumes.xml"/>
+    <!-- FOR-06-14 task 1.1: purchases to proforma schema. -->
+    <include file="database_files/changesets/433-add-client-proformas-type.xml"/>
+    <include file="database_files/changesets/434-add-client-proformas-draft-settings.xml"/>
+    <include file="database_files/changesets/435-add-procurement-lines-client-proforma.xml"/>
+    <include file="database_files/changesets/436-create-client-proforma-purchases.xml"/>
+    <include file="database_files/changesets/437-create-client-proforma-purchase-days.xml"/>
+    <include file="database_files/changesets/438-create-client-proforma-line-purchases.xml"/>
+    <include file="database_files/changesets/439-client-proforma-lines-kind-nullable-position.xml"/>
 </databaseChangeLog>

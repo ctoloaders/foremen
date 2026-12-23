@@ -55,6 +55,7 @@ import com.foremen.service.payment.provider.OnlinePaymentProvider;
 import com.foremen.service.procurement.proforma.ClientProformaService;
 import com.foremen.service.procurement.proforma.ProformaCancelService;
 import com.foremen.service.procurement.proforma.ProformaIssueService;
+import com.foremen.service.procurement.proforma.ProformaType;
 
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
@@ -113,9 +114,10 @@ public class ClientPaymentController {
             LocalDate dueFrom,
             @RequestParam(name = "dueTo", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
             LocalDate dueTo,
-            @RequestParam(name = "query", required = false) String query) {
+            @RequestParam(name = "query", required = false) String query,
+            @RequestParam(name = "type", required = false) ProformaType type) {
         return ResponseEntity.ok(service.find(pageable,
-                new ClientPaymentFilter(projectId, kind, status, overdue, dueFrom, dueTo, query)));
+                new ClientPaymentFilter(projectId, kind, status, overdue, dueFrom, dueTo, query, type)));
     }
 
     @GetMapping("/summary")
@@ -130,9 +132,10 @@ public class ClientPaymentController {
             LocalDate dueFrom,
             @RequestParam(name = "dueTo", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
             LocalDate dueTo,
-            @RequestParam(name = "query", required = false) String query) {
+            @RequestParam(name = "query", required = false) String query,
+            @RequestParam(name = "type", required = false) ProformaType type) {
         return ResponseEntity.ok(service.summary(
-                new ClientPaymentFilter(projectId, kind, status, overdue, dueFrom, dueTo, query)));
+                new ClientPaymentFilter(projectId, kind, status, overdue, dueFrom, dueTo, query, type)));
     }
 
     @GetMapping("/{id}")
@@ -141,15 +144,8 @@ public class ClientPaymentController {
     public ResponseEntity<ClientPaymentView> get(@PathVariable Long id) {
         ClientPaymentView view = service.get(id);
         if (view instanceof ClientPaymentDto dto && dto.proforma() != null) {
-            ClientPaymentDto.ProformaBlock b = dto.proforma();
-            ClientPaymentDto.ProformaBlock withCash = new ClientPaymentDto.ProformaBlock(b.proformaId(), b.number(),
-                    b.issueDate(), b.totalNet(), b.totalVat(), b.releasedAt(), b.cancelledAt(), b.cancelReason(),
-                    b.pdfLanguage(), b.hasPdf(), b.bankAccountSnapshot(), b.lines(), b.payments(),
-                    b.deliveryNet(), b.deliveryVatRateId(), cashPaymentService.listByProformaId(b.proformaId()),
-                    b.positionIds());
-            view = new ClientPaymentDto(dto.id(), dto.projectId(), dto.kind(), dto.status(), dto.storedStatus(),
-                    dto.overdue(), dto.dueDate(), dto.currency(), dto.amountGross(), dto.paidGross(),
-                    dto.remainingGross(), dto.note(), dto.effectiveBankAccount(), dto.works(), withCash);
+            view = dto.withProforma(dto.proforma().withCashPayments(
+                    cashPaymentService.listByProformaId(dto.proforma().proformaId())));
         }
         return ResponseEntity.ok(view);
     }

@@ -117,4 +117,8 @@ public class ProcurementLineEntity extends BaseEntity {
     /** Gross price charged to the client for a work-linked line. Null when unset. */
     @Column(name = "client_sale_gross", precision = 19, scale = 2)
     private BigDecimal clientSaleGross;
+
+    /** FOR-06-14 (R3.8): the client proforma this line is invoiced in; null = not invoiced. Soft FK by id. */
+    @Column(name = "client_proforma_id")
+    private Long clientProformaId;
 }

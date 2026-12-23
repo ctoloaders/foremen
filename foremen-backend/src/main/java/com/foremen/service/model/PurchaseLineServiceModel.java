@@ -1,10 +1,13 @@
 package com.foremen.service.model;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 
 import com.foremen.dao.model.MatchStatus;
 import com.foremen.dao.model.MatchTier;
+import com.foremen.service.procurement.PurchaseLineSelectability;
+import com.foremen.service.procurement.proforma.ProformaStatus;
 
 /**
  * FOR-06-04 (Requirements 4.1, 9.1; design §5.3) — read-path service model for one reconciled
@@ -46,6 +49,11 @@ import com.foremen.dao.model.MatchTier;
  * @param workCategoryName      the work category's localized name (null when unset)
  * @param workItemId            the linked work item (null when the link is the category alone)
  * @param workItemName          the work item's localized name (null when unset)
+ * @param selectability         FOR-06-14: whether the line can be ticked for a proforma
+ * @param clientProformaId      FOR-06-14: the proforma the line is in (null when not invoiced)
+ * @param clientProformaNumber  FOR-06-14: that proforma's number (null for an unnumbered draft)
+ * @param clientProformaStatus  FOR-06-14: that proforma's status (DRAFT = "in draft", otherwise issued)
+ * @param purchaseDay           FOR-06-14: the document's upload date in the project time zone
  */
 public record PurchaseLineServiceModel(
         Long lineId,
@@ -69,5 +77,10 @@ public record PurchaseLineServiceModel(
         Long workCategoryId,
         String workCategoryName,
         Long workItemId,
-        String workItemName) {
+        String workItemName,
+        PurchaseLineSelectability selectability,
+        Long clientProformaId,
+        String clientProformaNumber,
+        ProformaStatus clientProformaStatus,
+        LocalDate purchaseDay) {
 }

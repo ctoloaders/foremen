@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!-- FOR-06-14 task 1.1: purchase rows have no position; add the row kind. -->
+    <changeSet id="439-add-client-proforma-lines-kind" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="client_proforma_lines" columnName="kind"/></not>
+        </preConditions>
+        <addColumn tableName="client_proforma_lines">
+            <column name="kind" type="VARCHAR(16)" defaultValue="POSITION">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <sql dbms="postgresql">ALTER TABLE client_proforma_lines ADD CONSTRAINT ck_client_proforma_lines_kind CHECK (kind IN ('POSITION', 'PURCHASE', 'PURCHASE_DAY'))</sql>
+    </changeSet>
+    <changeSet id="439-client-proforma-lines-position-nullable" author="foremen">
+        <dropNotNullConstraint tableName="client_proforma_lines" columnName="position_id" columnDataType="BIGINT"/>
+    </changeSet>
+</databaseChangeLog>

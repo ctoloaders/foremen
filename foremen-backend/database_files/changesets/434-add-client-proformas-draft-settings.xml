@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!-- FOR-06-14 task 1.1: Materials_Draft settings (purchase mode, markup, VAT rate). -->
+    <changeSet id="434-add-client-proformas-purchase-mode" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="client_proformas" columnName="purchase_mode"/></not>
+        </preConditions>
+        <addColumn tableName="client_proformas">
+            <column name="purchase_mode" type="VARCHAR(8)"/>
+        </addColumn>
+        <sql dbms="postgresql">ALTER TABLE client_proformas ADD CONSTRAINT ck_client_proformas_purchase_mode CHECK (purchase_mode IS NULL OR purchase_mode IN ('LINE', 'DAY'))</sql>
+    </changeSet>
+    <changeSet id="434-add-client-proformas-markup-percent" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="client_proformas" columnName="markup_percent"/></not>
+        </preConditions>
+        <addColumn tableName="client_proformas">
+            <column name="markup_percent" type="NUMERIC(5,2)" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <sql dbms="postgresql">ALTER TABLE client_proformas ADD CONSTRAINT ck_client_proformas_markup_percent CHECK (markup_percent &gt;= 0)</sql>
+    </changeSet>
+    <changeSet id="434-add-client-proformas-vat-rate-id" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="client_proformas" columnName="vat_rate_id"/></not>
+        </preConditions>
+        <addColumn tableName="client_proformas">
+            <column name="vat_rate_id" type="BIGINT"/>
+        </addColumn>
+        <addForeignKeyConstraint baseTableName="client_proformas" baseColumnNames="vat_rate_id"
+                                 constraintName="fk_client_proformas_vat_rate"
+                                 referencedTableName="vat_rates" referencedColumnNames="id"/>
+    </changeSet>
+</databaseChangeLog>

@@ -1,0 +1,199 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Add proforma type, draft settings (mode, markup >= 0, VAT), purchase-line proforma mark, draft sources, day overrides, row-to-source links and nullable position": [
+      {
+        "executionId": "85b9667f-d8ff-49e7-ae92-732f5dd1743a",
+        "chatSessionId": "sess_5d178ce6-358b-420b-acc0-b647af686122",
+        "timestamp": 1798049448807
+      },
+      {
+        "executionId": "85b9667f-d8ff-49e7-ae92-732f5dd1743a",
+        "chatSessionId": "sess_5d178ce6-358b-420b-acc0-b647af686122",
+        "timestamp": 1798049454203
+      }
+    ],
+    "2.1 `PurchaseLineSelectability` and the extended `PurchaseLineDto` (proforma id, number, status, purchase day)": [
+      {
+        "executionId": "85b9667f-d8ff-49e7-ae92-732f5dd1743a",
+        "chatSessionId": "sess_5d178ce6-358b-420b-acc0-b647af686122",
+        "timestamp": 1798049448848
+      },
+      {
+        "executionId": "85b9667f-d8ff-49e7-ae92-732f5dd1743a",
+        "chatSessionId": "sess_5d178ce6-358b-420b-acc0-b647af686122",
+        "timestamp": 1798049696150
+      }
+    ],
+    "2.2 Default VAT resolver": [
+      {
+        "executionId": "85b9667f-d8ff-49e7-ae92-732f5dd1743a",
+        "chatSessionId": "sess_5d178ce6-358b-420b-acc0-b647af686122",
+        "timestamp": 1798049448900
+      },
+      {
+        "executionId": "85b9667f-d8ff-49e7-ae92-732f5dd1743a",
+        "chatSessionId": "sess_5d178ce6-358b-420b-acc0-b647af686122",
+        "timestamp": 1798049697962
+      }
+    ],
+    "2.3 `ProformaPurchaseRowsBuilder`: rows by mode with markup and overrides, totals from gross": [
+      {
+        "executionId": "85b9667f-d8ff-49e7-ae92-732f5dd1743a",
+        "chatSessionId": "sess_5d178ce6-358b-420b-acc0-b647af686122",
+        "timestamp": 1798049448940
+      },
+      {
+        "executionId": "85b9667f-d8ff-49e7-ae92-732f5dd1743a",
+        "chatSessionId": "sess_5d178ce6-358b-420b-acc0-b647af686122",
+        "timestamp": 1798049700216
+      }
+    ],
+    "2.4 `ProformaFromPurchasesService`: create a new draft or add to an existing Materials_Draft; day reset with `resetDays`; `materials-drafts` list endpoint": [
+      {
+        "executionId": "85b9667f-d8ff-49e7-ae92-732f5dd1743a",
+        "chatSessionId": "sess_5d178ce6-358b-420b-acc0-b647af686122",
+        "timestamp": 1798049448969
+      },
+      {
+        "executionId": "85b9667f-d8ff-49e7-ae92-732f5dd1743a",
+        "chatSessionId": "sess_5d178ce6-358b-420b-acc0-b647af686122",
+        "timestamp": 1798050062238
+      }
+    ],
+    "2.5 Draft editor endpoint (`PUT …/purchases-draft`): mode, VAT, markup, prices, remove lines": [
+      {
+        "executionId": "85b9667f-d8ff-49e7-ae92-732f5dd1743a",
+        "chatSessionId": "sess_5d178ce6-358b-420b-acc0-b647af686122",
+        "timestamp": 1798049449046
+      },
+      {
+        "executionId": "85b9667f-d8ff-49e7-ae92-732f5dd1743a",
+        "chatSessionId": "sess_5d178ce6-358b-420b-acc0-b647af686122",
+        "timestamp": 1798050491932
+      }
+    ],
+    "2.6 Type purity, issue freeze, mark clearing on cancel and delete, PDF lines for `PURCHASE` / `PURCHASE_DAY`": [
+      {
+        "executionId": "85b9667f-d8ff-49e7-ae92-732f5dd1743a",
+        "chatSessionId": "sess_5d178ce6-358b-420b-acc0-b647af686122",
+        "timestamp": 1798049449065
+      },
+      {
+        "executionId": "85b9667f-d8ff-49e7-ae92-732f5dd1743a",
+        "chatSessionId": "sess_5d178ce6-358b-420b-acc0-b647af686122",
+        "timestamp": 1798050909099
+      }
+    ],
+    "2.7 Backend tests": [
+      {
+        "executionId": "85b9667f-d8ff-49e7-ae92-732f5dd1743a",
+        "chatSessionId": "sess_5d178ce6-358b-420b-acc0-b647af686122",
+        "timestamp": 1798049449084
+      },
+      {
+        "executionId": "85b9667f-d8ff-49e7-ae92-732f5dd1743a",
+        "chatSessionId": "sess_5d178ce6-358b-420b-acc0-b647af686122",
+        "timestamp": 1798051315341
+      }
+    ],
+    "3.1 Selection column, selection bar, marks (issued, in draft, package) on the purchases list": [
+      {
+        "executionId": "85b9667f-d8ff-49e7-ae92-732f5dd1743a",
+        "chatSessionId": "sess_5d178ce6-358b-420b-acc0-b647af686122",
+        "timestamp": 1798049449100
+      },
+      {
+        "executionId": "85b9667f-d8ff-49e7-ae92-732f5dd1743a",
+        "chatSessionId": "sess_5d178ce6-358b-420b-acc0-b647af686122",
+        "timestamp": 1798050064512
+      }
+    ],
+    "3.2 Create-proforma dialog: target picker, mode, Markup, VAT, rows, totals, \"Save draft\" / \"Create and issue\", reset toast": [
+      {
+        "executionId": "85b9667f-d8ff-49e7-ae92-732f5dd1743a",
+        "chatSessionId": "sess_5d178ce6-358b-420b-acc0-b647af686122",
+        "timestamp": 1798049449120
+      },
+      {
+        "executionId": "85b9667f-d8ff-49e7-ae92-732f5dd1743a",
+        "chatSessionId": "sess_5d178ce6-358b-420b-acc0-b647af686122",
+        "timestamp": 1798050495076
+      }
+    ],
+    "3.3 Draft editor from the payments tab and the type column / detail view for the new line kinds": [
+      {
+        "executionId": "85b9667f-d8ff-49e7-ae92-732f5dd1743a",
+        "chatSessionId": "sess_5d178ce6-358b-420b-acc0-b647af686122",
+        "timestamp": 1798049449134
+      },
+      {
+        "executionId": "85b9667f-d8ff-49e7-ae92-732f5dd1743a",
+        "chatSessionId": "sess_5d178ce6-358b-420b-acc0-b647af686122",
+        "timestamp": 1798050911746
+      }
+    ],
+    "3.4 i18n keys (PL, RU) and frontend tests": [
+      {
+        "executionId": "85b9667f-d8ff-49e7-ae92-732f5dd1743a",
+        "chatSessionId": "sess_5d178ce6-358b-420b-acc0-b647af686122",
+        "timestamp": 1798049449151
+      },
+      {
+        "executionId": "85b9667f-d8ff-49e7-ae92-732f5dd1743a",
+        "chatSessionId": "sess_5d178ce6-358b-420b-acc0-b647af686122",
+        "timestamp": 1798051318497
+      }
+    ],
+    "4. Author test-cases.md": [
+      {
+        "executionId": "85b9667f-d8ff-49e7-ae92-732f5dd1743a",
+        "chatSessionId": "sess_5d178ce6-358b-420b-acc0-b647af686122",
+        "timestamp": 1798049449167
+      },
+      {
+        "executionId": "85b9667f-d8ff-49e7-ae92-732f5dd1743a",
+        "chatSessionId": "sess_5d178ce6-358b-420b-acc0-b647af686122",
+        "timestamp": 1798051722463
+      }
+    ],
+    "5. Checkpoint: affected backend tests and frontend tests pass; browser check on the local stack": [
+      {
+        "executionId": "85b9667f-d8ff-49e7-ae92-732f5dd1743a",
+        "chatSessionId": "sess_5d178ce6-358b-420b-acc0-b647af686122",
+        "timestamp": 1798049449183
+      },
+      {
+        "executionId": "85b9667f-d8ff-49e7-ae92-732f5dd1743a",
+        "chatSessionId": "sess_5d178ce6-358b-420b-acc0-b647af686122",
+        "timestamp": 1798051940160
+      },
+      {
+        "executionId": "2f43c350-0ec9-4e30-b4fb-4f01a01a977b",
+        "chatSessionId": "sess_5d178ce6-358b-420b-acc0-b647af686122",
+        "timestamp": 1798059709934
+      }
+    ],
+    "1. Backend: schema": [
+      {
+        "executionId": "85b9667f-d8ff-49e7-ae92-732f5dd1743a",
+        "chatSessionId": "sess_5d178ce6-358b-420b-acc0-b647af686122",
+        "timestamp": 1798049688800
+      }
+    ],
+    "3. Frontend": [
+      {
+        "executionId": "85b9667f-d8ff-49e7-ae92-732f5dd1743a",
+        "chatSessionId": "sess_5d178ce6-358b-420b-acc0-b647af686122",
+        "timestamp": 1798051717259
+      }
+    ],
+    "2. Backend: logic": [
+      {
+        "executionId": "85b9667f-d8ff-49e7-ae92-732f5dd1743a",
+        "chatSessionId": "sess_5d178ce6-358b-420b-acc0-b647af686122",
+        "timestamp": 1798051717867
+      }
+    ]
+  }
+}

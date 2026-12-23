@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!-- FOR-06-14 task 1.1: proforma row to source links (one source in Line_Mode, all of the day in Day_Mode). -->
+    <changeSet id="438-create-client-proforma-line-purchases" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><tableExists tableName="client_proforma_line_purchases"/></not>
+        </preConditions>
+        <createTable tableName="client_proforma_line_purchases">
+            <column name="proforma_line_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="proforma_purchase_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="client_proforma_line_purchases" columnNames="proforma_line_id, proforma_purchase_id"
+                       constraintName="pk_client_proforma_line_purchases"/>
+        <addForeignKeyConstraint baseTableName="client_proforma_line_purchases" baseColumnNames="proforma_line_id"
+                                 constraintName="fk_cplp_line"
+                                 referencedTableName="client_proforma_lines" referencedColumnNames="id"
+                                 onDelete="CASCADE"/>
+        <addForeignKeyConstraint baseTableName="client_proforma_line_purchases" baseColumnNames="proforma_purchase_id"
+                                 constraintName="fk_cplp_purchase"
+                                 referencedTableName="client_proforma_purchases" referencedColumnNames="id"
+                                 onDelete="CASCADE"/>
+        <createIndex tableName="client_proforma_line_purchases" indexName="ix_cplp_purchase">
+            <column name="proforma_purchase_id"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="client_proforma_line_purchases"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

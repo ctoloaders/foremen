@@ -1,5 +1,6 @@
 package com.foremen.service.procurement.proforma;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
@@ -139,15 +140,36 @@ public class ProformaIssueService {
         String lang = "ru".equalsIgnoreCase(language) ? "ru" : ProformaLineSnapshotBuilder.DEFAULT_LANGUAGE;
         String beforeSnapshot = proformaService.serializeEntity(proforma);
 
-        // R4.1: re-validate and re-snapshot from the current position data.
-        List<ClientProformaLineEntity> existing = lineDao.findByProformaIdOrderByLineNo(id);
-        List<Long> positionIds = existing.stream().map(l -> l.getPosition().getId()).toList();
-        List<PurchasePositionEntity> positions =
-                proformaService.validatePositions(proforma.getProject().getId(), positionIds, id);
-        ProformaLineSnapshotBuilder.Snapshot snapshot = snapshotBuilder.build(proforma, positions, lang);
+        // FOR-06-14 (R3.6): a Materials_Draft keeps the rows built from its purchase sources and freezes them
+        // as they are. No position is validated, re-snapshotted or moved.
+        boolean materials = proforma.getType() == ProformaType.CONSTRUCTION_MATERIALS;
+        List<ClientProformaLineEntity> existing;
+        List<PurchasePositionEntity> positions;
+        List<ClientProformaLineEntity> frozenLines;
+        BigDecimal totalNet;
+        BigDecimal totalVat;
+        BigDecimal totalGross;
+        if (materials) {
+            existing = lineDao.findAllByProformaIdOrderByLineNo(id);
+            positions = List.of();
+            frozenLines = existing;
+            totalNet = proforma.getTotalNet();
+            totalVat = proforma.getTotalVat();
+            totalGross = proforma.getTotalGross();
+        } else {
+            // R4.1: re-validate and re-snapshot from the current position data.
+            existing = lineDao.findByProformaIdOrderByLineNo(id);
+            List<Long> positionIds = existing.stream().map(l -> l.getPosition().getId()).toList();
+            positions = proformaService.validatePositions(proforma.getProject().getId(), positionIds, id);
+            ProformaLineSnapshotBuilder.Snapshot snapshot = snapshotBuilder.build(proforma, positions, lang);
+            frozenLines = snapshot.lines();
+            totalNet = snapshot.totals().net();
+            totalVat = snapshot.totals().vat();
+            totalGross = snapshot.totals().gross();
+        }
 
         // R4.3: nothing to pay, nothing to issue.
-        if (snapshot.totals().gross().signum() <= 0) {
+        if (totalGross == null || totalGross.signum() <= 0) {
             throw new ForemenApiException(HttpStatus.CONFLICT, TOTAL_ZERO);
         }
 
@@ -160,10 +182,12 @@ public class ProformaIssueService {
             throw new ForemenApiException(HttpStatus.BAD_REQUEST, DUE_DATE_INVALID);
         }
 
-        replaceLines(existing, snapshot.lines());
-        proforma.setTotalNet(snapshot.totals().net());
-        proforma.setTotalVat(snapshot.totals().vat());
-        proforma.setTotalGross(snapshot.totals().gross());
+        if (!materials) {
+            replaceLines(existing, frozenLines);
+        }
+        proforma.setTotalNet(totalNet);
+        proforma.setTotalVat(totalVat);
+        proforma.setTotalGross(totalGross);
         proforma.setNumber(numberService.next(today));
         proforma.setIssueDate(today);
         proforma.setDueDate(dueDate);
@@ -177,7 +201,7 @@ public class ProformaIssueService {
 
         // R4.4: a render or storage failure (502) or an incomplete company profile (409) aborts here,
         // before anything was stored.
-        String objectKey = pdfService.render(proforma, snapshot.lines(), lang);
+        String objectKey = pdfService.render(proforma, frozenLines, lang);
         compensateUnlessCommitted(objectKey);
         try {
             proforma.setPdfObjectKey(objectKey);

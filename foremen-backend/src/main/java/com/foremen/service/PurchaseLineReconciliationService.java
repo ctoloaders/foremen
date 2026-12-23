@@ -32,6 +32,7 @@ import com.foremen.service.model.mapper.ProcurementLineServiceMapper;
 import com.foremen.service.model.mapper.PurchaseLineServiceMapper;
 import com.foremen.service.procurement.PlannedMaterial;
 import com.foremen.service.procurement.PlannedMaterialCandidateProvider;
+import com.foremen.service.procurement.proforma.ProformaStatus;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.criteria.CriteriaBuilder;
@@ -516,12 +517,16 @@ public class PurchaseLineReconciliationService
         }
 
         Map<Long, String> matchedNames = matchedNamesById(projectId);
+        Long packageMaterialId = packageMaterialId();
+        Map<Long, ProformaMark> marks = proformaMarks(lines);
         List<PurchaseLineServiceModel> rows = new ArrayList<>(lines.size());
         for (ProcurementLineEntity line : lines) {
             String matchedName = line.getMatchedMaterialId() == null
                     ? null
                     : matchedNames.get(line.getMatchedMaterialId());
-            rows.add(PurchaseLineServiceMapper.toServiceModel(line, matchedName));
+            ProformaMark mark = line.getClientProformaId() == null ? null : marks.get(line.getClientProformaId());
+            rows.add(PurchaseLineServiceMapper.toServiceModel(line, matchedName, packageMaterialId,
+                    mark == null ? null : mark.number(), mark == null ? null : mark.status()));
         }
         return rows;
     }
@@ -615,7 +620,44 @@ public class PurchaseLineReconciliationService
         if (saved.getMatchedMaterialId() != null) {
             matchedName = matchedNamesById(projectIdOf(saved)).get(saved.getMatchedMaterialId());
         }
-        return PurchaseLineServiceMapper.toServiceModel(saved, matchedName);
+        ProformaMark mark = saved.getClientProformaId() == null
+                ? null
+                : proformaMarks(List.of(saved)).get(saved.getClientProformaId());
+        return PurchaseLineServiceMapper.toServiceModel(saved, matchedName, packageMaterialId(),
+                mark == null ? null : mark.number(), mark == null ? null : mark.status());
+    }
+
+    /** FOR-06-14: number and status of the proforma a purchase line is in. */
+    private record ProformaMark(String number, ProformaStatus status) {
+    }
+
+    /** FOR-06-14 (R1.3): id of the package-marked construction material, or null when none exists. */
+    private Long packageMaterialId() {
+        List<Long> ids = entityManager.createQuery(
+                "SELECT m.id FROM ConstructionMaterialEntity m WHERE m.packageConsumption = true ORDER BY m.id",
+                Long.class).setMaxResults(1).getResultList();
+        return ids.isEmpty() ? null : ids.get(0);
+    }
+
+    /** FOR-06-14 (R1.2, R1.7): number and status of the proformas the given lines are in, by proforma id. */
+    private Map<Long, ProformaMark> proformaMarks(List<ProcurementLineEntity> lines) {
+        Set<Long> ids = new java.util.HashSet<>();
+        for (ProcurementLineEntity line : lines) {
+            if (line.getClientProformaId() != null) {
+                ids.add(line.getClientProformaId());
+            }
+        }
+        Map<Long, ProformaMark> marks = new HashMap<>();
+        if (ids.isEmpty()) {
+            return marks;
+        }
+        List<Object[]> rows = entityManager.createQuery(
+                "SELECT p.id, p.number, p.payment.status FROM ClientProformaEntity p WHERE p.id IN :ids",
+                Object[].class).setParameter("ids", ids).getResultList();
+        for (Object[] row : rows) {
+            marks.put((Long) row[0], new ProformaMark((String) row[1], ProformaStatus.valueOf((String) row[2])));
+        }
+        return marks;
     }
 
     /** The owning project's id for a line, traversing {@code document.project}; {@code null} when unresolved. */

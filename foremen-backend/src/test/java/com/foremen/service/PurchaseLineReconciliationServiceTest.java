@@ -114,6 +114,13 @@ class PurchaseLineReconciliationServiceTest {
 
         lenient().when(lineDao.findById(LINE_ID)).thenReturn(Optional.of(line));
         lenient().when(entityManager.find(ProjectEntity.class, PROJECT_ID)).thenReturn(project);
+        // FOR-06-14: the package-material lookup returns no package material.
+        @SuppressWarnings("unchecked")
+        jakarta.persistence.TypedQuery<Long> packageQuery = org.mockito.Mockito.mock(jakarta.persistence.TypedQuery.class);
+        lenient().when(entityManager.createQuery(org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.eq(Long.class))).thenReturn(packageQuery);
+        lenient().when(packageQuery.setMaxResults(org.mockito.ArgumentMatchers.anyInt())).thenReturn(packageQuery);
+        lenient().when(packageQuery.getResultList()).thenReturn(List.of());
         lenient().when(lineDao.save(any(ProcurementLineEntity.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
         lenient().when(candidateProvider.candidatesFor(PROJECT_ID))

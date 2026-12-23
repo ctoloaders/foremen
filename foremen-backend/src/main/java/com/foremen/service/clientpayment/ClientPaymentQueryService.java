@@ -187,7 +187,8 @@ public class ClientPaymentQueryService {
                 ClientPaymentSpecifications.displayStatus(f.status(), today),
                 ClientPaymentSpecifications.overdue(f.overdue(), today),
                 ClientPaymentSpecifications.dueRange(f.dueFrom(), f.dueTo()),
-                ClientPaymentSpecifications.text(f.query()));
+                ClientPaymentSpecifications.text(f.query()),
+                ClientPaymentSpecifications.proformaType(f.type()));
         Specification<ClientPaymentEntity> all = (root, q, cb) -> cb.conjunction();
         for (Specification<ClientPaymentEntity> p : parts) {
             all = all.and(p);

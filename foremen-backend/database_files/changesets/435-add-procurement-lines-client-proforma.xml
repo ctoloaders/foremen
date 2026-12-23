@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!-- FOR-06-14 task 1.1: proforma mark on a purchase line (null = not invoiced). -->
+    <changeSet id="435-add-procurement-lines-client-proforma-id" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="procurement_lines" columnName="client_proforma_id"/></not>
+        </preConditions>
+        <addColumn tableName="procurement_lines">
+            <column name="client_proforma_id" type="BIGINT"/>
+        </addColumn>
+        <addForeignKeyConstraint baseTableName="procurement_lines" baseColumnNames="client_proforma_id"
+                                 constraintName="fk_procurement_lines_client_proforma"
+                                 referencedTableName="client_proformas" referencedColumnNames="id"/>
+    </changeSet>
+    <changeSet id="435-ix-procurement-lines-client-proforma" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><indexExists tableName="procurement_lines" indexName="ix_procurement_lines_client_proforma"/></not>
+        </preConditions>
+        <createIndex tableName="procurement_lines" indexName="ix_procurement_lines_client_proforma">
+            <column name="client_proforma_id"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

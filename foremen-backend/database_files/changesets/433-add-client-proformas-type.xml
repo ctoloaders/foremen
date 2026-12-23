@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!-- FOR-06-14 task 1.1: proforma type. Existing rows are POSITIONS. -->
+    <changeSet id="433-add-client-proformas-type" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="client_proformas" columnName="type"/></not>
+        </preConditions>
+        <addColumn tableName="client_proformas">
+            <column name="type" type="VARCHAR(32)" defaultValue="POSITIONS">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <sql dbms="postgresql">ALTER TABLE client_proformas ADD CONSTRAINT ck_client_proformas_type CHECK (type IN ('POSITIONS', 'CONSTRUCTION_MATERIALS'))</sql>
+    </changeSet>
+</databaseChangeLog>

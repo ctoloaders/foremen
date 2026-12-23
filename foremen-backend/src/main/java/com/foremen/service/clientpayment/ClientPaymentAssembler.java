@@ -117,7 +117,9 @@ public class ClientPaymentAssembler {
                     pf.getDeliveryNet(), pf.getDeliveryVatRate() == null ? null : pf.getDeliveryVatRate().getId(),
                     List.of(),
                     lines == null ? List.of() : lines.stream().filter(ClientProformaLineEntity::isActive)
-                            .map(l -> l.getPosition().getId()).filter(java.util.Objects::nonNull).toList());
+                            .filter(l -> l.getPosition() != null)
+                            .map(l -> l.getPosition().getId()).filter(java.util.Objects::nonNull).toList(),
+                    pf.getType(), null);
         }
         return new ClientPaymentDto(p.getId(), p.getProject() == null ? null : p.getProject().getId(), kind,
                 display, p.getStatus(), overdue, p.getDueDate(), p.getCurrency(), amount, paid, remaining,
@@ -126,7 +128,7 @@ public class ClientPaymentAssembler {
 
     private static ClientPaymentLineSummaryDto line(ClientProformaLineEntity l) {
         return new ClientPaymentLineSummaryDto(l.getLineNo(), l.getDescription(), l.getSku(), l.getQuantity(),
-                l.getUnitName(), l.getNet(), l.getGross());
+                l.getUnitName(), l.getNet(), l.getGross(), l.getKind());
     }
 
     private static BigDecimal nz(BigDecimal v) {

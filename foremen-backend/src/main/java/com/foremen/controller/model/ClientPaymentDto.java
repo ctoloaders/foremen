@@ -60,7 +60,55 @@ public record ClientPaymentDto(
             BigDecimal deliveryNet,
             Long deliveryVatRateId,
             List<com.foremen.service.clientpayment.ProformaCashPaymentService.CashPaymentView> cashPayments,
-            List<Long> positionIds) {
+            List<Long> positionIds,
+            com.foremen.service.procurement.proforma.ProformaType type,
+            PurchaseDraft purchaseDraft) {
+
+        public ProformaBlock withCashPayments(
+                List<com.foremen.service.clientpayment.ProformaCashPaymentService.CashPaymentView> cash) {
+            return new ProformaBlock(proformaId, number, issueDate, totalNet, totalVat, releasedAt, cancelledAt,
+                    cancelReason, pdfLanguage, hasPdf, bankAccountSnapshot, lines, payments, deliveryNet,
+                    deliveryVatRateId, cash, positionIds, type, purchaseDraft);
+        }
+
+        public ProformaBlock withPurchaseDraft(PurchaseDraft draft) {
+            return new ProformaBlock(proformaId, number, issueDate, totalNet, totalVat, releasedAt, cancelledAt,
+                    cancelReason, pdfLanguage, hasPdf, bankAccountSnapshot, lines, payments, deliveryNet,
+                    deliveryVatRateId, cashPayments, positionIds, type, draft);
+        }
+    }
+
+    /**
+     * FOR-06-14 (R2.10): the stored state of a Materials_Draft, STAFF detail only: mode, VAT, Markup, the source
+     * purchase lines with their edited prices and the edited day prices.
+     */
+    public record PurchaseDraft(
+            com.foremen.service.procurement.proforma.ProformaPurchaseMode mode,
+            Long vatRateId,
+            BigDecimal markupPercent,
+            List<PurchaseDraftSource> sources,
+            List<PurchaseDraftDay> dayOverrides) {
+    }
+
+    /** One source purchase line of a Materials_Draft. */
+    public record PurchaseDraftSource(
+            Long procurementLineId,
+            LocalDate day,
+            String name,
+            BigDecimal quantity,
+            String unitName,
+            BigDecimal purchaseGross,
+            BigDecimal clientGrossOverride) {
+    }
+
+    /** One edited Day_Mode price. */
+    public record PurchaseDraftDay(LocalDate day, BigDecimal clientGross) {
+    }
+
+    /** Returns a copy with the proforma block replaced. */
+    public ClientPaymentDto withProforma(ProformaBlock block) {
+        return new ClientPaymentDto(id, projectId, kind, status, storedStatus, overdue, dueDate, currency,
+                amountGross, paidGross, remainingGross, note, effectiveBankAccount, works, block);
     }
 
     /**

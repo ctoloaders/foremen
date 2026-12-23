@@ -13,5 +13,6 @@ public record ClientPaymentLineSummaryDto(
         BigDecimal quantity,
         String unitName,
         BigDecimal net,
-        BigDecimal gross) {
+        BigDecimal gross,
+        com.foremen.service.procurement.proforma.ProformaLineKind kind) {
 }

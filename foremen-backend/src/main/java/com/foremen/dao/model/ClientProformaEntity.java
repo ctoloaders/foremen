@@ -1,7 +1,9 @@
 package com.foremen.dao.model;
 
 import com.foremen.service.clientpayment.ClientPaymentKind;
+import com.foremen.service.procurement.proforma.ProformaPurchaseMode;
 import com.foremen.service.procurement.proforma.ProformaStatus;
+import com.foremen.service.procurement.proforma.ProformaType;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -72,6 +74,25 @@ public class ClientProformaEntity extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "delivery_vat_rate_id")
     private VatRateEntity deliveryVatRate;
+    /** FOR-06-14 (R3.2): {@code POSITIONS} (default) or {@code CONSTRUCTION_MATERIALS}. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 32)
+    private ProformaType type = ProformaType.POSITIONS;
+
+    /** FOR-06-14 (R3.4): set only for {@code CONSTRUCTION_MATERIALS}. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "purchase_mode", length = 8)
+    private ProformaPurchaseMode purchaseMode;
+
+    /** FOR-06-14 (R3.4): markup over the purchase gross, percent, {@code >= 0}. */
+    @Column(name = "markup_percent", nullable = false, precision = 5, scale = 2)
+    private BigDecimal markupPercent = BigDecimal.ZERO;
+
+    /** FOR-06-14 (R3.4): VAT rate of a Materials_Draft. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "vat_rate_id")
+    private VatRateEntity vatRate;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "issued_by")
     private UserEntity issuedBy;

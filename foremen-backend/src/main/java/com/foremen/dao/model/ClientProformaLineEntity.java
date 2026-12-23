@@ -1,5 +1,6 @@
 package com.foremen.dao.model;
 
+import com.foremen.service.procurement.proforma.ProformaLineKind;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -19,9 +20,14 @@ public class ClientProformaLineEntity extends BaseEntity {
     @JoinColumn(name = "proforma_id", nullable = false)
     private ClientProformaEntity proforma;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "position_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "position_id")
     private PurchasePositionEntity position;
+
+    /** FOR-06-14 (R3.7): {@code POSITION} rows carry a position; {@code PURCHASE} / {@code PURCHASE_DAY} rows do not. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    private ProformaLineKind kind = ProformaLineKind.POSITION;
 
     @Column(name = "line_no", nullable = false)
     private Integer lineNo;

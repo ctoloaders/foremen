@@ -95,7 +95,9 @@ public class ProformaCancelService {
 
         String beforeSnapshot = proformaService.serializeEntity(proforma);
         List<ClientProformaLineEntity> lines = lineDao.findByProformaIdOrderByLineNo(id);
-        List<Long> positionIds = lines.stream().map(l -> l.getPosition().getId()).toList();
+        // FOR-06-14: purchase rows carry no position
+        List<Long> positionIds = lines.stream().filter(l -> l.getPosition() != null)
+                .map(l -> l.getPosition().getId()).toList();
 
         proforma.setStatus(ProformaStatus.CANCELLED);
         proforma.setCancelledAt(OffsetDateTime.now());
@@ -103,6 +105,10 @@ public class ProformaCancelService {
         dao.save(proforma);
         lineDao.deactivateByProformaId(id);
         entityManager.flush();
+        if (proforma.getType() == ProformaType.CONSTRUCTION_MATERIALS) {
+            // FOR-06-14 (R3.12): the purchase lines become selectable again
+            ProformaPurchaseMarks.clear(entityManager, id);
+        }
 
         if (status == ProformaStatus.ISSUED) {
             for (Long positionId : positionIds) {

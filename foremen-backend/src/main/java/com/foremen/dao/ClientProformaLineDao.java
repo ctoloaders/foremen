@@ -20,8 +20,8 @@ public interface ClientProformaLineDao extends AdminDao<ClientProformaLineEntity
     @Query("SELECT l FROM ClientProformaLineEntity l WHERE l.position.id = :positionId AND l.active = true")
     List<ClientProformaLineEntity> findActiveByPositionId(@Param("positionId") Long positionId);
 
-    /** Lines of one proforma, in line order, with the position fetched. */
-    @Query("SELECT l FROM ClientProformaLineEntity l JOIN FETCH l.position "
+    /** Lines of one proforma, in line order, with the position fetched (FOR-06-14: purchase rows have none). */
+    @Query("SELECT l FROM ClientProformaLineEntity l LEFT JOIN FETCH l.position "
             + "WHERE l.proforma.id = :proformaId ORDER BY l.lineNo")
     List<ClientProformaLineEntity> findByProformaIdOrderByLineNo(@Param("proformaId") Long proformaId);
 
@@ -50,4 +50,13 @@ public interface ClientProformaLineDao extends AdminDao<ClientProformaLineEntity
     @Modifying
     @Query("UPDATE ClientProformaLineEntity l SET l.active = false WHERE l.proforma.id = :proformaId")
     int deactivateByProformaId(@Param("proformaId") Long proformaId);
+
+    /** FOR-06-14: every row of one proforma, including rows without a position, in line order. */
+    @Query("SELECT l FROM ClientProformaLineEntity l WHERE l.proforma.id = :proformaId ORDER BY l.lineNo")
+    List<ClientProformaLineEntity> findAllByProformaIdOrderByLineNo(@Param("proformaId") Long proformaId);
+
+    /** FOR-06-14: drops all rows of a draft before they are rebuilt from its purchase sources. */
+    @Modifying(flushAutomatically = true)
+    @Query("DELETE FROM ClientProformaLineEntity l WHERE l.proforma.id = :proformaId")
+    int deleteAllByProformaId(@Param("proformaId") Long proformaId);
 }

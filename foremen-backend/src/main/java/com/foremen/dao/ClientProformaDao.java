@@ -41,4 +41,15 @@ public interface ClientProformaDao extends AdminDao<ClientProformaEntity, Long> 
             + "ORDER BY p.id DESC")
     List<ClientProformaEntity> findByProjectIdAndStatusNamesIn(@Param("projectId") Long projectId,
                                                                @Param("statuses") Collection<String> statuses);
+
+    /** FOR-06-14 (design: service step 1): the proforma row locked for the whole create / add transaction. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM ClientProformaEntity p WHERE p.id = :id")
+    java.util.Optional<ClientProformaEntity> findByIdForUpdate(@Param("id") Long id);
+
+    /** FOR-06-14 (R3.1): the project's Materials_Drafts, newest first. */
+    @Query("SELECT p FROM ClientProformaEntity p WHERE p.project.id = :projectId "
+            + "AND p.type = com.foremen.service.procurement.proforma.ProformaType.CONSTRUCTION_MATERIALS "
+            + "AND p.payment.status = 'DRAFT' ORDER BY p.id DESC")
+    List<ClientProformaEntity> findMaterialsDrafts(@Param("projectId") Long projectId);
 }

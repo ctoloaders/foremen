@@ -71,9 +71,10 @@ public class ClientProformaServiceMapper implements ServiceToDaoMapper<ClientPro
         List<ClientProformaLineEntity> lines = source.getId() == null
                 ? List.of() : lineDao.findByProformaIdOrderByLineNo(source.getId());
         target.setLines(lines.stream().map(ClientProformaServiceMapper::toLine).toList());
-        target.setPositionIds(lines.stream().map(l -> l.getPosition().getId()).toList());
+        target.setPositionIds(lines.stream().filter(l -> l.getPosition() != null)
+                .map(l -> l.getPosition().getId()).toList());
         target.setContainsDeliveredItems(lines.stream().filter(ClientProformaLineEntity::isActive)
-                .map(ClientProformaLineEntity::getPosition)
+                .map(ClientProformaLineEntity::getPosition).filter(java.util.Objects::nonNull)
                 .anyMatch(p -> p.isClientUnpaid() && (p.getStatus() == PositionStatus.RECEIVED
                         || p.getStatus() == PositionStatus.PARTIALLY_RECEIVED)));
         List<BankTransactionLinkEntity> links = source.getId() == null
@@ -125,7 +126,7 @@ public class ClientProformaServiceMapper implements ServiceToDaoMapper<ClientPro
     private static ClientProformaLineServiceModel toLine(ClientProformaLineEntity l) {
         ClientProformaLineServiceModel m = new ClientProformaLineServiceModel();
         m.setId(l.getId());
-        m.setPositionId(l.getPosition().getId());
+        m.setPositionId(l.getPosition() == null ? null : l.getPosition().getId());
         m.setLineNo(l.getLineNo());
         m.setMaterialId(l.getMaterial() == null ? null : l.getMaterial().getId());
         m.setDescription(l.getDescription());

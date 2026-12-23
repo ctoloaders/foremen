@@ -65,6 +65,9 @@ public class ProformaReleaseService {
             if (!line.isActive()) {
                 continue;
             }
+            if (line.getPosition() == null) {
+                continue; // FOR-06-14: a purchase row has no position to release
+            }
             Long positionId = line.getPosition().getId();
             if (line.getPosition().isClientUnpaid()) {
                 // FOR-11-06 (R10.5): no status transitions; the payment only clears the flag.

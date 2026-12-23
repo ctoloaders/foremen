@@ -384,6 +384,13 @@ class PurchaseLineReconciliationServicePropertyTest {
             project.setId(PROJECT_ID);
             project.setStatus(ProjectStatus.ACTIVE);
             when(entityManager.find(ProjectEntity.class, PROJECT_ID)).thenReturn(project);
+            // FOR-06-14: the package-material lookup returns no package material.
+            @SuppressWarnings("unchecked")
+            jakarta.persistence.TypedQuery<Long> packageQuery = mock(jakarta.persistence.TypedQuery.class);
+            when(entityManager.createQuery(org.mockito.ArgumentMatchers.anyString(),
+                    org.mockito.ArgumentMatchers.eq(Long.class))).thenReturn(packageQuery);
+            when(packageQuery.setMaxResults(org.mockito.ArgumentMatchers.anyInt())).thenReturn(packageQuery);
+            when(packageQuery.getResultList()).thenReturn(List.of());
 
             // The candidate set (incl. empty + off-estimate) resolved by the stubbed provider.
             List<PlannedMaterial> candidates = candidateSet.stream()

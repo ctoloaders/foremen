@@ -48,4 +48,9 @@ public interface ProcurementLineDao extends AdminDao<ProcurementLineEntity, Long
             + "WHERE d.project.id = :projectId "
             + "ORDER BY d.id, l.lineNo")
     List<ProcurementLineEntity> findByProjectIdWithUnplannedCategory(@Param("projectId") Long projectId);
+
+    /** FOR-06-14 (design: service step 1): the lines locked in id order, so concurrent invoicing cannot deadlock. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT l FROM ProcurementLineEntity l WHERE l.id IN :ids ORDER BY l.id")
+    List<ProcurementLineEntity> findAllByIdInForUpdate(@Param("ids") java.util.Collection<Long> ids);
 }
