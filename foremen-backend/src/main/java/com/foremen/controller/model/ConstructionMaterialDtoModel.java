@@ -29,5 +29,6 @@ public record ConstructionMaterialDtoModel(
         String website,
         String imageUrl,
         boolean active,
-        List<PriceRangeEntry> priceRanges
+        List<PriceRangeEntry> priceRanges,
+        boolean packageConsumption
 ) {}

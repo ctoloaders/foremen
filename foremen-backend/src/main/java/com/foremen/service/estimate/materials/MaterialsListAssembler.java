@@ -459,6 +459,8 @@ public class MaterialsListAssembler {
         private final String unit;
         /** FOR-11-08: true when the row is folded from {@code appliedFromPackage} lines. */
         private final boolean pkg;
+        /** FOR-05-16: true when the row is the generic package consumption material. */
+        private final boolean packageConsumption;
         private boolean anyPerUnit;
         private final Map<Long, BigDecimal> asIsByRoom = new LinkedHashMap<>();
 
@@ -469,6 +471,7 @@ public class MaterialsListAssembler {
             this.typeName = first.typeName();
             this.branch = first.branch();
             this.pkg = first.appliedFromPackage();
+            this.packageConsumption = first.packageConsumption();
             // FOR-05-15 R1.2 (bugfix round 1, D3): a package row is covered by the package lump sum, so
             // its price (unit, cells, row total) is 0. The margins tab keeps the catalog price (R1.8).
             this.net = pkg && first.concreteNet() != null ? BigDecimal.ZERO : first.concreteNet();
@@ -533,7 +536,8 @@ public class MaterialsListAssembler {
                     reservePercent,
                     effectiveRounded,
                     rowTotalPrice,
-                    pkg);
+                    pkg,
+                    packageConsumption);
         }
     }
 }

@@ -9,7 +9,9 @@ import java.util.Set;
 
 import org.springframework.stereotype.Component;
 
+import com.foremen.dao.PackageWorkVolumeDao;
 import com.foremen.dao.RoomDao;
+import com.foremen.dao.model.PackageWorkVolumeEntity;
 import com.foremen.dao.WorkPackageOverrideDao;
 import com.foremen.dao.model.EstimateEntity;
 import com.foremen.dao.model.ConsumptionBranch;
@@ -47,9 +49,17 @@ public class EstimatePackagePricingService {
     private final RoomDao roomDao;
     private final WorkPackageOverrideDao workPackageOverrideDao;
 
+    private PackageWorkVolumeDao packageWorkVolumeDao;
+
     public EstimatePackagePricingService(RoomDao roomDao, WorkPackageOverrideDao workPackageOverrideDao) {
         this.roomDao = roomDao;
         this.workPackageOverrideDao = workPackageOverrideDao;
+    }
+
+    /** FOR-05-16: the package works table; optional so the pure unit tests can build the service by hand. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setPackageWorkVolumeDao(PackageWorkVolumeDao packageWorkVolumeDao) {
+        this.packageWorkVolumeDao = packageWorkVolumeDao;
     }
 
     /**
@@ -76,6 +86,85 @@ public class EstimatePackagePricingService {
         }
         return Optional.of(EstimatePackagePricing.compute(
                 offerPackage.getZlM2(), apartmentArea(project.getId()), extras));
+    }
+
+    /**
+     * FOR-05-16 (R4.7, R4.8): the package works value, the "Package consumption" amount, the package finishing
+     * quantity and the over-package figures of {@code estimate}; empty without an applied package. Computed
+     * from the stored lines, so it does not depend on how the matrix indexes cells.
+     */
+    public Optional<EstimatePackagePricing.OverPackage> overPackageOf(EstimateEntity estimate) {
+        ProjectEntity project = estimate == null ? null : estimate.getProject();
+        if (project == null || !project.isPackageApplied() || project.getOfferPackage() == null) {
+            return Optional.empty();
+        }
+        Set<Long> members = memberWorkIds(project.getOfferPackage().getId());
+        BigDecimal packageWorks = BigDecimal.ZERO;
+        BigDecimal consumption = BigDecimal.ZERO;
+        BigDecimal finishingQty = BigDecimal.ZERO;
+        BigDecimal overWorks = BigDecimal.ZERO;
+        BigDecimal[] construction = {BigDecimal.ZERO, BigDecimal.ZERO};
+        BigDecimal[] finishing = {BigDecimal.ZERO, BigDecimal.ZERO};
+        for (EstimateLineEntity line : estimate.getLines() == null ? List.<EstimateLineEntity>of() : estimate.getLines()) {
+            if (line == null || line.getWorkItem() == null) {
+                continue;
+            }
+            boolean inPackage = isInPackage(line, members);
+            BigDecimal net = line.effectiveValueNet();
+            if (inPackage) {
+                packageWorks = packageWorks.add(line.originalValueNet() != null ? line.originalValueNet() : BigDecimal.ZERO);
+            } else if (net != null && net.signum() > 0) {
+                overWorks = overWorks.add(net);
+            }
+            if (line.getRoomQtys() == null) {
+                continue;
+            }
+            for (EstimateLineRoomQtyEntity cell : line.getRoomQtys()) {
+                if (cell == null || cell.getMaterials() == null) {
+                    continue;
+                }
+                for (EstimateLineRoomMaterialEntity m : cell.getMaterials()) {
+                    BigDecimal qty = EstimateAssignmentService.materialNeed(m);
+                    BigDecimal[] money = materialMoney(m, qty);
+                    if (m.getBranch() == ConsumptionBranch.construction) {
+                        if (m.getConstructionType() != null && m.getConstructionType().isPackageConsumption()) {
+                            consumption = consumption.add(money[0]);
+                        } else if (!inPackage && !m.isAppliedFromPackage()) {
+                            construction[0] = construction[0].add(money[0]);
+                            construction[1] = construction[1].add(money[1]);
+                        }
+                    } else if (m.getBranch() == ConsumptionBranch.finishing) {
+                        if (m.isAppliedFromPackage()) {
+                            finishingQty = finishingQty.add(qty);
+                        } else {
+                            finishing[0] = finishing[0].add(money[0]);
+                            finishing[1] = finishing[1].add(money[1]);
+                        }
+                    }
+                }
+            }
+        }
+        return Optional.of(new EstimatePackagePricing.OverPackage(
+                scale(packageWorks), scale(consumption), finishingQty.setScale(3, java.math.RoundingMode.HALF_UP),
+                scale(overWorks), scale(construction[0]), scale(construction[1]),
+                scale(finishing[0]), scale(finishing[1])));
+    }
+
+    /** The money band of one material line: the chosen product's net x quantity, else the range x quantity. */
+    private static BigDecimal[] materialMoney(EstimateLineRoomMaterialEntity m, BigDecimal qty) {
+        BigDecimal q = qty == null ? BigDecimal.ZERO : qty;
+        boolean concrete = m.getConcreteConstructionMaterial() != null || m.getConcreteFinishingMaterial() != null;
+        if (concrete) {
+            BigDecimal point = q.multiply(m.getConcreteNet() != null ? m.getConcreteNet() : BigDecimal.ZERO);
+            return new BigDecimal[] {point, point};
+        }
+        return new BigDecimal[] {
+            q.multiply(m.getRangeMin() != null ? m.getRangeMin() : BigDecimal.ZERO),
+            q.multiply(m.getRangeMax() != null ? m.getRangeMax() : BigDecimal.ZERO)};
+    }
+
+    private static BigDecimal scale(BigDecimal value) {
+        return value.setScale(2, java.math.RoundingMode.HALF_UP);
     }
 
     /**
@@ -156,9 +245,19 @@ public class EstimatePackagePricingService {
                 && memberWorkIds.contains(line.getWorkItem().getId());
     }
 
-    /** Ids of the works covered (member) by the package. */
+    /**
+     * Ids of the works covered by the package: the works with a volume in the package works table
+     * (FOR-05-16) plus the legacy member overrides.
+     */
     public Set<Long> memberWorkIds(Long offerPackageId) {
         Set<Long> ids = new HashSet<>();
+        if (packageWorkVolumeDao != null && offerPackageId != null) {
+            for (PackageWorkVolumeEntity volume : packageWorkVolumeDao.findByOfferPackageId(offerPackageId)) {
+                if (volume.getWorkItem() != null && volume.getVolume() != null && volume.getVolume().signum() > 0) {
+                    ids.add(volume.getWorkItem().getId());
+                }
+            }
+        }
         for (WorkPackageOverrideEntity override : workPackageOverrideDao.findAllWithWorkItemAndPackage()) {
             if (override.getOfferPackage() != null
                     && offerPackageId != null

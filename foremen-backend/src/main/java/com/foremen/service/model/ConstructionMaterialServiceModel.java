@@ -41,4 +41,6 @@ public class ConstructionMaterialServiceModel {
     private String imageUrl;
     private boolean active;
     private List<PriceRangeEntry> priceRanges = new ArrayList<>();
+    /** FOR-05-16: true for the generic "package consumption" material. */
+    private boolean packageConsumption;
 }

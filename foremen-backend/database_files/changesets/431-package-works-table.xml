@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+        FOR-05-16 task 1.1 (R2.3, R3.4, R4.5, R5.1): package works table schema.
+          - package_work_volumes: a row = the work is in the package, with its volume.
+          - offer_packages overrides: construction_materials_percent / design_price_per_m2 (NULL = global default).
+          - package_works_defaults: single global-defaults row (no existing global settings table fits).
+          - package_consumption marks on construction_materials and construction_material_types.
+          - Seed: generic "package consumption" type and material.
+        Not a managed CRUD entity: no resources seed (saved through the assortment package-works endpoint).
+        All changesets are idempotent. Registered LAST.
+    -->
+    <changeSet id="431-create-package-work-volumes" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><tableExists tableName="package_work_volumes"/></not>
+        </preConditions>
+        <createTable tableName="package_work_volumes">
+            <column name="id" type="BIGSERIAL" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="offer_package_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="work_item_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="volume" type="NUMERIC(14,3)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_date" type="TIMESTAMP" defaultValueComputed="NOW()">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_by" type="VARCHAR(255)"/>
+            <column name="updated_date" type="TIMESTAMP"/>
+            <column name="updated_by" type="VARCHAR(255)"/>
+        </createTable>
+        <addUniqueConstraint constraintName="uk_pwv_package_work" tableName="package_work_volumes"
+            columnNames="offer_package_id, work_item_id"/>
+        <addForeignKeyConstraint constraintName="fk_pwv_offer_package" baseTableName="package_work_volumes"
+            baseColumnNames="offer_package_id" referencedTableName="offer_packages" referencedColumnNames="id"
+            onDelete="CASCADE"/>
+        <addForeignKeyConstraint constraintName="fk_pwv_work_item" baseTableName="package_work_volumes"
+            baseColumnNames="work_item_id" referencedTableName="work_items" referencedColumnNames="id"
+            onDelete="CASCADE"/>
+        <createIndex tableName="package_work_volumes" indexName="ix_pwv_work_item">
+            <column name="work_item_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="431-add-offer-packages-overrides" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="offer_packages" columnName="construction_materials_percent"/></not>
+        </preConditions>
+        <addColumn tableName="offer_packages">
+            <column name="construction_materials_percent" type="NUMERIC(6,2)"/>
+            <column name="design_price_per_m2" type="NUMERIC(14,2)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="431-create-package-works-defaults" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><tableExists tableName="package_works_defaults"/></not>
+        </preConditions>
+        <createTable tableName="package_works_defaults">
+            <column name="id" type="BIGSERIAL" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="construction_materials_percent" type="NUMERIC(6,2)" defaultValueNumeric="20">
+                <constraints nullable="false"/>
+            </column>
+            <column name="design_price_per_m2" type="NUMERIC(14,2)" defaultValueNumeric="50">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_date" type="TIMESTAMP" defaultValueComputed="NOW()">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_by" type="VARCHAR(255)"/>
+            <column name="updated_date" type="TIMESTAMP"/>
+            <column name="updated_by" type="VARCHAR(255)"/>
+        </createTable>
+    </changeSet>
+
+    <changeSet id="431-seed-package-works-defaults" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM package_works_defaults</sqlCheck>
+        </preConditions>
+        <sql>
+            INSERT INTO package_works_defaults (construction_materials_percent, design_price_per_m2, created_date, created_by)
+            VALUES (20, 50, NOW(), 'seed:for-05-16');
+        </sql>
+    </changeSet>
+
+    <changeSet id="431-add-package-consumption-marks" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="construction_materials" columnName="package_consumption"/></not>
+        </preConditions>
+        <addColumn tableName="construction_materials">
+            <column name="package_consumption" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="431-add-package-consumption-mark-types" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="construction_material_types" columnName="package_consumption"/></not>
+        </preConditions>
+        <addColumn tableName="construction_material_types">
+            <column name="package_consumption" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="431-seed-package-consumption-type" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM construction_material_types WHERE code = 'PACKAGE_CONSUMPTION'</sqlCheck>
+        </preConditions>
+        <sql>
+            INSERT INTO construction_material_types (code, name_ru, name_pl, active, package_consumption, created_date, created_by)
+            VALUES ('PACKAGE_CONSUMPTION', 'Расход с/м по пакету', 'Zużycie m.b. pakietu', TRUE, TRUE, NOW(), 'seed:for-05-16');
+        </sql>
+    </changeSet>
+
+    <changeSet id="431-seed-package-consumption-material" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM construction_materials WHERE package_consumption = TRUE</sqlCheck>
+        </preConditions>
+        <sql>
+            INSERT INTO construction_materials (
+                name_ru, name_pl, type_id, unit_id, currency_id,
+                purchase_price, retail_gross, retail_net, cost_net, active, package_consumption, created_date, created_by)
+            SELECT
+                'Расход с/м по пакету', 'Zużycie m.b. pakietu', t.id, u.id, c.id,
+                0, 0, 0, 0, TRUE, TRUE, NOW(), 'seed:for-05-16'
+            FROM construction_material_types t, measurement_units u, currencies c
+            WHERE t.code = 'PACKAGE_CONSUMPTION' AND u.code = 'kpl' AND c.code = 'PLN';
+        </sql>
+    </changeSet>
+</databaseChangeLog>

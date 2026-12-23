@@ -38,4 +38,12 @@ public class OfferPackageEntity extends BaseEntity {
      */
     @Column(name = "zl_m2")
     private BigDecimal zlM2;
+
+    /** FOR-05-16: per-package construction materials percent override; null = global default. */
+    @Column(name = "construction_materials_percent", precision = 6, scale = 2)
+    private BigDecimal constructionMaterialsPercent;
+
+    /** FOR-05-16: per-package design price per m2 override; null = global default. */
+    @Column(name = "design_price_per_m2", precision = 14, scale = 2)
+    private BigDecimal designPricePerM2;
 }

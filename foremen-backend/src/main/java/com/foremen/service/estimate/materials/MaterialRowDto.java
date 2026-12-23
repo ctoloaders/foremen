@@ -55,8 +55,17 @@ public record MaterialRowDto(
         BigDecimal reservePercent,
         BigDecimal effectiveTotalQty,
         MoneyBrutto rowTotalPrice,
-        boolean pkg) {
-
+        boolean pkg,
+        boolean packageConsumption) {
+    /** Compatibility constructor for callers that predate the FOR-05-16 {@code packageConsumption} flag. */
+    public MaterialRowDto(
+            Long materialId, String materialName, Long typeId, String typeName, ConsumptionBranch branch,
+            ConsumptionBasis basis, String unit, BigDecimal netUnitPrice, BigDecimal bruttoUnitPrice,
+            List<MaterialRoomCellDto> cells, BigDecimal asIsTotalQty, BigDecimal reservePercent,
+            BigDecimal effectiveTotalQty, MoneyBrutto rowTotalPrice, boolean pkg) {
+        this(materialId, materialName, typeId, typeName, branch, basis, unit, netUnitPrice, bruttoUnitPrice,
+                cells, asIsTotalQty, reservePercent, effectiveTotalQty, rowTotalPrice, pkg, false);
+    }
     /** Compatibility constructor for callers that predate the FOR-11-08 {@code pkg} flag (non-package row). */
     public MaterialRowDto(
             Long materialId, String materialName, Long typeId, String typeName, ConsumptionBranch branch,

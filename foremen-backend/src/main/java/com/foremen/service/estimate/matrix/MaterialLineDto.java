@@ -70,8 +70,23 @@ public record MaterialLineDto(
          * FOR-05-15 (R3.4): staff-only min..max line price of the active catalog options of the type, for an
          * over-package finishing placeholder; {@code null} for package rows, chosen products and construction.
          */
-        MoneyRange priceRange) {
-
+        MoneyRange priceRange,
+        /**
+         * FOR-05-16 (R5.1): true for the generic "package consumption" construction material row, so that
+         * consumers (FOR-06-04 re-link picker, FOR-06-14 purchases) can recognise it.
+         */
+        boolean packageConsumption) {
+    /** Pre FOR-05-16 shape: not the package consumption row. */
+    public MaterialLineDto(
+            Long id, ConsumptionBranch branch, Long typeId, String typeName, BigDecimal norm,
+            BigDecimal rangeMin, BigDecimal rangeMax, Long concreteMaterialId, String concreteMaterialName,
+            BigDecimal concreteNet, String normUnit, BigDecimal quantity, boolean quantityOverridden,
+            ConsumptionBasis consumptionBasis, boolean appliedFromPackage, String chosenProductPackageName,
+            boolean chosenPackageDiffersFromApplied, boolean manualQuantity, MoneyRange priceRange) {
+        this(id, branch, typeId, typeName, norm, rangeMin, rangeMax, concreteMaterialId, concreteMaterialName,
+                concreteNet, normUnit, quantity, quantityOverridden, consumptionBasis, appliedFromPackage,
+                chosenProductPackageName, chosenPackageDiffersFromApplied, manualQuantity, priceRange, false);
+    }
     /** Pre FOR-05-15 shape: no price range. */
     public MaterialLineDto(
             Long id, ConsumptionBranch branch, Long typeId, String typeName, BigDecimal norm,

@@ -16,6 +16,15 @@ import java.math.BigDecimal;
  * @param packageSubtotal {@code zlM2 x areaM2}
  * @param extrasSubtotal  the net of works beyond the package at the price list
  * @param total           {@code packageSubtotal + extrasSubtotal}
+ * @param packagePrice          FOR-05-16: the package price ({@code zlM2 x areaM2}), the first of the two prices
+ * @param overPackagePrice      FOR-05-16: the over-package price range: over-package works + their construction
+ *                              materials from the norms + the additional finishing materials
+ * @param packageWorksValue     FOR-05-16: quantity x catalog price of the package works
+ * @param packageConsumption    FOR-05-16: the amount of the "Package consumption" row
+ * @param packageFinishingQty   FOR-05-16: the quantity of finishing materials with the package mark
+ * @param overPackageWorks      FOR-05-16: the net of the over-package works
+ * @param overPackageConstruction FOR-05-16: the estimated over-package construction materials cost (range)
+ * @param overPackageFinishing  FOR-05-16: the estimated additional finishing materials cost (range)
  */
 public record EstimatePackageSummaryDto(
         boolean applied,
@@ -25,7 +34,23 @@ public record EstimatePackageSummaryDto(
         BigDecimal areaM2,
         BigDecimal packageSubtotal,
         BigDecimal extrasSubtotal,
-        BigDecimal total) {
+        BigDecimal total,
+        BigDecimal packagePrice,
+        MoneyRange overPackagePrice,
+        BigDecimal packageWorksValue,
+        BigDecimal packageConsumption,
+        BigDecimal packageFinishingQty,
+        BigDecimal overPackageWorks,
+        MoneyRange overPackageConstruction,
+        MoneyRange overPackageFinishing) {
+
+    /** The FOR-05-04 shape: the package split without the FOR-05-16 figures (they stay {@code null}). */
+    public EstimatePackageSummaryDto(
+            boolean applied, Long offerPackageId, String packageCode, BigDecimal zlM2, BigDecimal areaM2,
+            BigDecimal packageSubtotal, BigDecimal extrasSubtotal, BigDecimal total) {
+        this(applied, offerPackageId, packageCode, zlM2, areaM2, packageSubtotal, extrasSubtotal, total,
+                packageSubtotal, null, null, null, null, null, null, null);
+    }
 
     /** The "no package applied" summary. */
     public static final EstimatePackageSummaryDto NONE =

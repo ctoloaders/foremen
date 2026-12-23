@@ -125,6 +125,69 @@ class EstimatePackagePricingServiceTest {
                 .doesNotContainKey(EstimatePackagePricingService.MATERIAL_SURCHARGE_KEY);
     }
 
+    @Test
+    @DisplayName("FOR-05-16: two prices and the summary figures: package vs over-package works, construction, additional finishing")
+    void overPackageFigures() {
+        wireRoomsAndMembership();
+        EstimateEntity estimate = estimate(true);
+        EstimateLineEntity pkg = packageLine(100L, 1L, "500.00", "2");        // package works value 1000
+        EstimateLineEntity extra = line(101L, 2L, "40.00", "3");               // over-package works 120
+        estimate.getLines().add(pkg);
+        estimate.getLines().add(extra);
+        com.foremen.dao.model.EstimateLineRoomQtyEntity pkgCell = cell(pkg, "2");
+        com.foremen.dao.model.EstimateLineRoomQtyEntity extraCell = cell(extra, "3");
+        // package consumption row (construction, package type): 200
+        com.foremen.dao.model.ConstructionMaterialTypeEntity packageType = new com.foremen.dao.model.ConstructionMaterialTypeEntity();
+        packageType.setPackageConsumption(true);
+        com.foremen.dao.model.EstimateLineRoomMaterialEntity consumption = row(pkgCell,
+                com.foremen.dao.model.ConsumptionBranch.construction, "1", "200", "200", true);
+        consumption.setConstructionType(packageType);
+        consumption.setConsumptionBasis(com.foremen.dao.model.ConsumptionBasis.PER_ROOM);
+        pkgCell.getMaterials().add(consumption);
+        // package finishing 5 pcs, additional finishing 2 x 3 x [10..20], over-package construction 3 x [5..6]
+        com.foremen.dao.model.EstimateLineRoomMaterialEntity pkgFinishing = row(pkgCell,
+                com.foremen.dao.model.ConsumptionBranch.finishing, "5", "10", "10", true);
+        pkgFinishing.setConsumptionBasis(com.foremen.dao.model.ConsumptionBasis.PER_ROOM);
+        pkgCell.getMaterials().add(pkgFinishing);
+        extraCell.getMaterials().add(row(extraCell, com.foremen.dao.model.ConsumptionBranch.finishing, "2", "10", "20", false));
+        extraCell.getMaterials().add(row(extraCell, com.foremen.dao.model.ConsumptionBranch.construction, "1", "5", "6", false));
+
+        EstimatePackagePricing.OverPackage over = service.overPackageOf(estimate).orElseThrow();
+        assertThat(over.packageWorksValue()).isEqualByComparingTo("1000.00");
+        assertThat(over.packageConsumption()).isEqualByComparingTo("200.00");
+        assertThat(over.packageFinishingQty()).isEqualByComparingTo("5");
+        assertThat(over.overPackageWorks()).isEqualByComparingTo("120.00");
+        assertThat(over.finishingMin()).isEqualByComparingTo("60.00");
+        assertThat(over.finishingMax()).isEqualByComparingTo("120.00");
+        assertThat(over.constructionMin()).isEqualByComparingTo("15.00");
+        assertThat(over.constructionMax()).isEqualByComparingTo("18.00");
+        assertThat(over.priceMin()).isEqualByComparingTo("195.00");
+        assertThat(over.priceMax()).isEqualByComparingTo("258.00");
+        assertThat(service.pricingOf(estimate).orElseThrow().packageSubtotal()).isEqualByComparingTo("60000.00");
+        assertThat(service.overPackageOf(estimate(false))).isEmpty();
+    }
+
+    private static com.foremen.dao.model.EstimateLineRoomQtyEntity cell(EstimateLineEntity line, String qty) {
+        com.foremen.dao.model.EstimateLineRoomQtyEntity cell = new com.foremen.dao.model.EstimateLineRoomQtyEntity();
+        cell.setQuantity(new BigDecimal(qty));
+        cell.setLine(line);
+        line.getRoomQtys().add(cell);
+        return cell;
+    }
+
+    private static com.foremen.dao.model.EstimateLineRoomMaterialEntity row(
+            com.foremen.dao.model.EstimateLineRoomQtyEntity cell, com.foremen.dao.model.ConsumptionBranch branch,
+            String norm, String min, String max, boolean fromPackage) {
+        com.foremen.dao.model.EstimateLineRoomMaterialEntity m = new com.foremen.dao.model.EstimateLineRoomMaterialEntity();
+        m.setRoomQty(cell);
+        m.setBranch(branch);
+        m.setNormQty(new BigDecimal(norm));
+        m.setRangeMin(new BigDecimal(min));
+        m.setRangeMax(new BigDecimal(max));
+        m.setAppliedFromPackage(fromPackage);
+        return m;
+    }
+
     private static com.foremen.dao.model.EstimateLineRoomMaterialEntity finishingRow(
             com.foremen.dao.model.EstimateLineRoomQtyEntity cell, boolean approved, boolean fromPackage, String net) {
         com.foremen.dao.model.EstimateLineRoomMaterialEntity m = new com.foremen.dao.model.EstimateLineRoomMaterialEntity();

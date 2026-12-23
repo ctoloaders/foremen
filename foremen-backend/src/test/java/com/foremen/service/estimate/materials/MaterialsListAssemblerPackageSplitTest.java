@@ -105,6 +105,22 @@ class MaterialsListAssemblerPackageSplitTest {
     }
 
     @Test
+    @DisplayName("FOR-05-16 R5.1: the package consumption line yields a row with packageConsumption = true")
+    void packageConsumptionFlagIsExposed() {
+        MaterialLineDto consumption = new MaterialLineDto(1L, ConsumptionBranch.construction, 7L, "package",
+                BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ZERO, 50L, "Package consumption",
+                new BigDecimal("10.00"), "szt", BigDecimal.ONE, false, ConsumptionBasis.PER_ROOM, true, null,
+                false, false, null, true);
+        MaterialLineDto regular = line(2L, "10", false);
+        MaterialsListDto dto = assemble(consumption, regular);
+
+        List<MaterialRowDto> all = dto.branches().stream().flatMap(g -> g.rows().stream()).toList();
+        assertThat(all).filteredOn(MaterialRowDto::packageConsumption).hasSize(1)
+                .allMatch(r -> r.branch() == ConsumptionBranch.construction);
+        assertThat(finishingRows(dto)).noneMatch(MaterialRowDto::packageConsumption);
+    }
+
+    @Test
     @DisplayName("a material without package lines keeps its single M:<id> row")
     void nonPackageMaterialUnchanged() {
         List<MaterialRowDto> rows = finishingRows(assemble(line(1L, "20", false), line(2L, "10", false)));

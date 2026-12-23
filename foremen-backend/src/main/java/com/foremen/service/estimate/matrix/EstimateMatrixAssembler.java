@@ -246,13 +246,23 @@ public class EstimateMatrixAssembler {
         if (packagePricingService == null) {
             return EstimatePackageSummaryDto.NONE;
         }
+        java.util.Optional<com.foremen.service.estimate.EstimatePackagePricing.OverPackage> over =
+                packagePricingService.overPackageOf(estimate);
         return packagePricingService.pricingOf(estimate)
                 .map(pricing -> new EstimatePackageSummaryDto(
                         true,
                         estimate.getProject().getOfferPackage().getId(),
                         estimate.getProject().getOfferPackage().getCode(),
                         pricing.zlM2(), pricing.areaM2(), pricing.packageSubtotal(),
-                        pricing.extrasSubtotal(), pricing.total()))
+                        pricing.extrasSubtotal(), pricing.total(),
+                        pricing.packageSubtotal(),
+                        over.map(o -> new MoneyRange(o.priceMin(), o.priceMax())).orElse(null),
+                        over.map(o -> o.packageWorksValue()).orElse(null),
+                        over.map(o -> o.packageConsumption()).orElse(null),
+                        over.map(o -> o.packageFinishingQty()).orElse(null),
+                        over.map(o -> o.overPackageWorks()).orElse(null),
+                        over.map(o -> new MoneyRange(o.constructionMin(), o.constructionMax())).orElse(null),
+                        over.map(o -> new MoneyRange(o.finishingMin(), o.finishingMax())).orElse(null)))
                 .orElse(EstimatePackageSummaryDto.NONE);
     }
 
@@ -396,6 +406,7 @@ public class EstimateMatrixAssembler {
         String typeName;
         Long concreteId = null;
         String concreteName = null;
+        boolean packageConsumption = false;
         // Package-divergence surface (mirrors the offer side): defaults for construction lines and
         // Placeholders are false / null; only a chosen FINISHING product can diverge.
         boolean chosenPackageDiffersFromApplied = false;
@@ -409,6 +420,7 @@ public class EstimateMatrixAssembler {
             if (concrete != null) {
                 concreteId = concrete.getId();
                 concreteName = localizedName(ru, concrete.getNameRU(), concrete.getNamePL());
+                packageConsumption = concrete.isPackageConsumption();
             }
         } else {
             MaterialTypeEntity type = material.getFinishingType();
@@ -450,7 +462,8 @@ public class EstimateMatrixAssembler {
                 chosenProductPackageName,
                 chosenPackageDiffersFromApplied,
                 material.isManualQuantity(),
-                priceRangeOf(material, typeId, resolvedQty, packageContext));
+                priceRangeOf(material, typeId, resolvedQty, packageContext),
+                packageConsumption);
     }
 
     /** FOR-05-15 (R3.4): the staff price range of an over-package finishing placeholder; null otherwise. */

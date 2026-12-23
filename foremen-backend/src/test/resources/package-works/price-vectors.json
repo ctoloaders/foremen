@@ -1,0 +1,51 @@
+{
+  "comment": "FOR-05-16 shared vectors for PackagePriceCalculator (BE) and computePrices (FE). Numbers are strings. area defaults to 50. volume null = empty cell.",
+  "vectors": [
+    {
+      "name": "empty cells are excluded from every subtotal",
+      "works": [
+        { "volume": "2", "price": "100" },
+        { "volume": null, "price": "500" },
+        { "volume": "3.5", "price": "10" }
+      ],
+      "constructionPercent": "20", "designPricePerM2": "50", "finishingPerM2": "10",
+      "expected": { "worksNet": "235.00", "worksPerM2": "4.7000", "constructionM2": "0.9400", "designM2": "50.00", "finishingM2": "10.00", "pricePerM2": "65.64" }
+    },
+    {
+      "name": "no works leaves design and finishing only",
+      "works": [],
+      "constructionPercent": "20", "designPricePerM2": "50", "finishingPerM2": "0",
+      "expected": { "worksNet": "0.00", "worksPerM2": "0.0000", "constructionM2": "0.0000", "designM2": "50.00", "finishingM2": "0.00", "pricePerM2": "50.00" }
+    },
+    {
+      "name": "package override of 0 percent and 0 design",
+      "works": [ { "volume": "10", "price": "12.5" } ],
+      "constructionPercent": "0", "designPricePerM2": "0", "finishingPerM2": "1.25",
+      "expected": { "worksNet": "125.00", "worksPerM2": "2.5000", "constructionM2": "0.0000", "designM2": "0.00", "finishingM2": "1.25", "pricePerM2": "3.75" }
+    },
+    {
+      "name": "zero volume is a cost of 0 but not an empty cell",
+      "works": [ { "volume": "0", "price": "99" }, { "volume": "1", "price": "50" } ],
+      "constructionPercent": "20", "designPricePerM2": "50", "finishingPerM2": "0",
+      "expected": { "worksNet": "50.00", "worksPerM2": "1.0000", "constructionM2": "0.2000", "designM2": "50.00", "finishingM2": "0.00", "pricePerM2": "51.20" }
+    },
+    {
+      "name": "seed table: budget (spec R3.7)",
+      "works": [ { "volume": "29004.56", "price": "1" } ],
+      "constructionPercent": "20", "designPricePerM2": "50", "finishingPerM2": "332.27",
+      "expected": { "worksNet": "29004.56", "worksPerM2": "580.0912", "constructionM2": "116.0182", "designM2": "50.00", "finishingM2": "332.27", "pricePerM2": "1078.38" }
+    },
+    {
+      "name": "seed table: norm (spec R3.7)",
+      "works": [ { "volume": "43860.49", "price": "1" } ],
+      "constructionPercent": "20", "designPricePerM2": "50", "finishingPerM2": "542.83",
+      "expected": { "worksNet": "43860.49", "worksPerM2": "877.2098", "constructionM2": "175.4420", "designM2": "50.00", "finishingM2": "542.83", "pricePerM2": "1645.48" }
+    },
+    {
+      "name": "seed table: lux (spec R3.7)",
+      "works": [ { "volume": "51999.435", "price": "1" } ],
+      "constructionPercent": "20", "designPricePerM2": "50", "finishingPerM2": "1086.88",
+      "expected": { "worksNet": "51999.44", "worksPerM2": "1039.9887", "constructionM2": "207.9977", "designM2": "50.00", "finishingM2": "1086.88", "pricePerM2": "2384.87" }
+    }
+  ]
+}

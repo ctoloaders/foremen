@@ -61,6 +61,7 @@ import com.foremen.dao.model.MaterialEntity;
 import com.foremen.dao.model.MaterialTypeEntity;
 import com.foremen.dao.model.MeasurementUnitEntity;
 import com.foremen.dao.model.OfferPackageEntity;
+import com.foremen.dao.model.PackageWorkVolumeEntity;
 import com.foremen.dao.model.ProjectEntity;
 import com.foremen.dao.model.ProjectStatus;
 import com.foremen.dao.model.RoomEntity;
@@ -179,6 +180,11 @@ class EstimateAssignmentServiceIntegrationTest {
     private WorkPackageOverrideDao workPackageOverrideDao;
 
     @Autowired
+    private com.foremen.dao.PackageWorkVolumeDao packageWorkVolumeDao;
+    @Autowired
+    private EstimatePackagePricingService packagePricingService;
+
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
     @PersistenceContext
@@ -242,6 +248,10 @@ class EstimateAssignmentServiceIntegrationTest {
                     .setParameter("p", "%" + runId + "%")
                     .executeUpdate();
             entityManager.createQuery("delete from AssortmentGroupEntity g where g.nameRU like :p")
+                    .setParameter("p", "%" + runId + "%")
+                    .executeUpdate();
+            entityManager.createQuery(
+                            "delete from PackageWorkVolumeEntity v where v.offerPackage.code like :p")
                     .setParameter("p", "%" + runId + "%")
                     .executeUpdate();
             entityManager.createQuery(
@@ -2659,6 +2669,328 @@ class EstimateAssignmentServiceIntegrationTest {
             assertThat(packageLines)
                     .as("switching packages replaces (does not accumulate) package lines: still 2 (one per room)")
                     .isEqualTo(2L);
+        });
+    }
+
+    // =====================================================================================
+    // FOR-05-16 (task 3.5): package works from package_work_volumes
+    // =====================================================================================
+
+    /** Rooms of areas 6 / 4 / 3 (need = area), one work with a 10 m2 package volume. */
+    private static final class PackageWorksFixture {
+        Long projectId;
+        Long room6Id;
+        Long room4Id;
+        Long room3Id;
+        Long workItemId;
+        Long constructionTypeId;
+        String packageCode;
+        Long packageId;
+    }
+
+    /**
+     * Builds a package with one work of volume {@code volume}. The work has a construction norm (1.5) and a
+     * finishing norm (1.0), so a cell's finishing need equals its quantity. The package assortment limit
+     * for the finishing type is {@code finishingMax}. {@code attachWorkToFirstType} binds the work to the
+     * room type of the 6 and 4 m2 rooms; {@code room3OtherType} gives the 3 m2 room another type.
+     */
+    private PackageWorksFixture createPackageWorksFixture(
+            String volume, String finishingMax, boolean attachWorkToFirstType, boolean room3OtherType) {
+        PackageWorksFixture f = new PackageWorksFixture();
+        tx().executeWithoutResult(status -> {
+            CurrencyEntity currency = persistCurrency();
+            MeasurementUnitEntity m2Unit = persistMeasurementUnit("m2");
+            WorkCategoryEntity category = persistWorkCategory();
+            WorkItemEntity work = persistWorkItem("WPW_" + runId, category, m2Unit);
+            persistWorkPrice(work, currency, new BigDecimal("100.00"));
+
+            ConstructionMaterialTypeEntity constructionType = persistConstructionType("CTPW_" + runId);
+            persistConstructionMaterial(constructionType, m2Unit, currency, new BigDecimal("42.00"));
+            persistConstructionConsumption(work, constructionType, m2Unit);
+            MaterialTypeEntity finishingType = persistMaterialType("FTPW_" + runId);
+            persistFinishingMaterial(finishingType, m2Unit, new BigDecimal("60.00"));
+            persistFinishingConsumptionNorm(work, finishingType, m2Unit, new BigDecimal("1.0000"));
+
+            // The generic package consumption type and material (seeded by Liquibase in a real database).
+            ConstructionMaterialTypeEntity packageType = persistConstructionType("PCPW_" + runId);
+            packageType.setPackageConsumption(true);
+            constructionMaterialTypeDao.save(packageType);
+            ConstructionMaterialEntity packageMaterial =
+                    persistConstructionMaterial(packageType, m2Unit, currency, BigDecimal.ONE);
+            packageMaterial.setPackageConsumption(true);
+            constructionMaterialDao.save(packageMaterial);
+
+            ProjectEntity project = persistProject();
+            RoomTypeEntity typeA = persistRoomType();
+            RoomTypeEntity typeB = typeA;
+            if (room3OtherType) {
+                typeB = new RoomTypeEntity();
+                typeB.setCode("ROOMTYPEB_" + runId);
+                typeB.setNameRU("Комната Б " + runId);
+                typeB.setNamePL("Pokój B " + runId);
+                typeB.setActive(true);
+                typeB = roomTypeDao.save(typeB);
+            }
+            RoomEntity r6 = persistRoom(project, typeA, new BigDecimal("6.00"));
+            RoomEntity r4 = persistRoom(project, typeA, new BigDecimal("4.00"));
+            RoomEntity r3 = persistRoom(project, typeB, new BigDecimal("3.00"));
+            if (attachWorkToFirstType) {
+                work.getRoomTypes().add(typeA);
+                workItemDao.save(work);
+            }
+            estimateService.getOrCreateForProject(project.getId());
+
+            OfferPackageEntity pkg = persistOfferPackage("PKGW_" + runId);
+            pkg.setConstructionMaterialsPercent(new BigDecimal("20"));
+            pkg.setZlM2(new BigDecimal("1000.00"));
+            offerPackageDao.save(pkg);
+            PackageWorkVolumeEntity pv = new PackageWorkVolumeEntity();
+            pv.setOfferPackage(pkg);
+            pv.setWorkItem(work);
+            pv.setVolume(new BigDecimal(volume));
+            packageWorkVolumeDao.save(pv);
+
+            AssortmentGroupEntity group = persistAssortmentGroup(new BigDecimal("50.0000"), typeA);
+            if (room3OtherType) {
+                group.getRoomTypes().add(typeB);
+                assortmentGroupDao.save(group);
+            }
+            AssortmentPositionEntity position = persistAssortmentPosition(group, finishingType);
+            persistAssortmentPrice(position, pkg, new BigDecimal("50.00"), new BigDecimal("70.00"));
+            for (AssortmentPositionPriceEntity price : assortmentPositionPriceDao.findAll()) {
+                if (price.getOfferPackage() != null && pkg.getId().equals(price.getOfferPackage().getId())) {
+                    price.setMaxQty(new BigDecimal(finishingMax));
+                    assortmentPositionPriceDao.save(price);
+                }
+            }
+
+            f.projectId = project.getId();
+            f.room6Id = r6.getId();
+            f.room4Id = r4.getId();
+            f.room3Id = r3.getId();
+            f.workItemId = work.getId();
+            f.constructionTypeId = constructionType.getId();
+            f.packageCode = pkg.getCode();
+            f.packageId = pkg.getId();
+        });
+        return f;
+    }
+
+    private void applyPackageToAllRooms(PackageWorksFixture f) {
+        assignmentService.saveAndAssemble(f.projectId, List.of(
+                EstimateAssignmentService.StagedEdit.assign(f.workItemId, f.room6Id, f.packageCode),
+                EstimateAssignmentService.StagedEdit.assign(f.workItemId, f.room4Id, f.packageCode),
+                EstimateAssignmentService.StagedEdit.assign(f.workItemId, f.room3Id, f.packageCode),
+                EstimateAssignmentService.StagedEdit.mergePackageMaterials(f.packageCode)));
+    }
+
+    /** The quantity of the work's cell in a room on lines of the given origin, or null when no such cell. */
+    private BigDecimal cellQty(Long projectId, Long workItemId, Long roomId, com.foremen.dao.model.LineOrigin origin) {
+        List<BigDecimal> qtys = entityManager.createQuery(
+                        "select rq.quantity from EstimateLineRoomQtyEntity rq "
+                                + "where rq.line.estimate.project.id = :p and rq.line.workItem.id = :w "
+                                + "and rq.room.id = :r and rq.line.origin = :o", BigDecimal.class)
+                .setParameter("p", projectId).setParameter("w", workItemId)
+                .setParameter("r", roomId).setParameter("o", origin)
+                .getResultList();
+        return qtys.isEmpty() ? null : qtys.get(0);
+    }
+
+    private List<EstimateLineRoomMaterialEntity> constructionLines(
+            Long projectId, Long workItemId, Long roomId, com.foremen.dao.model.LineOrigin origin) {
+        return entityManager.createQuery(
+                        "select m from EstimateLineRoomMaterialEntity m "
+                                + "where m.branch = :b and m.roomQty.line.estimate.project.id = :p "
+                                + "and m.roomQty.line.workItem.id = :w and m.roomQty.room.id = :r "
+                                + "and m.roomQty.line.origin = :o", EstimateLineRoomMaterialEntity.class)
+                .setParameter("b", ConsumptionBranch.construction)
+                .setParameter("p", projectId).setParameter("w", workItemId)
+                .setParameter("r", roomId).setParameter("o", origin)
+                .getResultList();
+    }
+
+    private BigDecimal totalWorkQty(Long projectId, Long workItemId, Long roomId) {
+        return entityManager.createQuery(
+                        "select coalesce(sum(rq.quantity), 0) from EstimateLineRoomQtyEntity rq "
+                                + "where rq.line.estimate.project.id = :p and rq.line.workItem.id = :w "
+                                + "and rq.room.id = :r", BigDecimal.class)
+                .setParameter("p", projectId).setParameter("w", workItemId).setParameter("r", roomId)
+                .getSingleResult();
+    }
+
+    @Test
+    @DisplayName("FOR-05-16 R4.1, R4.2: volume 10 over needs 6/4/3 gives PACKAGE 3/4/3 and a MANUAL remainder of 3 "
+            + "in the 6 m2 room, priced at the catalog price")
+    void packageVolumeIsWaterFilledOverRooms() {
+        PackageWorksFixture f = createPackageWorksFixture("10.000", "100", false, false);
+        applyPackageToAllRooms(f);
+        tx().executeWithoutResult(status -> {
+            var pkg = com.foremen.dao.model.LineOrigin.PACKAGE;
+            var manual = com.foremen.dao.model.LineOrigin.MANUAL;
+            assertThat(cellQty(f.projectId, f.workItemId, f.room3Id, pkg)).isEqualByComparingTo("3");
+            assertThat(cellQty(f.projectId, f.workItemId, f.room4Id, pkg)).isEqualByComparingTo("4");
+            assertThat(cellQty(f.projectId, f.workItemId, f.room6Id, pkg)).isEqualByComparingTo("3");
+            assertThat(cellQty(f.projectId, f.workItemId, f.room6Id, manual)).isEqualByComparingTo("3");
+            assertThat(cellQty(f.projectId, f.workItemId, f.room3Id, manual)).isNull();
+            assertThat(cellQty(f.projectId, f.workItemId, f.room4Id, manual)).isNull();
+            EstimateLineEntity remainder = entityManager.createQuery(
+                            "select l from EstimateLineEntity l where l.estimate.project.id = :p "
+                                    + "and l.workItem.id = :w and l.origin = :o", EstimateLineEntity.class)
+                    .setParameter("p", f.projectId).setParameter("w", f.workItemId).setParameter("o", manual)
+                    .getSingleResult();
+            assertThat(remainder.getUnitPrice()).as("catalog price").isEqualByComparingTo("100.00");
+        });
+    }
+
+    @Test
+    @DisplayName("FOR-05-16 R4.1: a work bound to a room type is planned only for rooms of that type")
+    void roomTypeFilterLimitsTheRooms() {
+        PackageWorksFixture f = createPackageWorksFixture("10.000", "100", true, true);
+        tx().executeWithoutResult(status -> {
+            EstimateAssignmentService.CalculatedApply plan =
+                    assignmentService.calculateApplyPackage(f.projectId, f.packageCode);
+            assertThat(plan.assignments()).extracting(EstimateAssignmentService.AssignmentPlan::roomId)
+                    .containsExactlyInAnyOrder(f.room6Id, f.room4Id);
+        });
+        assignmentService.saveAndAssemble(f.projectId, List.of(
+                EstimateAssignmentService.StagedEdit.assign(f.workItemId, f.room6Id, f.packageCode),
+                EstimateAssignmentService.StagedEdit.assign(f.workItemId, f.room4Id, f.packageCode),
+                EstimateAssignmentService.StagedEdit.mergePackageMaterials(f.packageCode)));
+        tx().executeWithoutResult(status -> {
+            var pkg = com.foremen.dao.model.LineOrigin.PACKAGE;
+            // volume 10 over needs 6/4: both rooms are filled to their need, nothing goes to the 3 m2 room
+            assertThat(cellQty(f.projectId, f.workItemId, f.room6Id, pkg)).isEqualByComparingTo("6");
+            assertThat(cellQty(f.projectId, f.workItemId, f.room4Id, pkg)).isEqualByComparingTo("4");
+            assertThat(cellQty(f.projectId, f.workItemId, f.room3Id, pkg)).isNull();
+        });
+    }
+
+    @Test
+    @DisplayName("FOR-05-16 R4.3, R4.4: PACKAGE cells carry no norm construction materials, the MANUAL remainder "
+            + "does; one consumption row equals 20% of the package works cost")
+    void normMaterialsOnlyOnManualAndConsumptionRowAtTwentyPercent() {
+        PackageWorksFixture f = createPackageWorksFixture("10.000", "100", false, false);
+        applyPackageToAllRooms(f);
+        tx().executeWithoutResult(status -> {
+            var pkg = com.foremen.dao.model.LineOrigin.PACKAGE;
+            var manual = com.foremen.dao.model.LineOrigin.MANUAL;
+            for (Long roomId : List.of(f.room3Id, f.room4Id, f.room6Id)) {
+                assertThat(constructionLines(f.projectId, f.workItemId, roomId, pkg))
+                        .as("PACKAGE cell in room %s has no norm construction line", roomId)
+                        .noneMatch(m -> m.getConstructionType() != null
+                                && f.constructionTypeId.equals(m.getConstructionType().getId()));
+            }
+            assertThat(constructionLines(f.projectId, f.workItemId, f.room6Id, manual))
+                    .as("the MANUAL remainder gets the norm construction line")
+                    .anyMatch(m -> m.getConstructionType() != null
+                            && f.constructionTypeId.equals(m.getConstructionType().getId()));
+            List<EstimateLineRoomMaterialEntity> consumption = entityManager.createQuery(
+                            "select m from EstimateLineRoomMaterialEntity m "
+                                    + "where m.roomQty.line.estimate.project.id = :p "
+                                    + "and m.constructionType.packageConsumption = true",
+                            EstimateLineRoomMaterialEntity.class)
+                    .setParameter("p", f.projectId).getResultList();
+            assertThat(consumption).as("exactly one package consumption row").hasSize(1);
+            // package works cost = 10 x 100 = 1000, 20% = 200
+            assertThat(consumption.get(0).getRangeMin()).isEqualByComparingTo("200.00");
+            assertThat(consumption.get(0).getRangeMax()).isEqualByComparingTo("200.00");
+        });
+        // re-apply must not duplicate the row
+        applyPackageToAllRooms(f);
+        tx().executeWithoutResult(status -> {
+            Long rows = entityManager.createQuery(
+                            "select count(m) from EstimateLineRoomMaterialEntity m "
+                                    + "where m.roomQty.line.estimate.project.id = :p "
+                                    + "and m.constructionType.packageConsumption = true", Long.class)
+                    .setParameter("p", f.projectId).getSingleResult();
+            assertThat(rows).isEqualTo(1L);
+        });
+    }
+
+    @Test
+    @DisplayName("FOR-05-16 R4.5, R4.7, R4.8: finishing above maxQty is an additional line; the two prices and "
+            + "the summary figures are reported separately")
+    void finishingExcessAndTwoPrices() {
+        PackageWorksFixture f = createPackageWorksFixture("10.000", "10", false, false);
+        applyPackageToAllRooms(f);
+        tx().executeWithoutResult(status -> {
+            BigDecimal packageQty = BigDecimal.ZERO;
+            BigDecimal extraQty = BigDecimal.ZERO;
+            for (EstimateLineRoomMaterialEntity m : entityManager.createQuery(
+                            "select m from EstimateLineRoomMaterialEntity m "
+                                    + "where m.branch = :b and m.roomQty.line.estimate.project.id = :p",
+                            EstimateLineRoomMaterialEntity.class)
+                    .setParameter("b", ConsumptionBranch.finishing).setParameter("p", f.projectId)
+                    .getResultList()) {
+                BigDecimal qty = EstimateAssignmentService.materialNeed(m);
+                if (m.isAppliedFromPackage()) {
+                    packageQty = packageQty.add(qty);
+                } else {
+                    extraQty = extraQty.add(qty);
+                }
+            }
+            // need 13 (3 + 4 + 3 package works + 3 remainder), limit 10
+            assertThat(packageQty).as("package finishing is capped at maxQty").isEqualByComparingTo("10");
+            assertThat(extraQty).as("the excess is additional").isEqualByComparingTo("3");
+
+            EstimateEntity estimate = estimateDao.findByProjectId(f.projectId).orElseThrow();
+            EstimatePackagePricing.OverPackage over = packagePricingService.overPackageOf(estimate).orElseThrow();
+            assertThat(over.packageWorksValue()).isEqualByComparingTo("1000.00");
+            assertThat(over.packageConsumption()).isEqualByComparingTo("200.00");
+            assertThat(over.packageFinishingQty()).isEqualByComparingTo("10");
+            assertThat(over.overPackageWorks()).isEqualByComparingTo("300.00");
+            assertThat(over.finishingMin()).as("3 additional x catalog 60").isEqualByComparingTo("180.00");
+            assertThat(over.constructionMin()).as("remainder 3 x norm 1.5 x 42").isEqualByComparingTo("189.00");
+            EstimatePackagePricing.Result packagePrice = packagePricingService.pricingOf(estimate).orElseThrow();
+            // package price = zlM2 1000 x area 13 m2
+            assertThat(packagePrice.packageSubtotal()).isEqualByComparingTo("13000.00");
+            assertThat(over.priceMin()).isNotEqualByComparingTo(packagePrice.packageSubtotal());
+        });
+    }
+
+    @Test
+    @DisplayName("FOR-05-16 R4.9: re-applying keeps a MANUAL line of a work that is not in the package")
+    void reapplyKeepsManualLineOfOtherWork() {
+        PackageWorksFixture f = createPackageWorksFixture("10.000", "100", false, false);
+        Long other = tx().execute(status -> {
+            WorkItemEntity first = workItemDao.findById(f.workItemId).orElseThrow();
+            WorkItemEntity w = persistWorkItem("WPWX_" + runId, first.getWorkCategory(), first.getUnit());
+            persistWorkPrice(w, persistCurrency(), new BigDecimal("70.00"));
+            return w.getId();
+        });
+        assignmentService.saveAndAssemble(f.projectId, List.of(
+                EstimateAssignmentService.StagedEdit.assign(other, f.room4Id, null)));
+        applyPackageToAllRooms(f);
+        applyPackageToAllRooms(f);
+        tx().executeWithoutResult(status -> {
+            assertThat(cellQty(f.projectId, other, f.room4Id, com.foremen.dao.model.LineOrigin.MANUAL))
+                    .isEqualByComparingTo("4");
+            assertThat(cellQty(f.projectId, f.workItemId, f.room6Id, com.foremen.dao.model.LineOrigin.MANUAL))
+                    .as("the remainder is rebuilt, not duplicated").isEqualByComparingTo("3");
+        });
+    }
+
+    @Test
+    @DisplayName("FOR-05-16 R4.9: a hand-added MANUAL cell of a package work (a room added after the apply) "
+            + "survives a re-apply")
+    void reapplyKeepsHandAddedManualCellOfPackageWork() {
+        PackageWorksFixture f = createPackageWorksFixture("10.000", "100", false, false);
+        applyPackageToAllRooms(f);
+        Long extraRoom = tx().execute(status -> {
+            ProjectEntity project = projectDao.findById(f.projectId).orElseThrow();
+            RoomTypeEntity type = roomDao.findById(f.room6Id).orElseThrow().getRoomType();
+            return persistRoom(project, type, new BigDecimal("8.00")).getId();
+        });
+        // the user adds the work by hand to the new room (no package code)
+        assignmentService.saveAndAssemble(f.projectId, List.of(
+                EstimateAssignmentService.StagedEdit.assign(f.workItemId, extraRoom, null)));
+        BigDecimal before = tx().execute(status -> totalWorkQty(f.projectId, f.workItemId, extraRoom));
+        applyPackageToAllRooms(f);
+        tx().executeWithoutResult(status -> {
+            BigDecimal after = totalWorkQty(f.projectId, f.workItemId, extraRoom);
+            assertThat(after).as("the hand-added room keeps its quantity").isEqualByComparingTo(before);
+            assertThat(cellQty(f.projectId, f.workItemId, extraRoom, com.foremen.dao.model.LineOrigin.MANUAL))
+                    .as("and it stays on a MANUAL line").isEqualByComparingTo("8");
         });
     }
 }

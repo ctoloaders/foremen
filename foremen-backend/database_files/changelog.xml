@@ -1155,4 +1155,8 @@
     <include file="database_files/changesets/429-seed-package-funded-message-template.xml"/>
     <!-- FOR-05-07 bug #32: projects stuck in OFFERED without an active offer return to DRAFT. -->
     <include file="database_files/changesets/430-repair-offered-projects-without-active-offer.xml"/>
+    <!-- FOR-05-16 task 1.1: package works table schema, defaults, package consumption marks and seed. -->
+    <include file="database_files/changesets/431-package-works-table.xml"/>
+    <!-- FOR-05-16 task 1.3: package work volumes seed (162 rows). -->
+    <include file="database_files/changesets/432-seed-package-work-volumes.xml"/>
 </databaseChangeLog>

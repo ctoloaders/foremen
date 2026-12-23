@@ -83,4 +83,8 @@ public class ConstructionMaterialEntity extends BaseEntity {
 
     @Column(nullable = false)
     private boolean active = true;
+
+    /** FOR-05-16: marks the generic "package consumption" material. */
+    @Column(name = "package_consumption", nullable = false)
+    private boolean packageConsumption = false;
 }

@@ -1,0 +1,78 @@
+sheet_row,sheet_code,work_item_id,db_code,name_pl,unit,budget,norm,lux
+4,1.01,1,1.01,"Zabezpieczenie na czas prac okien, drzwi, drogi transportu",m2,50,50,50
+6,1.03,3,1.03,Naprawa posadzek i stropu po pracach wyburzeniowych,mb,,0.5482340584,0.4437414157
+33,2.16,28,2.16,Obszycie stelażu WC płytą GK (do 120x100 cm),kpl,1.0,1.0,1.0
+34,2.17,29,2.17,Obudowa wanny gk (1 strona),kpl,1.0,1.0,
+35,2.18,30,2.18,Obudowa wanny gk (2/3 strona),kpl,1.0,1.0,
+48,3.01,41,3.01,Punkt wod-kan bez wkucia - nowy / relokacja,szt,3.0,3.0,3.0
+51,3.04,44,3.04,Bruzdowanie / wkucie rur,mb,4.0,4.0,4.0
+52,3.06,46,3.06,Bateria umywalkowa/bidet podtynkowa dwupunktowa - montaż podtynkowy,szt,,,1.0
+53,3.07,47,3.07,"Bateria prysznicowa podtynkowa - montaż podtynkowy (kpl deszczownica, słuchawka, sterownik)",kpl,,,1.0
+54,3.08,48,3.08,Stelaż miski WC lub bidetowej,szt,1.0,1.0,1.0
+55,3.11,51,3.11,Odpływ punktowy - montaż kompletny,szt,,,1.0
+58,4.01,52,4.01,Zawory kątowe,szt,4.0,4.0,4.0
+59,4.02,53,4.02,Przycisk WC,szt,1.0,1.0,1.0
+60,4.03,54,4.03,Miska WC wisząca,szt,1.0,1.0,1.0
+63,4.06,57,4.06,Odpływ liniowy - montaż końcowy,szt,,,1.0
+64,4.07,58,4.07,Przegroda szklana jednoskrzydłowa prysznicowa,szt,,,1.0
+67,4.10,61,4.10,Brodzik prysznicowy,szt,1.0,1.0,
+68,4.11,62,4.11,Drzwiczki systemowe prysznicowe,szt,1.0,1.0,
+69,4.12,63,4.12,Umywalka nablatowa,szt,1.0,1.0,1.0
+71,4.14,65,4.14,Syfon,szt,1.0,1.0,1.0
+72,4.15,66,4.15,Bateria stojąca umywalkowa,szt,1.0,1.0,
+73,4.16,67,4.16,Bateria umywalkowa/bidet podtynkowa dwupunktowy - montaż końcowy,szt,,,1.0
+74,4.17,68,4.17,Bateria stojąca wannowa,szt,,1.0,
+75,4.18,69,4.18,Bateria natynkowa prysznicowa,szt,1.0,,
+76,4.19,70,4.19,"Bateria prysznicowa podtynkowa - montaż końcowy (kpl deszczownica, słuchawka, sterownik)",kpl,,,1.0
+77,4.20,71,4.20,Drążek (uchwyt) natryskowy z deszczownicą,szt,,1.0,
+78,4.21,72,4.21,"Istniejący grzejnik łazienkowy (demontaż, zabezpieczenie na czas prac, montaż)",szt,1.0,1.0,1.0
+79,4.22,73,4.22,"Istniejący grzejnik pokojowy (demontaż, zabezpieczenie na czas prac, montaż)",szt,2.0,2.0,2.0
+88,5.06,80,5.05,Demontaż ramek istniejącego osprzętu elektrycznego,szt,35.0,35.0,35.0
+90,5.08,82,5.07,Montaż ramek elektrycznego z demontażu,szt,35.0,35.0,35.0
+114,6.05,105,6.05,Oprawy sufitowe lub klinkiety jednopunktowe,szt,6.0,10.0,15.0
+122,7.01,111,7.01,Hydroizolacja podłogi,m2,5.0,5.0,5.0
+123,7.02,112,7.02,Hydroizolacja ścian do pełnej wysokości,m2,25.2,25.2,25.2
+124,7.03,113,7.03,Gruntowanie gruntem podkładowym pod płytki,m2,24,38.8,39.6
+125,7.05,115,7.05,"Odpływ liniowy - docinka płytek, obsadzenie, obróbka",kpl,,,1.0
+126,7.06,116,7.06,Podłoga - gres format mozaika,m2,,,5.0
+128,7.08,118,7.08,Podłoga - gres format średni 30x30 - 60x60,m2,5,,
+129,7.09,119,7.09,Podłoga - gres format duży 60x60 - 120x120,m2,,5,
+133,7.13,123,7.13,Ściany - glazura format średni 30x30 - 60x60,m2,15.0,,
+134,7.14,124,7.14,Ściany - glazura format duży 60x60 - 120x120,m2,,25.0,25.2
+137,7.17,127,7.17,Wąskie pasy płytek (szer. <1m) format 30 - 90cm,mb,4.0,,
+138,7.18,128,7.18,Wąskie pasy płytek (szer. <1m) format >90,mb,,8.8,9.4
+141,7.21,131,7.21,Fugowanie płytek - format <30 cm (spoina cementowa),m2,24,38.8,39.6
+142,7.22,132,7.22,Fugowanie płytek - format <30 cm (spoina epoksydowa),m2,,4.8,5.4
+143,7.25,135,7.25,Szlifowanie płytek na 45st. w narożnikach,mb,,4.8,5.4
+145,7.27,137,7.27,Otworowanie w płytkach śr. powyżej 15mm,kpl,15,15,22
+146,7.28,138,7.28,Silikonowanie narożników,mb,18.4,19.6,20.8
+149,8.01,139,8.01,Gruntowanie gruntem podkładowym x2 - glify okienne lub wnęki,mb,15.0,15.0,15.0
+150,8.02,140,8.02,Gruntowanie gruntem podkładowym x2 - sufity,m2,50,50,50
+168,9.02,156,9.02,Malowanie wałkiem na biało - glify okienne lub wnęki,mb,15.0,,
+169,9.03,157,9.03,Malowanie wałkiem na biało - sufity i blendy,m2,50,,
+170,9.04,158,9.04,Malowanie wałkiem na biało - ściany,m2,150,,
+171,9.05,159,9.05,Malowanie wałkiem w kolorze - glify okienne lub wnęki,mb,,15.0,15.0
+172,9.06,160,9.06,Malowanie wałkiem w kolorze - sufity i blendy,m2,,50,50
+173,9.07,161,9.07,Malowanie wałkiem w kolorze - ściany,m2,,150,150
+179,9.13,167,9.13,"Tapeta winylowa, od",m2,,10.0,20.0
+181,9.15,169,9.15,Sztukateria ścienna wraz z akrylowaniem i malowaniem,mb,,15.0,30.0
+191,10.05,177,10.05,Gruntowanie gruntem podkładowym,m2,,45,45
+192,10.06,178,,"Panele podłogowe/winylowe (wraz podkładem i folią) Układ - prosty, technologia - na pływająco",m2,45.0,,
+194,10.08,180,,"Panele winylowe - na klej Układ - prosty, technologia - na klej",m2,,45.0,
+197,10.11,183,,"Deska warstwowa - na klej Układ - jodełka, na klej",m2,,,45.0
+198,10.12,184,10.12,Zabezpieczenie zainstalowanej podłogi na czas prac,m2,45,45,45
+199,10.13,185,10.13,"Listwa dylatacyjna aluminiowa przy łączeniu posadzek / akrylowanie, szt. do 1 mb",mb,1.0,1.0,1.0
+201,10.15,187,10.15,Listwa przypodłogowa MDF / styrodur / PCV na klej,mb,45,45,45
+206,11.02,190,11.02,"Drzwi ukryte - montaż ościeżnicy i skrzydła (do 2 m, powyżej 2 m +10% za 10 cm)",kpl,,3.0,3.0
+207,11.03,191,11.03,"Drzwi ukryte - obróbka otworu (do 2 m, powyżej 2 m +10% za 10 cm)",kpl,,3.0,3.0
+208,11.04,192,11.04,"Drzwi ukryte - malowanie skrzydła (do 2 m, powyżej 2 m +10% za 10 cm)",kpl,,3.0,3.0
+209,11.05,193,11.05,Drzwi z widoczną ościeżnicą bez docięć - montaż,kpl,3.0,,
+210,11.06,194,11.06,Klamka z zamkiem lub bez - montaż,kpl,3.0,3.0,3.0
+211,11.07,195,11.07,Składanie szafki umywalkowej,kpl,1.0,1.0,1.0
+212,11.08,196,11.08,Montaż szafki umywalkowej,kpl,1.0,1.0,1.0
+217,12.03,199,12.03,Listwy przysufitowe maskownice karnisza (blendy) wraz z akrylowaniem i malowaniem,mb,,5.0,5.0
+218,12.04,200,12.04,Montaż karnisza,mb,5.0,5.0,5.0
+219,12.05,201,12.05,Montaż lustra łazienkowego,szt,1.0,,
+220,12.06,202,12.06,Montaż lustra łazienkowego z podświetleniem,szt,,1.0,1.0
+224,12.10,206,12.10,Montaż akcesoriów,szt,3.0,4.0,5.0
+229,13.02,208,13.02,"Utrzymanie czystości podczas prac, odkurzanie, stosowanie dywaników, sprzątanie podstawowe. Nie obejmuje czyszczenia detali ani usług profesjonalnego sprzątania (cleaningu)",m2,50,50,50

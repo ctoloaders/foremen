@@ -50,4 +50,7 @@ public interface ConstructionMaterialDao extends AdminDao<ConstructionMaterialEn
             + "WHERE m.active = true AND m.type.id IN :typeIds "
             + "ORDER BY m.id")
     List<ConstructionMaterialEntity> findActiveByTypes(@Param("typeIds") List<Long> typeIds);
+
+    /** FOR-05-16: the generic "package consumption" material. */
+    java.util.Optional<ConstructionMaterialEntity> findFirstByPackageConsumptionTrue();
 }

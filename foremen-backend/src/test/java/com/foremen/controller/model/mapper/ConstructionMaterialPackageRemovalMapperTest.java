@@ -67,6 +67,9 @@ class ConstructionMaterialPackageRemovalMapperTest {
     /** Name fragments that would indicate a lingering package binding on the material side. */
     private static final Set<String> PACKAGE_NAME_FRAGMENTS = Set.of("package", "offerpackage", "offerpackageids");
 
+    /** FOR-05-16 R5.1: the read-only "package consumption" mark is not a package binding. */
+    private static final Set<String> ALLOWED_PACKAGE_FLAGS = Set.of("packageconsumption");
+
     private final ImageStorage imageStorage = mock(ImageStorage.class);
     private ConstructionMaterialControllerMapper mapper;
 
@@ -212,6 +215,9 @@ class ConstructionMaterialPackageRemovalMapperTest {
 
         for (String name : names) {
             String lower = name.toLowerCase(Locale.ROOT);
+            if (ALLOWED_PACKAGE_FLAGS.contains(lower)) {
+                continue;
+            }
             boolean packageLike = PACKAGE_NAME_FRAGMENTS.stream().anyMatch(lower::contains);
             assertThat(packageLike)
                     .as("component '%s' on %s looks package-related", name, recordType.getSimpleName())
@@ -225,6 +231,9 @@ class ConstructionMaterialPackageRemovalMapperTest {
 
         for (Field field : fields) {
             String lower = field.getName().toLowerCase(Locale.ROOT);
+            if (ALLOWED_PACKAGE_FLAGS.contains(lower)) {
+                continue;
+            }
             boolean packageLike = PACKAGE_NAME_FRAGMENTS.stream().anyMatch(lower::contains);
             assertThat(packageLike)
                     .as("field '%s' on %s looks package-related", field.getName(), type.getSimpleName())

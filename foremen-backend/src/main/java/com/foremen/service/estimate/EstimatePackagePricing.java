@@ -42,6 +42,42 @@ public final class EstimatePackagePricing {
     }
 
     /**
+     * FOR-05-16 (R4.7, R4.8): the figures of the estimate summary next to the package price. The
+     * over-package price is the over-package works plus their construction materials from the consumption
+     * norms plus the finishing materials without the package mark ("additional"); the two materials parts
+     * are price ranges as in the matrix.
+     *
+     * @param packageWorksValue    quantity x catalog price of the package works (the base of the consumption row)
+     * @param packageConsumption   the amount of the "Package consumption" row
+     * @param packageFinishingQty  the quantity of finishing materials carrying the package mark
+     * @param overPackageWorks     the net of the over-package works
+     * @param constructionMin      the over-package construction materials, lower bound
+     * @param constructionMax      the over-package construction materials, upper bound
+     * @param finishingMin         the additional finishing materials, lower bound
+     * @param finishingMax         the additional finishing materials, upper bound
+     */
+    public record OverPackage(
+            BigDecimal packageWorksValue,
+            BigDecimal packageConsumption,
+            BigDecimal packageFinishingQty,
+            BigDecimal overPackageWorks,
+            BigDecimal constructionMin,
+            BigDecimal constructionMax,
+            BigDecimal finishingMin,
+            BigDecimal finishingMax) {
+
+        /** The lower bound of the over-package price. */
+        public BigDecimal priceMin() {
+            return round2(overPackageWorks.add(constructionMin).add(finishingMin));
+        }
+
+        /** The upper bound of the over-package price. */
+        public BigDecimal priceMax() {
+            return round2(overPackageWorks.add(constructionMax).add(finishingMax));
+        }
+    }
+
+    /**
      * Computes the package pricing.
      *
      * @param zlM2           package price per m2; {@code null} or negative is treated as 0

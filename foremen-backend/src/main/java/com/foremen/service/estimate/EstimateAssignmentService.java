@@ -50,6 +50,7 @@ import com.foremen.dao.model.FinishingMaterialEntity;
 import com.foremen.dao.model.LineOrigin;
 import com.foremen.dao.model.MaterialTypeEntity;
 import com.foremen.dao.model.OfferPackageEntity;
+import com.foremen.dao.model.PackageWorkVolumeEntity;
 import com.foremen.dao.model.RoomEntity;
 import com.foremen.dao.model.RoomTypeEntity;
 import com.foremen.dao.model.WorkItemEntity;
@@ -168,6 +169,24 @@ public class EstimateAssignmentService
     public void setExclusionDao(com.foremen.dao.EstimateLineRoomExclusionDao exclusionDao) {
         this.exclusionDao = exclusionDao;
     }
+
+    /**
+     * FOR-05-16: the package work volumes. Setter-injected so the constructor stays untouched; {@code null}
+     * (unit tests) means "no volumes", so the package membership rule applies.
+     */
+    private com.foremen.dao.PackageWorkVolumeDao packageWorkVolumeDao;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setPackageWorkVolumeDao(com.foremen.dao.PackageWorkVolumeDao packageWorkVolumeDao) {
+        this.packageWorkVolumeDao = packageWorkVolumeDao;
+    }
+
+    /** FOR-05-16 (R4.4): the package consumption row; setter-injected, {@code null} in plain unit tests. */
+    private PackageConsumptionService packageConsumptionService;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setPackageConsumptionService(PackageConsumptionService packageConsumptionService) {
+        this.packageConsumptionService = packageConsumptionService;
+    }
+
     public EstimateAssignmentService(
             EstimateLineRoomMaterialDao estimateLineRoomMaterialDao,
             EstimateLineRoomMaterialServiceMapper estimateLineRoomMaterialServiceMapper,
@@ -2196,6 +2215,9 @@ public class EstimateAssignmentService
         // recompute the plain consumption line back to its full NEED (re-seeding a line that a prior
         // full-coverage merge had absorbed into a package line), ALWAYS — even for a blank/unknown
         // package, so "apply then apply nothing" clears cleanly and re-applying is idempotent.
+        if (offerPackage != null) {
+            distributePackageWorks(estimate, projectId, offerPackage);
+        }
         resetAndReseedFinishing(estimate);
         if (offerPackage == null) {
             return; // blank/unknown package -> nothing more to merge (reset already ran)
@@ -2263,6 +2285,9 @@ public class EstimateAssignmentService
         OfferPackageEntity offerPackage = resolvePackageOrNull(packageCode);
         if (offerPackage == null) {
             return;
+        }
+        if (packageConsumptionService != null) {
+            packageConsumptionService.rebuild(estimate, null);
         }
         List<WorkItemEntity> memberWorks = memberWorksOf(offerPackage);
         List<RoomEntity> rooms = roomDao.findByProjectId(projectId);
@@ -2522,22 +2547,17 @@ public class EstimateAssignmentService
             return; // no applicable room consumes the type -> nothing to distribute
         }
 
-        // Sort by NEED ascending, tie-break by roomId for determinism.
-        needs.sort(Comparator
-                .comparing(RoomNeed::need)
-                .thenComparing(RoomNeed::roomId));
-
-        BigDecimal remaining = nz(referenceQty);
+        // Shared water-fill (smallest need first, tie-break by roomId); rooms past the exhausted total get
+        // no allocation and therefore no package line.
+        Map<Long, RoomNeed> needByRoom = new HashMap<>();
+        List<WaterFill.Need<Long>> fillNeeds = new ArrayList<>();
         for (RoomNeed roomNeed : needs) {
-            BigDecimal alloc = remaining.min(roomNeed.need());
-            if (alloc.signum() < 0) {
-                alloc = BigDecimal.ZERO;
-            }
-            remaining = remaining.subtract(alloc);
-            splitRoomLines(roomNeed, typeId, alloc, price);
-            if (remaining.signum() <= 0) {
-                break; // package total exhausted -> later rooms get allocation 0 (no package line)
-            }
+            needByRoom.put(roomNeed.roomId(), roomNeed);
+            fillNeeds.add(new WaterFill.Need<>(roomNeed.roomId(), roomNeed.need()));
+        }
+        Map<Long, BigDecimal> allocation = WaterFill.allocate(fillNeeds, nz(referenceQty));
+        for (Map.Entry<Long, BigDecimal> entry : allocation.entrySet()) {
+            splitRoomLines(needByRoom.get(entry.getKey()), typeId, entry.getValue(), price);
         }
     }
 
@@ -2721,6 +2741,176 @@ public class EstimateAssignmentService
             }
         }
         return index;
+    }
+
+    /** The package's work volumes above zero ({@code package_work_volumes}); empty without the DAO. */
+    private List<PackageWorkVolumeEntity> packageVolumesOf(OfferPackageEntity offerPackage) {
+        if (packageWorkVolumeDao == null || offerPackage == null || offerPackage.getId() == null) {
+            return List.of();
+        }
+        List<PackageWorkVolumeEntity> volumes = new ArrayList<>();
+        for (PackageWorkVolumeEntity volume : packageWorkVolumeDao.findByOfferPackageId(offerPackage.getId())) {
+            if (volume.getWorkItem() != null && volume.getVolume() != null && volume.getVolume().signum() > 0) {
+                volumes.add(volume);
+            }
+        }
+        return volumes;
+    }
+
+    /**
+     * FOR-05-16 (R4.1, R4.2, R4.9): distributes each package work's volume over the rooms the work was
+     * assigned to by the package apply (the rooms of its room types, all rooms when it has none). The
+     * volume is water-filled with the FOR-05-15 rule ({@link WaterFill}): the cell of the {@code PACKAGE}
+     * line keeps its allocation, and the part a room needs beyond it becomes a cell of a separate
+     * {@code MANUAL} line of the same work (priced at the catalog price, norm materials seeded).
+     *
+     * <p>Remainder lines of an earlier apply (the {@code MANUAL} lines of a work that also has a
+     * {@code PACKAGE} line) are rebuilt. A work without a {@code PACKAGE} line (it was added by hand
+     * before the package) is left untouched, so hand-added lines survive a re-apply.
+     */
+    private void distributePackageWorks(EstimateEntity estimate, Long projectId, OfferPackageEntity offerPackage) {
+        List<PackageWorkVolumeEntity> volumes = packageVolumesOf(offerPackage);
+        if (volumes.isEmpty()) {
+            return;
+        }
+        List<WorkItemEntity> works = new ArrayList<>();
+        for (PackageWorkVolumeEntity volume : volumes) {
+            works.add(volume.getWorkItem());
+        }
+        Map<Long, List<WorkMaterialConsumptionEntity>> consumptionsByWork = consumptionsByWorkId(works);
+        for (PackageWorkVolumeEntity volume : volumes) {
+            WorkItemEntity work = volume.getWorkItem();
+            EstimateLineEntity packageLine = null;
+            List<EstimateLineEntity> remainderLines = new ArrayList<>();
+            for (EstimateLineEntity line : estimate.getLines()) {
+                if (line.getWorkItem() == null || !work.getId().equals(line.getWorkItem().getId())) {
+                    continue;
+                }
+                if (line.getOrigin() == LineOrigin.PACKAGE) {
+                    packageLine = packageLine == null ? line : packageLine;
+                } else {
+                    remainderLines.add(line);
+                }
+            }
+            if (packageLine == null) {
+                continue; // no package line: nothing created by the package, keep what is there
+            }
+            // The rooms of the old remainder cells stay in the distribution (a room fully moved to a
+            // remainder has no package cell any more).
+            Map<Long, RoomEntity> roomById = new java.util.LinkedHashMap<>();
+            for (EstimateLineEntity old : remainderLines) {
+                for (EstimateLineRoomQtyEntity cell : old.getRoomQtys()) {
+                    if (cell.getRoom() != null) {
+                        roomById.put(cell.getRoom().getId(), cell.getRoom());
+                    }
+                }
+            }
+            for (EstimateLineEntity old : remainderLines) {
+                // The line does not cascade to its cells: delete them first (their materials cascade).
+                for (EstimateLineRoomQtyEntity cell : new ArrayList<>(old.getRoomQtys())) {
+                    old.getRoomQtys().remove(cell);
+                    estimateLineRoomQtyDao.delete(cell);
+                }
+                estimate.getLines().remove(old);
+                estimateLineDao.delete(old);
+            }
+            if (!remainderLines.isEmpty()) {
+                entityManager.flush();
+            }
+
+            Map<Long, EstimateLineRoomQtyEntity> cellByRoom = new HashMap<>();
+            Map<Long, BigDecimal> needByRoom = new HashMap<>();
+            List<WaterFill.Need<Long>> fillNeeds = new ArrayList<>();
+            for (EstimateLineRoomQtyEntity cell : packageLine.getRoomQtys()) {
+                if (cell.getRoom() == null) {
+                    continue;
+                }
+                roomById.put(cell.getRoom().getId(), cell.getRoom());
+                cellByRoom.put(cell.getRoom().getId(), cell);
+            }
+            for (RoomEntity room : roomById.values()) {
+                BigDecimal need = nz(resolveVolume(work, offerPackage, room));
+                needByRoom.put(room.getId(), need);
+                fillNeeds.add(new WaterFill.Need<>(room.getId(), need));
+            }
+            Map<Long, BigDecimal> allocation = WaterFill.allocate(fillNeeds, volume.getVolume());
+
+            EstimateLineEntity remainderLine = null;
+            for (RoomEntity room : roomById.values()) {
+                Long roomId = room.getId();
+                EstimateLineRoomQtyEntity cell = cellByRoom.get(roomId);
+                BigDecimal need = needByRoom.get(roomId);
+                if (need.signum() <= 0) {
+                    continue;
+                }
+                BigDecimal alloc = allocation.getOrDefault(roomId, BigDecimal.ZERO);
+                BigDecimal remainder = need.subtract(alloc);
+                if (alloc.signum() > 0) {
+                    if (cell == null) {
+                        cell = new EstimateLineRoomQtyEntity();
+                        cell.setLine(packageLine);
+                        cell.setRoom(room);
+                        cell.setQuantity(alloc);
+                        cell.setVolumeOverridden(true);
+                        estimateLineRoomQtyDao.save(cell);
+                        packageLine.getRoomQtys().add(cell);
+                        seedMaterialLines(work, cell, aiMaterialPackage(estimate), consumptionsByWork);
+                    } else {
+                        cell.setQuantity(alloc);
+                        cell.setVolumeOverridden(true);
+                        estimateLineRoomQtyDao.save(cell);
+                    }
+                } else if (cell != null) {
+                    packageLine.getRoomQtys().remove(cell);
+                    estimateLineRoomQtyDao.delete(cell);
+                }
+                if (remainder.signum() > 0) {
+                    if (remainderLine == null) {
+                        remainderLine = createLine(estimate, work);
+                        remainderLine.setOrigin(LineOrigin.MANUAL);
+                        estimateLineDao.save(remainderLine);
+                    }
+                    EstimateLineRoomQtyEntity extra = new EstimateLineRoomQtyEntity();
+                    extra.setLine(remainderLine);
+                    extra.setRoom(room);
+                    extra.setQuantity(remainder);
+                    extra.setVolumeOverridden(true);
+                    estimateLineRoomQtyDao.save(extra);
+                    remainderLine.getRoomQtys().add(extra);
+                    seedMaterialLines(work, extra, aiMaterialPackage(estimate), consumptionsByWork);
+                }
+            }
+            if (packageLine.getRoomQtys().isEmpty()) {
+                estimate.getLines().remove(packageLine);
+                estimateLineDao.delete(packageLine);
+            } else {
+                // FOR-05-16 (R4.3): the package covers the construction materials of its own lines.
+                for (EstimateLineRoomQtyEntity cell : packageLine.getRoomQtys()) {
+                    stripNormConstructionMaterials(cell);
+                }
+            }
+            entityManager.flush();
+        }
+        if (packageConsumptionService != null) {
+            packageConsumptionService.rebuild(estimate, offerPackage);
+        }
+    }
+
+    /**
+     * Removes the construction material lines seeded from the consumption norms off a {@code PACKAGE}
+     * cell. Lines the estimator touched by hand (manual quantity, chosen concrete product) stay.
+     */
+    private void stripNormConstructionMaterials(EstimateLineRoomQtyEntity cell) {
+        for (EstimateLineRoomMaterialEntity material : new ArrayList<>(cell.getMaterials())) {
+            if (material.getBranch() != ConsumptionBranch.construction
+                    || material.isManualQuantity()
+                    || material.getConcreteConstructionMaterial() != null
+                    || material.isAppliedFromPackage()) {
+                continue;
+            }
+            cell.getMaterials().remove(material);
+            estimateLineRoomMaterialDao.delete(material);
+        }
     }
 
     /** A {@code (roomId, finishingTypeId)} key for indexing a room's finishing lines of a type. */
@@ -3175,6 +3365,14 @@ public class EstimateAssignmentService
     /** The member works of {@code offerPackage} (its {@code WorkPackageOverride.member} rows, R11.2). */
     private List<WorkItemEntity> memberWorksOf(OfferPackageEntity offerPackage) {
         List<WorkItemEntity> works = new ArrayList<>();
+        // FOR-05-16 (R4.1): works come from the package work volumes; membership stays as a fallback for a
+        // package without volumes.
+        for (PackageWorkVolumeEntity volume : packageVolumesOf(offerPackage)) {
+            works.add(volume.getWorkItem());
+        }
+        if (!works.isEmpty()) {
+            return works;
+        }
         for (WorkPackageOverrideEntity override : workPackageOverrideDao.findAllWithWorkItemAndPackage()) {
             if (override.getOfferPackage() != null
                     && offerPackage.getId().equals(override.getOfferPackage().getId())

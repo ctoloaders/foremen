@@ -216,6 +216,7 @@ public class ConstructionMaterialController implements AdminController<
                 row.website(),
                 row.imageUrl(),
                 row.active(),
-                rowRanges);
+                rowRanges,
+                row.packageConsumption());
     }
 }
