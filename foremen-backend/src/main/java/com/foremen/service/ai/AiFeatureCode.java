@@ -19,6 +19,9 @@ public final class AiFeatureCode {
     public static final String GDRIVE_IMPORT_SCRIPT_GEN = "GDRIVE_IMPORT_SCRIPT_GEN";
     public static final String GDRIVE_IMPORT_ROOM_TYPE = "GDRIVE_IMPORT_ROOM_TYPE";
 
+    /** FOR-05-08 Round 11: compares an uploaded signed file with the previous version of the document. */
+    public static final String DOCUMENT_SIGNING_CONTENT_CHECK = "DOCUMENT_SIGNING_CONTENT_CHECK";
+
     private AiFeatureCode() {
     }
 }

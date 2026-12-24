@@ -14,7 +14,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.foremen.dao.BankTransactionLinkDao;
 import com.foremen.dao.ExternalOrderDocumentDao;
+import com.foremen.dao.ExternalOrderInstallmentDao;
 import com.foremen.dao.ExternalOrderLineDao;
+import com.foremen.dao.model.LinkKind;
+import com.foremen.dao.model.SystemSource;
+import com.foremen.service.bank.cash.CashLedgerService;
+import com.foremen.service.bank.link.LinkRequest;
 import com.foremen.dao.model.ExternalOrderEntity;
 import com.foremen.dao.model.ExternalOrderLineEntity;
 import com.foremen.dao.model.PositionStatus;
@@ -48,6 +53,9 @@ public class ExternalOrderLifecycleService {
     static final String SEND_ZERO_TOTAL = "error.externalOrder.send.zeroTotal";
     static final String MARK_PAID_DATE_FUTURE = "error.externalOrder.markPaid.dateInFuture";
     static final String MARK_PAID_NOTE_TOO_LONG = "error.externalOrder.markPaid.noteTooLong";
+    static final String MARK_PAID_CASH_ACCOUNT_REQUIRED = "error.externalOrder.markPaid.cashAccountRequired";
+    static final String MARK_PAID_CASH_AMOUNT_INVALID = "error.externalOrder.markPaid.cashAmountInvalid";
+    static final String MARK_PAID_CASH_UNAVAILABLE = "error.externalOrder.markPaid.cashUnavailable";
     static final String RETURN_REASON_REQUIRED = "error.externalOrder.return.reasonRequired";
     static final String UNMARK_LEDGER_PAID = "error.externalOrder.unmark.ledgerPaid";
     static final String UNMARK_POSITIONS_IN_DELIVERY = "error.externalOrder.unmark.positionsInDelivery";
@@ -86,6 +94,74 @@ public class ExternalOrderLifecycleService {
         this.syncService = syncService;
         this.mapper = mapper;
         this.events = events;
+    }
+
+    /** FOR-11-03 R6 #9: the cash ledger (setter injection keeps the constructor of the existing tests). */
+    private CashLedgerService cashLedger;
+    /** FOR-11-03 R6 #8: installments are dropped when the order goes back to the buyer. */
+    private ExternalOrderInstallmentDao installmentDao;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setCashLedger(@org.springframework.context.annotation.Lazy CashLedgerService cashLedger) {
+        this.cashLedger = cashLedger;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setInstallmentDao(ExternalOrderInstallmentDao installmentDao) {
+        this.installmentDao = installmentDao;
+    }
+
+    /**
+     * FOR-11-03 R6 #9: the order is paid in cash from a cash register of the cash-register dictionary. Writes a
+     * SYSTEM cash expense ({@code EXTERNAL_ORDER_CASH}, source id = the order id) on that register, linked
+     * {@code EXTERNAL_ORDER_PAYMENT} to the order, like the proforma cash payment; the ledger rule (R16) then marks
+     * the order paid when the linked amount covers it. The amount defaults to the amount still to pay and must not
+     * exceed it; a partial cash payment leaves the order awaiting the rest. One cash entry per order (409
+     * {@code error.bank.cash.alreadyRecorded} for a second one). {@link #unmarkPaid} voids the entry.
+     */
+    @Transactional
+    public ExternalOrderServiceExtendedModel markPaidInCash(Long id, LocalDate paidDate, String note,
+                                                           Long cashAccountId, BigDecimal amount) {
+        if (cashAccountId == null) {
+            throw new ForemenApiException(HttpStatus.BAD_REQUEST, MARK_PAID_CASH_ACCOUNT_REQUIRED)
+                    .withField("cashAccountId");
+        }
+        if (cashLedger == null) {
+            throw new ForemenApiException(HttpStatus.CONFLICT, MARK_PAID_CASH_UNAVAILABLE);
+        }
+        ExternalOrderEntity order = lock(id);
+        if (!order.getStatus().isAwaitingPayment()) {
+            throw new ForemenApiException(HttpStatus.CONFLICT, ExternalOrderStatusMachine.NOT_ALLOWED);
+        }
+        LocalDate today = paymentService.today();
+        LocalDate date = paidDate == null ? today : paidDate;
+        if (date.isAfter(today)) {
+            throw new ForemenApiException(HttpStatus.BAD_REQUEST, MARK_PAID_DATE_FUTURE);
+        }
+        String cleanNote = clean(note);
+        if (cleanNote != null && cleanNote.length() > MAX_TEXT_LENGTH) {
+            throw new ForemenApiException(HttpStatus.BAD_REQUEST, MARK_PAID_NOTE_TOO_LONG);
+        }
+        List<ExternalOrderLineEntity> lines = lineDao.findByExternalOrderId(id);
+        BigDecimal ledgerPaid = linkDao.sumAmountByExternalOrderId(id);
+        BigDecimal remaining = ExternalOrderPaymentService.payableGross(order, lines)
+                .subtract(ledgerPaid == null ? BigDecimal.ZERO : ledgerPaid);
+        BigDecimal cash = amount == null ? remaining : amount;
+        if (cash.signum() <= 0 || cash.stripTrailingZeros().scale() > 2 || cash.compareTo(remaining) > 0) {
+            throw new ForemenApiException(HttpStatus.BAD_REQUEST, MARK_PAID_CASH_AMOUNT_INVALID, remaining)
+                    .withField("amount");
+        }
+        String seller = order.getSeller() == null ? null
+                : order.getSeller().getNamePL() != null ? order.getSeller().getNamePL() : order.getSeller().getNameRU();
+        String title = cleanNote != null ? cleanNote
+                : order.getReferenceNumber() != null && !order.getReferenceNumber().isBlank()
+                ? order.getReferenceNumber() : "#" + id;
+        cashLedger.recordSystemEntry(new CashLedgerService.SystemEntry(
+                SystemSource.EXTERNAL_ORDER_CASH, id, cashAccountId, CashLedgerService.DEFAULT_CURRENCY, cash, date,
+                seller, title, LinkRequest.of(LinkKind.EXTERNAL_ORDER_PAYMENT, cash).withExternalOrder(id)));
+        // The link effects re-evaluated the order (ledger rule, same managed entity); idempotent re-run.
+        paymentService.reevaluate(id);
+        return mapper.toServiceExtendedModel(order);
     }
 
     /** R15.1: {@code DRAFT -> SENT_FOR_PAYMENT}. An order already covered by paid documents becomes paid at once. */
@@ -171,6 +247,12 @@ public class ExternalOrderLifecycleService {
         order.setStatus(ExternalOrderStatus.DRAFT);
         order.setReturnReason(cleanReason);
         order.setSentAt(null);
+        // FOR-11-03 R6 #8: the draft can change its lines, so a deferral / installment plan does not survive.
+        order.setPaymentDeferred(false);
+        order.setPaymentDeferralDays(null);
+        if (installmentDao != null) {
+            installmentDao.deleteByExternalOrderId(id);
+        }
         entityManager.flush();
         syncService.syncAll(ExternalOrderPaymentService.positionIds(lines));
         orderService.saveAuditWithSnapshot(before, order, "UPDATE");
@@ -181,17 +263,29 @@ public class ExternalOrderLifecycleService {
     @Transactional
     public ExternalOrderServiceExtendedModel unmarkPaid(Long id) {
         ExternalOrderEntity order = lock(id);
+        if (cashLedger != null && cashLedger.findSystemEntry(SystemSource.EXTERNAL_ORDER_CASH, id).isPresent()) {
+            // FOR-11-03 R6 #9: a cash payment is voided like the proforma cash payment: the SYSTEM entry leaves the
+            // cash ledger with its link, and the ledger rule reverts the order (refused while in delivery).
+            if (ExternalOrderPaymentService.hasPositionsInDelivery(lineDao.findByExternalOrderId(id))) {
+                throw new ForemenApiException(HttpStatus.CONFLICT, UNMARK_POSITIONS_IN_DELIVERY);
+            }
+            cashLedger.deleteSystemEntry(SystemSource.EXTERNAL_ORDER_CASH, id);
+            paymentService.reevaluate(id);
+                if (order.getStatus().isAwaitingPayment()) {
+                return mapper.toServiceExtendedModel(order);
+            }
+        }
         if (order.getStatus() == ExternalOrderStatus.PAID && order.getPaidSource() == PaidSource.LEDGER) {
             throw new ForemenApiException(HttpStatus.CONFLICT, UNMARK_LEDGER_PAID);
         }
-        ExternalOrderStatusMachine.requireTransition(order.getStatus(), ExternalOrderStatus.SENT_FOR_PAYMENT);
+        ExternalOrderStatus back = ExternalOrderPaymentService.awaitingStatus(order);
+        ExternalOrderStatusMachine.requireTransition(order.getStatus(), back);
         List<ExternalOrderLineEntity> lines = lineDao.findByExternalOrderId(id);
         if (ExternalOrderPaymentService.hasPositionsInDelivery(lines)) {
             throw new ForemenApiException(HttpStatus.CONFLICT, UNMARK_POSITIONS_IN_DELIVERY);
         }
-
         String before = orderService.serializeEntity(order);
-        order.setStatus(ExternalOrderStatus.SENT_FOR_PAYMENT);
+        order.setStatus(back);
         ExternalOrderPaymentService.clearPaidFields(order);
         entityManager.flush();
         syncService.syncAll(ExternalOrderPaymentService.positionIds(lines));
@@ -230,8 +324,7 @@ public class ExternalOrderLifecycleService {
     @Transactional
     public ExternalOrderServiceExtendedModel setPaymentLink(Long id, String rawLink) {
         ExternalOrderEntity order = lock(id);
-        if (order.getStatus() != ExternalOrderStatus.DRAFT
-                && order.getStatus() != ExternalOrderStatus.SENT_FOR_PAYMENT) {
+        if (order.getStatus() != ExternalOrderStatus.DRAFT && !order.getStatus().isAwaitingPayment()) {
             throw new ForemenApiException(HttpStatus.CONFLICT, PAYMENT_LINK_LOCKED);
         }
         String link = ExternalOrderService.normalizePaymentLink(rawLink);
@@ -243,7 +336,7 @@ public class ExternalOrderLifecycleService {
         order.setPaymentLink(link);
         entityManager.flush();
         orderService.saveAuditWithSnapshot(before, order, "UPDATE");
-        if (link != null && order.getStatus() == ExternalOrderStatus.SENT_FOR_PAYMENT) {
+if (link != null && order.getStatus().isAwaitingPayment()) {
             events.publishEvent(new ExternalOrderPaymentLinkChangedEvent(
                     id, order.getProject().getId(), currentUserId()));
         }

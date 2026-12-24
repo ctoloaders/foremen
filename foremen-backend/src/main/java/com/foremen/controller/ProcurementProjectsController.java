@@ -31,7 +31,8 @@ public class ProcurementProjectsController {
     @RequiresPermission(resource = "PURCHASE_POSITIONS", operation = "READ")
     public List<ProcurementProjectDto> projects() {
         return lookupService.projectsForCaller().stream()
-                .map(p -> new ProcurementProjectDto(p.id(), p.name(), p.address(), p.status()))
+                .map(p -> new ProcurementProjectDto(p.id(), p.name(), p.address(), p.status(),
+                        p.saleVatRateId(), p.saleVatPercent()))
                 .toList();
     }
 

@@ -40,7 +40,7 @@ import jakarta.persistence.LockModeType;
  *
  * <p>Cases, with {@code paid} = {@link ExternalOrderPaymentDeriver#derive}:
  * <ol>
- *   <li>{@code SENT_FOR_PAYMENT} and paid: {@code PAID}, source {@code LEDGER}, {@code paidAt} now,
+ *   <li>{@code SENT_FOR_PAYMENT} / {@code PAYMENT_SCHEDULED} and paid: {@code PAID}, source {@code LEDGER}, {@code paidAt} now,
  *       position sync, {@link ExternalOrderPaidEvent} without actor (R16.3).</li>
  *   <li>{@code PAID} by {@code FINANCIER} and paid: source becomes {@code LEDGER}, {@code paidAt} now;
  *       no event (R16.4).</li>
@@ -125,14 +125,14 @@ public class ExternalOrderPaymentService implements ExternalOrderLedgerEffects {
             return;
         }
         ExternalOrderStatus status = order.getStatus();
-        if (status != ExternalOrderStatus.SENT_FOR_PAYMENT && status != ExternalOrderStatus.PAID) {
+        if (!status.isAwaitingPayment() && status != ExternalOrderStatus.PAID) {
             return;
         }
         List<ExternalOrderLineEntity> lines = lineDao.findByExternalOrderId(orderId);
         boolean paid = ExternalOrderPaymentDeriver.derive(
                 payableGross(order, lines), ledgerPaidGross(orderId), documentStatuses(orderId));
 
-        if (status == ExternalOrderStatus.SENT_FOR_PAYMENT && paid) {
+        if (status.isAwaitingPayment() && paid) {
             markPaidByLedger(order, lines);
         } else if (status == ExternalOrderStatus.PAID && order.getPaidSource() == PaidSource.FINANCIER && paid) {
             String before = orderService.serializeEntity(order);
@@ -164,8 +164,9 @@ public class ExternalOrderPaymentService implements ExternalOrderLedgerEffects {
             throw new ForemenApiException(HttpStatus.CONFLICT, UNLINK_POSITIONS_IN_DELIVERY);
         }
         String before = orderService.serializeEntity(order);
-        ExternalOrderStatusMachine.requireTransition(order.getStatus(), ExternalOrderStatus.SENT_FOR_PAYMENT);
-        order.setStatus(ExternalOrderStatus.SENT_FOR_PAYMENT);
+        ExternalOrderStatus back = awaitingStatus(order);
+        ExternalOrderStatusMachine.requireTransition(order.getStatus(), back);
+        order.setStatus(back);
         clearPaidFields(order);
         entityManager.flush();
         syncService.syncAll(positionIds(lines));
@@ -173,6 +174,11 @@ public class ExternalOrderPaymentService implements ExternalOrderLedgerEffects {
     }
 
     // --- Shared helpers (also used by the lifecycle service) ---
+
+    /** The awaiting-payment status an order returns to: scheduled when a deferral or plan was chosen. */
+    static ExternalOrderStatus awaitingStatus(ExternalOrderEntity order) {
+        return order.isPaymentDeferred() ? ExternalOrderStatus.PAYMENT_SCHEDULED : ExternalOrderStatus.SENT_FOR_PAYMENT;
+    }
 
     static void clearPaidFields(ExternalOrderEntity order) {
         order.setPaidAt(null);

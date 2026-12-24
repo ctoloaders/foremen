@@ -59,6 +59,18 @@ public class ExternalOrderEntity extends BaseEntity {
     @JoinColumn(name = "delivery_vat_rate_id")
     private VatRateEntity deliveryVatRate;
 
+    /** FOR-11-03 R6 #7: the seller's payment due date (picked, or the deferral days counted from the base date). */
+    @Column(name = "payment_due_date")
+    private LocalDate paymentDueDate;
+
+    /** FOR-11-03 R6 #8: the deferral entered as a number of days; null when a date was picked. */
+    @Column(name = "payment_deferral_days")
+    private Integer paymentDeferralDays;
+
+    /** FOR-11-03 R6 #8: a deferral or an installment plan was chosen (the order is {@code PAYMENT_SCHEDULED}). */
+    @Column(name = "payment_deferred", nullable = false)
+    private boolean paymentDeferred;
+
     @Column(name = "expected_ship_date")
     private LocalDate expectedShipDate;
 

@@ -25,6 +25,30 @@ class ApprovalActionRulesTest {
         return ApprovalActionRules.staffActions(Audience.STAFF_FULL, role, p, s, k, sugg);
     }
 
+    private static Set<StaffAction> staffAwaiting(String role, SourcingPath p, PositionStatus s,
+                                                  ApprovalRoundKind k, com.foremen.dao.model.AwaitingParty party) {
+        return ApprovalActionRules.staffActions(Audience.STAFF_FULL, role, p, s, k, 0, party);
+    }
+
+    @Test
+    void clientAdditionAwaitingTheManagerOffersConfirmAndDeclineButNotBuyOnBehalf() {
+        // FOR-11-02 Round 8 #4: PROPOSED, no round, awaiting the manager.
+        Set<StaffAction> actions = staffAwaiting("MANAGER", SourcingPath.AGREED, PROPOSED, null,
+                com.foremen.dao.model.AwaitingParty.MANAGER);
+        assertThat(actions).contains(StaffAction.CONFIRM_ADDITION, StaffAction.DECLINE_ADDITION)
+                .doesNotContain(StaffAction.DECIDE_ON_BEHALF);
+        // without the awaited party the old behavior stays (the manager may declare "client buys himself")
+        assertThat(staffAwaiting("MANAGER", SourcingPath.AGREED, PROPOSED, null, null))
+                .contains(StaffAction.DECIDE_ON_BEHALF).doesNotContain(StaffAction.CONFIRM_ADDITION);
+    }
+
+    @Test
+    void openDecisionRoundKeepsDecideOnBehalfEvenWhileAwaitingTheManager() {
+        Set<StaffAction> actions = staffAwaiting("ADMIN", SourcingPath.AGREED, PROPOSED, PROPOSAL,
+                com.foremen.dao.model.AwaitingParty.MANAGER);
+        assertThat(actions).contains(StaffAction.DECIDE_ON_BEHALF, StaffAction.CONFIRM_ADDITION);
+    }
+
     @Test
     void clientWithOpenProposalCanDecideOwnOrSuggest() {
         assertThat(client(SourcingPath.AGREED, PROPOSED, PROPOSAL)).containsExactlyInAnyOrder(

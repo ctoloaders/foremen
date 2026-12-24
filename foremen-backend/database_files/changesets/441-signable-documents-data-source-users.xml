@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!-- FOR-05-08 Round 11 item 3: the author picks the client and the executor representative the
+         document data comes from. Both nullable; null keeps the implicit default (first candidate). -->
+    <changeSet id="441-signable-documents-data-source-users" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="signable_documents" columnName="data_client_user_id"/></not>
+        </preConditions>
+        <addColumn tableName="signable_documents">
+            <column name="data_client_user_id" type="BIGINT"/>
+            <column name="data_representative_user_id" type="BIGINT"/>
+        </addColumn>
+        <addForeignKeyConstraint constraintName="fk_signable_documents_data_client"
+            baseTableName="signable_documents" baseColumnNames="data_client_user_id"
+            referencedTableName="users" referencedColumnNames="id" onDelete="SET NULL"/>
+        <addForeignKeyConstraint constraintName="fk_signable_documents_data_representative"
+            baseTableName="signable_documents" baseColumnNames="data_representative_user_id"
+            referencedTableName="users" referencedColumnNames="id" onDelete="SET NULL"/>
+    </changeSet>
+</databaseChangeLog>

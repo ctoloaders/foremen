@@ -23,7 +23,26 @@ public record ClientPositionSource(Long positionId, Integer blockNo, PositionSta
                                    String producerNameRu, String producerNamePl,
                                    String link, String photo,
                                    Long typeId, String typeNameRu, String typeNamePl,
-                                   AwaitingParty awaitingParty, String awaitingNote) {
+                                   AwaitingParty awaitingParty, String awaitingNote,
+                                   Long parentPositionId, String parentLabelRu, String parentLabelPl) {
+    /** Source without the main position of an additional purchase (FOR-11-07b Round 15 #4 added it). */
+    public ClientPositionSource(Long positionId, Integer blockNo, PositionStatus status, SourcingPath sourcingPath,
+                                BigDecimal quantity, String unitNameRu, String unitNamePl, BigDecimal salePrice,
+                                BigDecimal saleVatRatePercent, LocalDate decisionDeadline, Long materialId,
+                                String model, String sku, String producerNameRu, String producerNamePl,
+                                String link, String photo, Long typeId, String typeNameRu, String typeNamePl,
+                                AwaitingParty awaitingParty, String awaitingNote) {
+        this(positionId, blockNo, status, sourcingPath, quantity, unitNameRu, unitNamePl, salePrice,
+                saleVatRatePercent, decisionDeadline, materialId, model, sku, producerNameRu, producerNamePl, link,
+                photo, typeId, typeNameRu, typeNamePl, awaitingParty, awaitingNote, null, null, null);
+    }
+    /** Copy with the main position's id and locale labels (resolved after the query). */
+    public ClientPositionSource withParent(Long parentId, String labelRu, String labelPl) {
+        return new ClientPositionSource(positionId, blockNo, status, sourcingPath, quantity, unitNameRu, unitNamePl,
+                salePrice, saleVatRatePercent, decisionDeadline, materialId, model, sku, producerNameRu,
+                producerNamePl, link, photo, typeId, typeNameRu, typeNamePl, awaitingParty, awaitingNote,
+                parentId, labelRu, labelPl);
+    }
 
     /** Source without the awaited party (Round 7 added it). */
     public ClientPositionSource(Long positionId, Integer blockNo, PositionStatus status, SourcingPath sourcingPath,
@@ -33,7 +52,7 @@ public record ClientPositionSource(Long positionId, Integer blockNo, PositionSta
                                 String link, String photo, Long typeId, String typeNameRu, String typeNamePl) {
         this(positionId, blockNo, status, sourcingPath, quantity, unitNameRu, unitNamePl, salePrice,
                 saleVatRatePercent, decisionDeadline, materialId, model, sku, producerNameRu, producerNamePl, link,
-                photo, typeId, typeNameRu, typeNamePl, null, null);
+                photo, typeId, typeNameRu, typeNamePl, null, null, null, null, null);
     }
 
     /** Source without the slot finishing type (positions with a material). */
@@ -44,6 +63,6 @@ public record ClientPositionSource(Long positionId, Integer blockNo, PositionSta
                                 String link, String photo) {
         this(positionId, blockNo, status, sourcingPath, quantity, unitNameRu, unitNamePl, salePrice,
                 saleVatRatePercent, decisionDeadline, materialId, model, sku, producerNameRu, producerNamePl, link,
-                photo, null, null, null, null, null);
+                photo, null, null, null, null, null, null, null, null);
     }
 }

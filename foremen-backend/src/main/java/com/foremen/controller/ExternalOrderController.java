@@ -27,6 +27,7 @@ import com.foremen.service.model.ExternalOrderServiceExtendedModel;
 import com.foremen.service.model.ExternalOrderServiceModel;
 import com.foremen.service.procurement.access.ProcurementProjectAccess;
 import com.foremen.service.procurement.externalorder.ExternalOrderLifecycleService;
+import com.foremen.service.procurement.externalorder.ExternalOrderPaymentScheduleService;
 import com.foremen.service.procurement.externalorder.ExternalOrderService;
 import com.foremen.service.procurement.externalorder.QuickPurchaseService;
 
@@ -63,6 +64,7 @@ public class ExternalOrderController {
     private final ExternalOrderService service;
     private final ExternalOrderLifecycleService lifecycleService;
     private final QuickPurchaseService quickPurchaseService;
+    private final ExternalOrderPaymentScheduleService scheduleService;
     private final ProcurementProjectAccess access;
 
     // ------------------------------------------------------------------ reads
@@ -209,8 +211,36 @@ public class ExternalOrderController {
     public ResponseEntity<ExternalOrderServiceExtendedModel> markPaid(
             @PathVariable Long id, @Valid @RequestBody(required = false) MarkPaidRequest request) {
         requireMoneyAudience();
+        if (request != null && "CASH".equalsIgnoreCase(request.method())) {
+            // FOR-11-03 R6 #9: cash from a register of the cash-register dictionary, booked in the cash ledger.
+            return ResponseEntity.ok(lifecycleService.markPaidInCash(id, request.paidDate(), request.note(),
+                    request.cashAccountId(), request.amount()));
+        }
         return ResponseEntity.ok(lifecycleService.markPaid(id,
                 request == null ? null : request.paidDate(), request == null ? null : request.note()));
+    }
+
+    /**
+     * FOR-11-03 R6 #7, #8: due date, deferral (date or days) or installment plan, set by the buyer. A deferral or a
+     * plan moves a sent order to {@code PAYMENT_SCHEDULED}.
+     */
+    @PutMapping("/{id}/payment-schedule")
+    @RequiresPermission(resource = RESOURCE, operation = UPDATE)
+    @Operation(summary = "Buyer: set the payment due date, a deferral or an installment plan")
+    public ResponseEntity<ExternalOrderServiceExtendedModel> setPaymentSchedule(
+            @PathVariable Long id, @Valid @RequestBody PaymentScheduleRequest request) {
+        requireMoneyAudience();
+        return ResponseEntity.ok(scheduleService.apply(id, request.toInput()));
+    }
+
+    /** FOR-11-03 R6 #8: the same as {@link #setPaymentSchedule} for the financier (APPROVE, no UPDATE grant). */
+    @PutMapping("/{id}/payment-schedule/financier")
+    @RequiresPermission(resource = RESOURCE, operation = APPROVE)
+    @Operation(summary = "Financier: set the payment due date, a deferral or an installment plan")
+    public ResponseEntity<ExternalOrderServiceExtendedModel> setPaymentScheduleByFinancier(
+            @PathVariable Long id, @Valid @RequestBody PaymentScheduleRequest request) {
+        requireMoneyAudience();
+        return ResponseEntity.ok(scheduleService.apply(id, request.toInput()));
     }
 
     @PostMapping("/{id}/return")
@@ -282,7 +312,25 @@ public class ExternalOrderController {
     public record CancelRequest(@Size(max = 500) String reason) {
     }
 
-    public record MarkPaidRequest(LocalDate paidDate, @Size(max = 500) String note) {
+    /**
+     * Body of {@code POST /{id}/mark-paid}. {@code method} {@code CASH} (FOR-11-03 R6 #9) needs {@code cashAccountId}
+     * and books a cash-ledger entry of {@code amount} (default: the amount still to pay); any other value keeps the
+     * hand mark.
+     */
+    public record MarkPaidRequest(LocalDate paidDate, @Size(max = 500) String note, @Size(max = 16) String method,
+                                  Long cashAccountId, java.math.BigDecimal amount) {
+        public MarkPaidRequest(LocalDate paidDate, String note) {
+            this(paidDate, note, null, null, null);
+        }
+    }
+
+    /** Body of {@code PUT /{id}/payment-schedule}: {@code mode} NONE (plain due date), DEFERRAL or INSTALLMENTS. */
+    public record PaymentScheduleRequest(
+            @NotNull ExternalOrderPaymentScheduleService.Mode mode, LocalDate paymentDueDate, Integer deferralDays,
+            @Size(max = 24) List<com.foremen.service.model.ExternalOrderInstallmentServiceModel> installments) {
+        ExternalOrderPaymentScheduleService.Input toInput() {
+            return new ExternalOrderPaymentScheduleService.Input(mode, paymentDueDate, deferralDays, installments);
+        }
     }
 
     public record ReturnRequest(@NotBlank @Size(max = 500) String reason) {

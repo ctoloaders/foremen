@@ -1,7 +1,9 @@
 package com.foremen.service.procurement.approval;
 
 import com.foremen.dao.model.PositionStatus;
+import com.foremen.dao.model.PurchasePositionEntity;
 import com.foremen.dao.model.SourcingPath;
+import com.foremen.service.procurement.PositionLabel;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
 import java.time.Clock;
@@ -9,6 +11,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +45,8 @@ public class ApprovalQueryService {
     private static final String VISIBLE = "(" + HAS_ROUND
             + " OR p.origin = com.foremen.dao.model.PositionOrigin.CLIENT_AI"
             + " OR p.awaitingParty IS NOT NULL"
+            + " OR (p.parentPositionId IS NOT NULL AND p.status NOT IN ("
+            + "com.foremen.dao.model.PositionStatus.PLANNED, com.foremen.dao.model.PositionStatus.CANCELLED))"
             + " OR (p.estimateSourceKey IS NOT NULL AND p.addedByBuyer = false AND p.status NOT IN ("
             + "com.foremen.dao.model.PositionStatus.PLANNED, com.foremen.dao.model.PositionStatus.PROPOSED, "
             + "com.foremen.dao.model.PositionStatus.CANCELLED)))";
@@ -55,6 +60,9 @@ public class ApprovalQueryService {
 
     private static final String AWAITING = "(" + NOT_CLIENT_OWN + " AND " + HAS_OPEN + ")";
 
+    /** FOR-11-02 Round 8 #6: "Bought" = ordered and not yet fully received. */
+    static final Set<PositionStatus> BOUGHT_STATUSES = EnumSet.of(PositionStatus.ORDERED,
+            PositionStatus.SUPPLIER_PAID, PositionStatus.IN_DELIVERY, PositionStatus.PARTIALLY_RECEIVED);
     private final EntityManager entityManager;
     private final Clock clock;
 
@@ -136,6 +144,10 @@ public class ApprovalQueryService {
         if (f.status() != null) {
             where.add(statusPredicate(f.status(), params));
         }
+        if (f.bought()) {
+            where.add("(" + NOT_CLIENT_OWN + " AND NOT " + HAS_OPEN + " AND p.status IN :boughtStatuses)");
+            params.put("boughtStatuses", BOUGHT_STATUSES);
+        }
 
         String jpql = "SELECT new " + PKG + "ClientPositionSource("
                 + "p.id, p.blockNo, p.status, p.sourcingPath, p.quantity, u.nameRU, u.namePL, "
@@ -186,10 +198,36 @@ public class ApprovalQueryService {
         }
     }
 
-    private ClientApprovalData assemble(List<ClientPositionSource> positions) {
-        if (positions.isEmpty()) {
+    /** Round 15 #4: an additional purchase carries its main position's id and label (material and producer only). */
+    private List<ClientPositionSource> withParents(List<ClientPositionSource> positions) {
+        Map<Long, Long> parentOf = new HashMap<>();
+        entityManager.createQuery("SELECT p.id, p.parentPositionId FROM PurchasePositionEntity p "
+                + "WHERE p.id IN :ids AND p.parentPositionId IS NOT NULL", Object[].class)
+                .setParameter("ids", positions.stream().map(ClientPositionSource::positionId).toList())
+                .getResultList().forEach(r -> parentOf.put((Long) r[0], (Long) r[1]));
+        if (parentOf.isEmpty()) {
+            return positions;
+        }
+        Map<Long, String[]> labels = new HashMap<>();
+        for (PurchasePositionEntity parent : entityManager.createQuery(
+                "SELECT p FROM PurchasePositionEntity p WHERE p.id IN :ids", PurchasePositionEntity.class)
+                .setParameter("ids", parentOf.values().stream().distinct().toList()).getResultList()) {
+            labels.put(parent.getId(), new String[] {PositionLabel.of(parent, false), PositionLabel.of(parent, true)});
+        }
+        List<ClientPositionSource> result = new ArrayList<>();
+        for (ClientPositionSource s : positions) {
+            Long parentId = parentOf.get(s.positionId());
+            String[] l = parentId == null ? null : labels.get(parentId);
+            result.add(parentId == null ? s
+                    : s.withParent(parentId, l == null ? null : l[0], l == null ? null : l[1]));
+        }
+        return result;
+    }
+    private ClientApprovalData assemble(List<ClientPositionSource> source) {
+        if (source.isEmpty()) {
             return new ClientApprovalData(List.of(), Map.of(), Map.of());
         }
+        List<ClientPositionSource> positions = withParents(source);
         List<Long> positionIds = positions.stream().map(ClientPositionSource::positionId).toList();
         List<ClientRoundSource> rounds = entityManager.createQuery(
                 "SELECT new " + PKG + "ClientRoundSource(r.id, r.position.id, r.roundNo, r.kind, r.status, "

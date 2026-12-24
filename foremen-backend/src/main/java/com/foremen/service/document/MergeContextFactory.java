@@ -74,6 +74,8 @@ public class MergeContextFactory {
 
         List<UserEntity> clientMembers = new ArrayList<>();
         UserEntity representative = null;
+        UserEntity chosenRepresentative = null;
+        Long chosenRepresentativeId = idOf(document.getDataRepresentativeUser());
         for (ProjectMemberEntity member : members) {
             String roleCode = projectRoleCode(member);
             if (member.getUser() == null) {
@@ -81,9 +83,27 @@ public class MergeContextFactory {
             }
             if (CLIENT_ROLE.equals(roleCode)) {
                 clientMembers.add(member.getUser());
-            } else if (representative == null
-                    && (MANAGER_ROLE.equals(roleCode) || FOREMAN_ROLE.equals(roleCode))) {
-                representative = member.getUser();
+            } else if (MANAGER_ROLE.equals(roleCode) || FOREMAN_ROLE.equals(roleCode)) {
+                if (representative == null) {
+                    representative = member.getUser();
+                }
+                if (chosenRepresentative == null && chosenRepresentativeId != null
+                        && chosenRepresentativeId.equals(member.getUser().getId())) {
+                    chosenRepresentative = member.getUser();
+                }
+            }
+        }
+        // Round 11 item 3: the author's explicit choice wins; otherwise the first candidate.
+        if (chosenRepresentative != null) {
+            representative = chosenRepresentative;
+        }
+        Long chosenClientId = idOf(document.getDataClientUser());
+        if (chosenClientId != null) {
+            for (int i = 0; i < clientMembers.size(); i++) {
+                if (chosenClientId.equals(clientMembers.get(i).getId())) {
+                    clientMembers.add(0, clientMembers.remove(i));
+                    break;
+                }
             }
         }
 
@@ -132,6 +152,38 @@ public class MergeContextFactory {
             return profile;
         }
         return null;
+    }
+
+    /**
+     * The people the document data can come from: every CLIENT member and every MANAGER / FOREMAN
+     * member of the project, in membership query order (the first of each list is the default).
+     */
+    public Candidates candidates(Long projectId) {
+        List<ProjectMemberEntity> members = projectId == null
+                ? List.of()
+                : projectMemberDao.findByProjectIdWithUserAndRole(projectId);
+        List<UserEntity> clients = new ArrayList<>();
+        List<UserEntity> representatives = new ArrayList<>();
+        for (ProjectMemberEntity member : members) {
+            if (member.getUser() == null) {
+                continue;
+            }
+            String roleCode = projectRoleCode(member);
+            if (CLIENT_ROLE.equals(roleCode)) {
+                clients.add(member.getUser());
+            } else if (MANAGER_ROLE.equals(roleCode) || FOREMAN_ROLE.equals(roleCode)) {
+                representatives.add(member.getUser());
+            }
+        }
+        return new Candidates(clients, representatives);
+    }
+
+    /** The CLIENT members and the MANAGER / FOREMAN members of a project. */
+    public record Candidates(List<UserEntity> clients, List<UserEntity> representatives) {
+    }
+
+    private static Long idOf(UserEntity user) {
+        return user == null ? null : user.getId();
     }
 
     private static String projectRoleCode(ProjectMemberEntity member) {

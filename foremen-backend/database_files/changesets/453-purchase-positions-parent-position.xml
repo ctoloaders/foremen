@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+        FOR-11-07b Round 15 #4: an additional (buyer-added) purchase points to the main position it belongs to.
+        Several extras may hang on one main position. Nullable, no backfill; deleting a main position is blocked
+        by the FK while extras point at it.
+    -->
+    <changeSet id="453-add-purchase-positions-parent-position-id" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="purchase_positions" columnName="parent_position_id"/></not>
+        </preConditions>
+        <addColumn tableName="purchase_positions">
+            <column name="parent_position_id" type="bigint"/>
+        </addColumn>
+        <addForeignKeyConstraint baseTableName="purchase_positions" baseColumnNames="parent_position_id"
+                                 constraintName="fk_purchase_positions_parent_position"
+                                 referencedTableName="purchase_positions" referencedColumnNames="id"/>
+    </changeSet>
+    <changeSet id="453-index-purchase-positions-parent-position-id" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><indexExists indexName="idx_purchase_positions_parent_position"/></not>
+        </preConditions>
+        <createIndex tableName="purchase_positions" indexName="idx_purchase_positions_parent_position">
+            <column name="parent_position_id"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

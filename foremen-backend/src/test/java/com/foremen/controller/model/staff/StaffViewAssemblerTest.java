@@ -90,7 +90,7 @@ class StaffViewAssemblerTest {
         assertThat(dto.internalUnitPurchasePrice()).isEqualByComparingTo("60.00");
         assertThat(dto.marginPerUnit()).isEqualByComparingTo("40.00");
         assertThat(dto.marginPercent()).isEqualByComparingTo("40.00");
-        assertThat(dto.lineMargin()).isEqualByComparingTo("110.00"); // 3 * 40 - 10 delivery
+        assertThat(dto.lineMargin()).isEqualByComparingTo("120.00"); // 3 * 40, delivery not in the margin
         assertThat(dto.sellerName()).isEqualTo("Sprzedawca");
         assertThat(dto.producerName()).isEqualTo("Pro");
         assertThat(dto.requestId()).isEqualTo(7L);

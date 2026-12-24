@@ -45,6 +45,7 @@ public interface ExternalOrderLineDao extends AdminDao<ExternalOrderLineEntity, 
     @Query("SELECT l FROM ExternalOrderLineEntity l JOIN FETCH l.externalOrder o "
             + "WHERE l.position.id = :positionId AND o.status IN ("
             + "com.foremen.service.procurement.externalorder.ExternalOrderStatus.SENT_FOR_PAYMENT, "
+            + "com.foremen.service.procurement.externalorder.ExternalOrderStatus.PAYMENT_SCHEDULED, "
             + "com.foremen.service.procurement.externalorder.ExternalOrderStatus.PAID) ORDER BY l.id")
     List<ExternalOrderLineEntity> findCommittedByPositionId(@Param("positionId") Long positionId);
 

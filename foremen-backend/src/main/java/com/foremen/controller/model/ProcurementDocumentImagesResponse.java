@@ -15,6 +15,7 @@ package com.foremen.controller.model;
  * @param rawImageUrl       resolved URL of the raw upload (nullable)
  * @param processedImageUrl resolved URL of the processed white-background rendition (nullable)
  * @param sourceMimeType    the stored file type, e.g. {@code application/pdf} (nullable)
+ * @param rawDownloadUrl    signed URL of the raw upload that is saved, not shown (nullable)
  * @param processedSameAsRaw {@code true} when the processed rendition is the raw object itself
  *                          (Drive import), so the viewer shows it once
  */
@@ -23,5 +24,6 @@ public record ProcurementDocumentImagesResponse(
         String rawImageUrl,
         String processedImageUrl,
         String sourceMimeType,
-        boolean processedSameAsRaw) {
+        boolean processedSameAsRaw,
+        String rawDownloadUrl) {
 }

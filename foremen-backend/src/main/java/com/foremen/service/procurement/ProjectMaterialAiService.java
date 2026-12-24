@@ -799,8 +799,38 @@ public class ProjectMaterialAiService {
                 price = shown;
             }
         }
+        if (price.signum() > 0 && pageShowsNetPrice(product, html)) {
+            // FOR-11-02 Round 8 #1 (b): a B2B shop prints net; restate it as the gross the model works with.
+            BigDecimal gross = ShopPriceMath.grossFromNet(price, ShopPriceMath.SHOP_VAT_PERCENT);
+            log.info("Page price {} is net (markup), restated as gross {}: {}", price, gross, link);
+            price = gross;
+        }
         return new PageRead(link, new Extracted(fields.model(), manufacturer, fields.sellerName(),
                 fields.nip(), price, fields.url(), fields.typeName()), photoKey);
+    }
+
+    private static final Pattern NETTO_MARK = Pattern.compile(
+            "[0-9][0-9\\s\\u00a0.,]*(?:zł|PLN|&nbsp;)?\\s*(?:<[^>]*>\\s*)*(?:&nbsp;|\\s)*netto",
+            Pattern.CASE_INSENSITIVE);
+
+    /**
+     * True when the page says its price is net: schema.org {@code priceSpecification.valueAddedTaxIncluded = false},
+     * or a "netto" marker next to an amount on a page that shows no "brutto" at all. Anything else is gross.
+     */
+    static boolean pageShowsNetPrice(JsonNode product, String html) {
+        JsonNode offers = offersOf(product);
+        JsonNode spec = offers == null ? null : offers.get("priceSpecification");
+        if (spec != null && spec.isArray() && !spec.isEmpty()) {
+            spec = spec.get(0);
+        }
+        JsonNode included = spec == null ? null : spec.get("valueAddedTaxIncluded");
+        if (included != null && !included.isNull()) {
+            return "false".equalsIgnoreCase(included.asText());
+        }
+        if (html == null || html.toLowerCase(java.util.Locale.ROOT).contains("brutto")) {
+            return false;
+        }
+        return NETTO_MARK.matcher(html).find();
     }
 
     /** The project-specific material of an import. */
@@ -822,11 +852,18 @@ public class ProjectMaterialAiService {
         if (fields.manufacturer() != null && !fields.manufacturer().isBlank()) {
             material.setProducer(reuseProducer(fields.manufacturer().strip()));
         }
+        // FOR-11-00 Round 2 #1 / FOR-11-02 Round 8 #1: the shop price is the gross B. The purchase net NZ = B / 1.23
+        // goes to purchasePrice, costNet and retailNet (all nets, R7.4); B itself is kept as retailGross.
         BigDecimal price = fields.price() == null ? BigDecimal.ZERO : fields.price();
+        BigDecimal net = ShopPriceMath.netFromShopGross(price);
         material.setModel(trim(firstText(fields.model(), sellerName), 255));
         material.setPhoto(photoKey);
-        material.setPurchasePrice(price);
-        material.setCostNet(price);
+        material.setPurchasePrice(net);
+        material.setCostNet(net);
+        if (price.signum() > 0) {
+            material.setRetailGross(ShopPriceMath.round2(price));
+            material.setRetailNet(net);
+        }
         material.setPackageVolume(BigDecimal.ONE);
         material.setActive(true);
         entityManager.persist(material);

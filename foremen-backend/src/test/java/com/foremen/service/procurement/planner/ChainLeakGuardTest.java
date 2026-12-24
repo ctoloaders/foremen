@@ -40,7 +40,9 @@ class ChainLeakGuardTest {
     private static final Pattern MONEY_NAME = Pattern.compile(
             "(?i).*(price|amount|total|cost|margin|net|gross|vat|money|sum|paid|balance|iban|account).*");
     private static final Set<Class<?>> ALLOWED_TYPES = Set.of(Long.class, String.class, java.time.LocalDate.class,
-            java.time.LocalDateTime.class, java.time.LocalTime.class, java.time.OffsetDateTime.class);
+            java.time.LocalDateTime.class, java.time.LocalTime.class, java.time.OffsetDateTime.class,
+            // FOR-11-05 Round 6 #10: the open return flag (not money).
+            boolean.class);
 
     @Test
     @DisplayName("PositionChainDto has no money field: Long ids, String numbers/statuses and date-time stamps")

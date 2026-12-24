@@ -18,7 +18,11 @@ import com.foremen.dao.ExternalOrderDocumentDao;
 import com.foremen.dao.model.ClientProformaEntity;
 import com.foremen.dao.model.ClientProformaLineEntity;
 import com.foremen.service.model.ExternalOrderProformaRefServiceModel;
+import com.foremen.dao.ExternalOrderInstallmentDao;
 import com.foremen.dao.ExternalOrderLineDao;
+import com.foremen.dao.model.ExternalOrderInstallmentEntity;
+import com.foremen.service.model.ExternalOrderInstallmentServiceModel;
+import com.foremen.service.procurement.externalorder.ExternalOrderSchedule;
 import com.foremen.dao.model.DocumentPaymentStatus;
 import com.foremen.dao.model.ExternalOrderDocumentEntity;
 import com.foremen.dao.model.ExternalOrderEntity;
@@ -66,11 +70,21 @@ public class ExternalOrderServiceMapper implements ServiceToDaoMapper<ExternalOr
     private final BankTransactionLinkDao linkDao;
     private final ClientProformaLineDao proformaLineDao;
     private final ExternalOrderReadExtrasAssembler extrasAssembler;
+    private final ExternalOrderInstallmentDao installmentDao;
+    /** FOR-11-03 R6 #9: reads the cash entry of an order (setter injection keeps the constructor of the tests). */
+    private com.foremen.dao.BankTransactionDao transactionDao;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setTransactionDao(com.foremen.dao.BankTransactionDao transactionDao) {
+        this.transactionDao = transactionDao;
+    }
 
     public ExternalOrderServiceMapper(EntityManager entityManager, ExternalOrderLineDao lineDao,
                                       ExternalOrderDocumentDao documentDao, BankTransactionLinkDao linkDao,
                                       ClientProformaLineDao proformaLineDao,
-                                      ExternalOrderReadExtrasAssembler extrasAssembler) {
+                                      ExternalOrderReadExtrasAssembler extrasAssembler,
+                                      ExternalOrderInstallmentDao installmentDao) {
+        this.installmentDao = installmentDao;
         this.extrasAssembler = extrasAssembler;
         this.proformaLineDao = proformaLineDao;
         this.entityManager = entityManager;
@@ -94,6 +108,8 @@ public class ExternalOrderServiceMapper implements ServiceToDaoMapper<ExternalOr
         fillTotals(source, target, loadLines(source));
         BigDecimal ledgerPaid = source.getId() == null ? null : linkDao.sumAmountByExternalOrderId(source.getId());
         target.setLedgerPaidGross(ledgerPaid == null ? BigDecimal.ZERO.setScale(2) : ledgerPaid);
+        applySchedule(source, target, source.getId() == null
+                ? List.of() : installmentDao.findByExternalOrderId(source.getId()));
         extrasAssembler.enrich(List.of(target));
         return target;
     }
@@ -117,6 +133,12 @@ public class ExternalOrderServiceMapper implements ServiceToDaoMapper<ExternalOr
                 paidByOrder.put((Long) row[0], (BigDecimal) row[1]);
             }
         }
+        Map<Long, List<ExternalOrderInstallmentEntity>> installmentsByOrder = new HashMap<>();
+        if (!ids.isEmpty()) {
+            for (ExternalOrderInstallmentEntity i : installmentDao.findByExternalOrderIds(ids)) {
+                installmentsByOrder.computeIfAbsent(i.getExternalOrder().getId(), k -> new ArrayList<>()).add(i);
+            }
+        }
         List<ExternalOrderServiceModel> result = new ArrayList<>(sources.size());
         for (ExternalOrderEntity s : sources) {
             if (s == null) {
@@ -127,6 +149,7 @@ public class ExternalOrderServiceMapper implements ServiceToDaoMapper<ExternalOr
             fillHeader(s, target);
             fillTotals(s, target, byOrder.getOrDefault(s.getId(), List.of()));
             target.setLedgerPaidGross(paidByOrder.getOrDefault(s.getId(), BigDecimal.ZERO.setScale(2)));
+            applySchedule(s, target, installmentsByOrder.getOrDefault(s.getId(), List.of()));
             result.add(target);
         }
         extrasAssembler.enrich(result.stream().filter(java.util.Objects::nonNull).toList());
@@ -158,6 +181,14 @@ public class ExternalOrderServiceMapper implements ServiceToDaoMapper<ExternalOr
         BigDecimal ledgerPaid = source.getId() == null ? null : linkDao.sumAmountByExternalOrderId(source.getId());
         target.setLedgerPaidGross(ledgerPaid == null ? BigDecimal.ZERO.setScale(2) : ledgerPaid);
         target.setProformas(toProformaRefs(lines));
+        List<ExternalOrderInstallmentEntity> installments = source.getId() == null
+                ? List.of() : installmentDao.findByExternalOrderId(source.getId());
+        applySchedule(source, target, installments);
+        target.setInstallments(ExternalOrderSchedule.allocate(installments, target.getLedgerPaidGross(),
+                LocalDate.now(WARSAW)));
+        target.setCashPaid(source.getId() != null && transactionDao != null && transactionDao
+                .findBySystemSourceAndSystemSourceId(com.foremen.dao.model.SystemSource.EXTERNAL_ORDER_CASH,
+                        source.getId()).isPresent());
         extrasAssembler.enrich(List.of(target));
         return target;
     }
@@ -202,6 +233,8 @@ public class ExternalOrderServiceMapper implements ServiceToDaoMapper<ExternalOr
         t.setDeliveryVatRateId(s.getDeliveryVatRate() == null ? null : s.getDeliveryVatRate().getId());
         t.setExpectedShipDate(s.getExpectedShipDate());
         t.setExpectedDeliveryDate(s.getExpectedDeliveryDate());
+        t.setPaymentDueDate(s.getPaymentDueDate());
+        t.setPaymentDeferralDays(s.getPaymentDeferralDays());
         UserEntity buyer = s.getAssignedBuyer();
         t.setAssignedBuyerId(buyer == null ? null : buyer.getId());
         t.setAssignedBuyerName(buyer == null ? null : buyer.getName());
@@ -297,6 +330,26 @@ public class ExternalOrderServiceMapper implements ServiceToDaoMapper<ExternalOr
         MaterialSellerEntity seller = order.getSeller();
         m.setSellerMismatch(seller != null && nipsDiffer(doc.getSupplierNip(), seller.getNip()));
         return m;
+    }
+
+    /**
+     * FOR-11-03 R6 #7, #8: the payment-overdue flag and the installment count. An order awaiting payment is overdue
+     * when its due date has passed or an installment is unpaid past its date. Needs {@code ledgerPaidGross} set.
+     */
+    private static void applySchedule(ExternalOrderEntity s, ExternalOrderServiceModel t,
+                                      List<ExternalOrderInstallmentEntity> installments) {
+        t.setInstallmentCount(installments.size());
+        if (s.getStatus() == null || !s.getStatus().isAwaitingPayment()) {
+            t.setPaymentOverdue(false);
+            return;
+        }
+        LocalDate today = LocalDate.now(WARSAW);
+        if (installments.isEmpty()) {
+            t.setPaymentOverdue(s.getPaymentDueDate() != null && s.getPaymentDueDate().isBefore(today));
+            return;
+        }
+        t.setPaymentOverdue(ExternalOrderSchedule.allocate(installments, t.getLedgerPaidGross(), today).stream()
+                .anyMatch(ExternalOrderInstallmentServiceModel::overdue));
     }
 
     /** R14.4: true when both NIPs are present (digits only) and different. */

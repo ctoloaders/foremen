@@ -75,4 +75,20 @@ public class DocumentSignatureEntity extends BaseEntity {
     /** Reason on {@code DECLINED} (R4.4); nullable. */
     @Column(name = "decline_reason", columnDefinition = "TEXT")
     private String declineReason;
+
+    /** Round 11 item 5: 1-based page of the tablet initials box, or {@code null} for the default place. */
+    @Column(name = "placement_page")
+    private Integer placementPage;
+
+    /** Left edge of the initials box as a fraction of the page width (0..1). */
+    @Column(name = "placement_x", precision = 8, scale = 6)
+    private java.math.BigDecimal placementX;
+
+    /** Top edge of the initials box as a fraction of the page height (0..1). */
+    @Column(name = "placement_y", precision = 8, scale = 6)
+    private java.math.BigDecimal placementY;
+
+    /** Width of the initials box as a fraction of the page width (0..1). */
+    @Column(name = "placement_width", precision = 8, scale = 6)
+    private java.math.BigDecimal placementWidth;
 }

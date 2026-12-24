@@ -608,7 +608,7 @@ public class BankLinkService {
                 assertPlnOrConvertible(txn);
                 externalOrder = externalOrderDao.findById(required(req.externalOrderId()))
                         .orElseThrow(BankLinkService::notFound);
-                boolean linkable = externalOrder.getStatus() == ExternalOrderStatus.SENT_FOR_PAYMENT
+                boolean linkable = externalOrder.getStatus().isAwaitingPayment()
                         || (externalOrder.getStatus() == ExternalOrderStatus.PAID
                         && (externalOrder.getPaidSource() == PaidSource.FINANCIER
                         || replacesLinkOf(replaced, externalOrder)));

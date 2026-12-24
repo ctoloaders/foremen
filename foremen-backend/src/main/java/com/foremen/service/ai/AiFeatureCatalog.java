@@ -15,6 +15,7 @@ import com.foremen.exception.ForemenApiException;
 import com.foremen.service.bank.detect.BankAiProperties;
 import com.foremen.service.bank.detect.GeminiBankTransactionClassifier;
 import com.foremen.service.dashboard.ai.WidgetDraftPrompts;
+import com.foremen.service.document.check.DocumentContentCheckPrompts;
 import com.foremen.service.estimateai.ai.EstimateAiPrompts;
 import com.foremen.service.gdriveimport.ai.GdriveImportPrompts;
 import com.foremen.service.ocr.OcrHelpers;
@@ -104,6 +105,13 @@ public class AiFeatureCatalog {
                         "Системная инструкция определения типа комнаты по её названию из справочника типов, когда точное совпадение не найдено. Нужен справочник типов, поэтому тест недоступен. Модель общая со сметой.",
                         "Instrukcja systemowa rozpoznawania typu pomieszczenia po nazwie na podstawie słownika typów, gdy nie ma dokładnego dopasowania. Wymaga słownika typów, więc test jest niedostępny. Model jest wspólny z kosztorysem.",
                         false, 110, () -> estimate.llm().model(), GdriveImportPrompts::roomTypeSystem,
+                        endpoint(estimate)),
+                def(AiFeatureCode.DOCUMENT_SIGNING_CONTENT_CHECK, "Подписание: проверка загруженного файла",
+                        "Podpisywanie: sprawdzenie przesłanego pliku",
+                        "Системная инструкция сравнения загруженного подписанного файла с предыдущей версией документа. Нужны файлы, поэтому тест недоступен. Модель общая со сметой.",
+                        "Instrukcja systemowa porównania przesłanego podpisanego pliku z poprzednią wersją dokumentu. Wymaga plików, więc test jest niedostępny. Model jest wspólny z kosztorysem.",
+                        false, 120, () -> estimate.llm().model(),
+                        () -> DocumentContentCheckPrompts.SYSTEM,
                         endpoint(estimate)));
     }
 

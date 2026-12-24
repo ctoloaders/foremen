@@ -962,10 +962,15 @@ public class PositionApprovalService implements ProjectScopedService<PositionApp
         positionDao.save(position);
     }
 
-    /** The last analog search of a position, or null when none was stored. */
+    /**
+     * The last analog search of a position the caller may see, or null (FOR-11-02 Round 8 #5): a client sees only the
+     * client's own search; staff see the newer of the client's and the staff search.
+     */
     @Transactional(readOnly = true)
-    public com.foremen.dao.model.AnalogSearchSnapshot lastAnalogSearch(Long positionId) {
-        return loadScoped(List.of(positionId)).get(0).getAnalogSearchLast();
+    public com.foremen.dao.model.AnalogSearchSnapshot lastAnalogSearch(Long positionId, boolean staff) {
+        PurchasePositionEntity p = loadScoped(List.of(positionId)).get(0);
+        return com.foremen.service.procurement.AnalogSearchJobs.visibleTo(staff, p.getAnalogSearchLast(),
+                p.getAnalogSearchStaff());
     }
 
     private List<PurchasePositionEntity> loadScoped(List<Long> ids) {

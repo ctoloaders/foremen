@@ -43,7 +43,8 @@ class ExternalOrderControllerAbacTest {
     private final ExternalOrderLifecycleService lifecycle = mock(ExternalOrderLifecycleService.class);
     private final ProcurementProjectAccess access = mock(ProcurementProjectAccess.class, CALLS_REAL_METHODS);
     private final ExternalOrderController controller = new ExternalOrderController(service, lifecycle,
-            mock(QuickPurchaseService.class), access);
+            mock(QuickPurchaseService.class),
+            mock(com.foremen.service.procurement.externalorder.ExternalOrderPaymentScheduleService.class), access);
 
     @AfterEach
     void tearDown() {
@@ -65,7 +66,8 @@ class ExternalOrderControllerAbacTest {
                 Map.entry("replaceDocuments", "UPDATE"), Map.entry("delete", "DELETE"),
                 Map.entry("send", "UPDATE"), Map.entry("cancel", "UPDATE"),
                 Map.entry("markPaid", "APPROVE"), Map.entry("returnToBuyer", "APPROVE"),
-                Map.entry("unmarkPaid", "APPROVE"));
+                Map.entry("unmarkPaid", "APPROVE"), Map.entry("setPaymentSchedule", "UPDATE"),
+                Map.entry("setPaymentScheduleByFinancier", "APPROVE"));
         int handlers = 0;
         for (Method m : ExternalOrderController.class.getDeclaredMethods()) {
             RequiresPermission rp = m.getAnnotation(RequiresPermission.class);

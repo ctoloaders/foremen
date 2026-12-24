@@ -488,7 +488,7 @@ public class ExternalOrderService implements ProjectScopedService<ExternalOrderS
         assertProjectAccess(id);
         ExternalOrderEntity entity = load(id);
         if (entity.getStatus() != ExternalOrderStatus.DRAFT
-                && entity.getStatus() != ExternalOrderStatus.SENT_FOR_PAYMENT) {
+                && !entity.getStatus().isAwaitingPayment()) {
             throw new ForemenApiException(HttpStatus.CONFLICT, DOCUMENTS_LOCKED);
         }
         List<ExternalOrderDocumentServiceModel> requested = documents == null ? List.of() : documents;

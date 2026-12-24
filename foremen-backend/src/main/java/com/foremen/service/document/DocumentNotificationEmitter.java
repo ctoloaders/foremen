@@ -71,6 +71,9 @@ public class DocumentNotificationEmitter {
     /** {@code Notification_Type} i18n key: a pending document was voided (to still-pending signers, R11.2). */
     static final String TYPE_VOIDED = "notification.document.voided";
 
+    /** Round 11 item 6: an uploaded signed file differs from the previous version (to the owner). */
+    static final String TYPE_CONTENT_MISMATCH = "notification.document.contentMismatch";
+
     /** The signing-tab key the deep-link targets ({@code /projects/{projectId}/documentSigning}, R11.3). */
     private static final String SIGNING_TAB = "documentSigning";
 
@@ -131,6 +134,7 @@ public class DocumentNotificationEmitter {
             case DOCUMENT_FULLY_SIGNED -> TYPE_FULLY_SIGNED;
             case DOCUMENT_SIGNING_DECLINED -> TYPE_SIGNING_DECLINED;
             case DOCUMENT_VOIDED -> TYPE_VOIDED;
+            case DOCUMENT_CONTENT_MISMATCH -> TYPE_CONTENT_MISMATCH;
         };
     }
 

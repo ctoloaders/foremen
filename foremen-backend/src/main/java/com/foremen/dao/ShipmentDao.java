@@ -46,4 +46,14 @@ public interface ShipmentDao extends AdminDao<ShipmentEntity, Long> {
 
     /** FOR-11-05 bug-report R5 #14: re-deliveries of several receipt events in one query. */
     List<ShipmentEntity> findByOriginReceiptIdIn(java.util.Collection<Long> originReceiptIds);
+
+    /** FOR-11-05 bug-report R6 #11: live re-deliveries opened for receipt events recorded on one delivery. */
+    @Query("SELECT f FROM ShipmentEntity f WHERE f.status <> com.foremen.dao.model.ShipmentStatus.CANCELLED "
+            + "AND f.originReceiptId IN (SELECT g.id FROM GoodsReceiptEntity g WHERE g.shipment.id = :shipmentId) "
+            + "ORDER BY f.id")
+    List<ShipmentEntity> findFollowUps(@Param("shipmentId") Long shipmentId);
+
+    /** FOR-11-05 bug-report R6 #11: the delivery a receipt event was recorded on ({@code null} when unlinked). */
+    @Query("SELECT g.shipment.id FROM GoodsReceiptEntity g WHERE g.id = :receiptId AND g.shipment IS NOT NULL")
+    List<Long> findShipmentIdOfReceipt(@Param("receiptId") Long receiptId);
 }

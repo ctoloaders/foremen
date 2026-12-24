@@ -72,7 +72,11 @@ public record PlannerRowDto(
         /* True when responsibleName lists managers (the project has no active foreman). */
         boolean responsibleIsManager,
         /* Category of that work (locale name): the card's category when the planner link resolved none. */
-        String workCategoryName) {
+        String workCategoryName,
+        /* FOR-11-07b Round 15 #4: the main position of an additional purchase (null for others), all audiences. */
+        Long parentPositionId,
+        /* Label of that main position (material model and producer), locale-resolved. */
+        String parentPositionLabel) {
 
     /** Effective material label: {@code COALESCE(actualMaterial, plannedMaterial)} plus the planned id. */
     public record Material(Long plannedMaterialId, Long actualMaterialId, String model, String sku,

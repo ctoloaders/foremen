@@ -13,6 +13,7 @@ import com.foremen.dao.model.AnalogSearchSnapshot;
 import com.foremen.exception.ForemenApiException;
 import com.foremen.service.procurement.access.ProcurementProjectAccess;
 import com.foremen.service.procurement.approval.PositionApprovalService;
+import com.foremen.service.procurement.position.PositionAudienceResolver;
 import com.foremen.service.procurement.ProjectMaterialAiService;
 import com.foremen.service.procurement.ProjectMaterialAiService.Imported;
 import com.foremen.service.procurement.ProjectMaterialAiService.ProductImage;
@@ -28,10 +29,13 @@ public class MaterialAiController {
     private final PositionApprovalService approvalService;
     private final com.foremen.service.procurement.AnalogSearchJobs jobs;
     private final ProcurementProjectAccess projectAccess;
+    private final PositionAudienceResolver audienceResolver;
 
     public MaterialAiController(ProjectMaterialAiService service, PositionApprovalService approvalService,
                                 com.foremen.service.procurement.AnalogSearchJobs jobs,
-                                ProcurementProjectAccess projectAccess) {
+                                ProcurementProjectAccess projectAccess,
+                                PositionAudienceResolver audienceResolver) {
+        this.audienceResolver = audienceResolver;
         this.service = service;
         this.approvalService = approvalService;
         this.jobs = jobs;
@@ -47,10 +51,11 @@ public class MaterialAiController {
     @RequiresPermission(resource = "POSITION_APPROVALS", operation = "READ")
     public ResponseEntity<AnalogSearchSnapshot> search(@RequestBody SearchRequest request) {
         if (request.positionId() != null) {
-            approvalService.lastAnalogSearch(request.positionId()); // project access check (404 outside)
+            approvalService.lastAnalogSearch(request.positionId(), false); // project access check (404 outside)
         }
         String query = request.query() == null ? "" : request.query().trim();
-        return ResponseEntity.ok(jobs.start(query, request.positionId()));
+        // FOR-11-02 Round 8 #5: the client's search and the staff search are stored and run apart.
+        return ResponseEntity.ok(jobs.start(query, request.positionId(), side()));
     }
 
     /** The in-memory state of a search without a position; 404 when unknown or expired. */
@@ -61,11 +66,19 @@ public class MaterialAiController {
         return snapshot == null ? ResponseEntity.notFound().build() : ResponseEntity.ok(snapshot);
     }
 
-    /** The last stored analog search of a position; 204 when none. */
+    private com.foremen.service.procurement.AnalogSearchJobs.Side side() {
+        return audienceResolver.isStaffFull() ? com.foremen.service.procurement.AnalogSearchJobs.Side.STAFF
+                : com.foremen.service.procurement.AnalogSearchJobs.Side.CLIENT;
+    }
+
+    /**
+     * The last stored analog search of a position the caller may see; 204 when none. A client gets the client's own
+     * search only; staff get the newer of the client's and the staff search (FOR-11-02 Round 8 #5).
+     */
     @GetMapping("/last-search")
     @RequiresPermission(resource = "POSITION_APPROVALS", operation = "READ")
     public ResponseEntity<AnalogSearchSnapshot> lastSearch(@RequestParam Long positionId) {
-        AnalogSearchSnapshot snapshot = approvalService.lastAnalogSearch(positionId);
+        AnalogSearchSnapshot snapshot = approvalService.lastAnalogSearch(positionId, audienceResolver.isStaffFull());
         return snapshot == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(snapshot);
     }
 

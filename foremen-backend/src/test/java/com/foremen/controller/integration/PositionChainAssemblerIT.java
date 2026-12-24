@@ -83,7 +83,7 @@ class PositionChainAssemblerIT extends ProcurementIntegrationTestBase {
         assertThat(chains.get(withRequest.getId()).requestNumber()).isEqualTo(request.getReferenceNumber());
         assertThat(chains.get(bare.getId())).isEqualTo(new PositionChainDto(null, null, null, null, null,
                 null, null, null, null, null, null, null,
-                null, null, null, null, null, null, null, null));
+                null, null, null, null, null, null, null, null, false));
         assertThat(assembler.assemble(List.of())).isEmpty();
     }
 

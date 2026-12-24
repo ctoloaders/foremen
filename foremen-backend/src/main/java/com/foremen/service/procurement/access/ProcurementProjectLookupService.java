@@ -1,5 +1,6 @@
 package com.foremen.service.procurement.access;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -14,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.foremen.dao.ProjectDao;
 import com.foremen.dao.model.ProjectEntity;
 import com.foremen.dao.model.ProjectStatus;
+import com.foremen.service.procurement.ProjectVatDefaults;
 
 /**
  * FOR-11-00 (R9.8): the projects the caller may work with in procurement, for the project filter.
@@ -24,7 +26,13 @@ import com.foremen.dao.model.ProjectStatus;
 public class ProcurementProjectLookupService {
 
     /** Read model of one lookup row. */
-    public record ProjectLookupItem(Long id, String name, String address, ProjectStatus status) {
+    public record ProjectLookupItem(Long id, String name, String address, ProjectStatus status,
+                                    Long saleVatRateId, BigDecimal saleVatPercent) {
+
+        /** Row without the project VAT. */
+        public ProjectLookupItem(Long id, String name, String address, ProjectStatus status) {
+            this(id, name, address, status, null, null);
+        }
     }
 
     private final ProjectDao projectDao;
@@ -55,7 +63,8 @@ public class ProcurementProjectLookupService {
         return projects.stream()
                 .sorted(Comparator.comparing(ProjectEntity::getName, String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(ProjectEntity::getId))
-                .map(p -> new ProjectLookupItem(p.getId(), p.getName(), p.getAddress(), p.getStatus()))
+                .map(p -> new ProjectLookupItem(p.getId(), p.getName(), p.getAddress(), p.getStatus(),
+                        p.getVatRate() == null ? null : p.getVatRate().getId(), ProjectVatDefaults.saleVat(p)))
                 .toList();
     }
 

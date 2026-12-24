@@ -294,6 +294,6 @@ public class ProcurementDocumentController {
         ProcurementDocumentService.ImageMeta meta = service.imageMeta(id);
         return ResponseEntity.ok(new ProcurementDocumentImagesResponse(
                 model.getId(), model.getRawImageUrl(), model.getProcessedImageUrl(),
-                meta.sourceMimeType(), meta.processedSameAsRaw()));
+                meta.sourceMimeType(), meta.processedSameAsRaw(), service.rawDownloadUrl(id)));
     }
 }

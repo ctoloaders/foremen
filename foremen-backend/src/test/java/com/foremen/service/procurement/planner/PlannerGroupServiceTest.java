@@ -54,8 +54,9 @@ class PlannerGroupServiceTest {
         assertEquals(d("40.61"), t.saleGross());
         assertEquals(d("18.00"), t.costNet());
         assertEquals(d("2.00"), t.deliveryCost());
-        assertEquals(d("10.00"), t.marginAmount());
-        assertEquals(0, d("0.333333").compareTo(t.marginPct()));
+        // margin on the purchase net only: 30.00 - 18.00 (delivery 2.00 is shown separately)
+        assertEquals(d("12.00"), t.marginAmount());
+        assertEquals(0, d("0.4").compareTo(t.marginPct()));
         assertTrue(t.marginIncomplete());
     }
 

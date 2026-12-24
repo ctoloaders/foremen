@@ -39,6 +39,7 @@ import com.foremen.dao.model.VatRateEntity;
 import com.foremen.exception.ForemenApiException;
 import com.foremen.service.EstimateService;
 import com.foremen.service.PurchasePositionService;
+import com.foremen.service.procurement.ProjectVatDefaults;
 import com.foremen.service.estimate.materials.MaterialBranchGroupDto;
 import com.foremen.service.estimate.materials.MaterialRowDto;
 import com.foremen.service.estimate.materials.MaterialsListDto;
@@ -74,7 +75,6 @@ public class EstimateSyncService {
     /** FOR-11-08 (R1.3): suffix of the source key of the package part of a material. */
     static final String PACKAGE_KEY_SUFFIX = ":PKG";
     private static final BigDecimal DEFAULT_PURCHASE_VAT = new BigDecimal("23");
-    private static final BigDecimal DEFAULT_SALE_VAT = new BigDecimal("8");
 
     private final MaterialsListService materialsListService;
     private final EstimateService estimateService;
@@ -126,7 +126,8 @@ public class EstimateSyncService {
         Map<Long, Set<Long>> tier1 = scheduled.isEmpty() ? Map.of()
                 : consumptionLookup.estimateCategoriesByType(projectId);
         VatRateEntity purchaseVat = vatRate(DEFAULT_PURCHASE_VAT);
-        VatRateEntity saleVat = vatRate(DEFAULT_SALE_VAT);
+        // FOR-11-00 Round 2 #1: the sale VAT of a new position is the project VAT (8 % when the project has none).
+        VatRateEntity saleVat = ProjectVatDefaults.saleVatRate(project, vatRateDao.findAll());
 
         int created = 0;
         int updated = 0;

@@ -32,7 +32,11 @@ import jakarta.annotation.PreDestroy;
  * text at once); stage 2 opens the pages in parallel and fills the picture and the price, one hit at a time
  * ({@code done} of {@code total}). The state of a position's search lives in {@code purchase_positions
  * .analog_search_last}, so a reopened card shows the progress and the hits ready so far; a search without a
- * position is kept in memory for {@link #MEMORY_TTL}. One running search per position at a time.
+ * position is kept in memory for {@link #MEMORY_TTL}. One running search per position and side at a time.
+ *
+ * <p>FOR-11-02 bug-report Round 8 #5: the two sides keep their searches apart. The client's search is stored in
+ * {@code analog_search_last} and is visible to both sides; the staff search is stored in {@code analog_search_staff}
+ * and is visible to staff only. A staff search never replaces the client's, and both sides can run at once.
  *
  * <p>The caller's access is checked before {@link #start}; the background thread writes without a security context.
  */
@@ -51,7 +55,37 @@ public class AnalogSearchJobs {
     @jakarta.persistence.PersistenceContext
     private jakarta.persistence.EntityManager entityManager;
     private final Map<String, Entry> memory = new ConcurrentHashMap<>();
-    private final Map<Long, String> runningByPosition = new ConcurrentHashMap<>();
+    private final Map<String, String> runningByPosition = new ConcurrentHashMap<>();
+
+    /** Who ran the search: the client (and any non-staff caller) or staff (ADMIN, MANAGER, BUYER). */
+    public enum Side { CLIENT, STAFF }
+
+    private static String key(Long positionId, Side side) {
+        return positionId + ":" + side;
+    }
+
+    /**
+     * The search a caller sees: the client column for a client; for staff the newer (by {@code searchedAt}) of the
+     * client and the staff column.
+     */
+    public static AnalogSearchSnapshot visibleTo(boolean staff, AnalogSearchSnapshot client,
+                                                 AnalogSearchSnapshot manager) {
+        if (!staff || manager == null) {
+            return client;
+        }
+        if (client == null) {
+            return manager;
+        }
+        return searchedAt(manager).isBefore(searchedAt(client)) ? client : manager;
+    }
+
+    private static OffsetDateTime searchedAt(AnalogSearchSnapshot s) {
+        try {
+            return s.searchedAt() == null ? OffsetDateTime.MIN : OffsetDateTime.parse(s.searchedAt());
+        } catch (RuntimeException ex) {
+            return OffsetDateTime.MIN;
+        }
+    }
 
     private record Entry(AnalogSearchSnapshot snapshot, Instant at) {
     }
@@ -65,12 +99,12 @@ public class AnalogSearchJobs {
     }
 
     /** Starts a search and returns its first state (RUNNING, no links yet). */
-    public AnalogSearchSnapshot start(String query, Long positionId) {
+    public AnalogSearchSnapshot start(String query, Long positionId, Side side) {
         purge();
         if (positionId != null) {
-            String running = runningByPosition.get(positionId);
+            String running = runningByPosition.get(key(positionId, side));
             if (running != null) {
-                AnalogSearchSnapshot current = read(positionId);
+                AnalogSearchSnapshot current = read(positionId, side);
                 if (current != null && AnalogSearchSnapshot.RUNNING.equals(current.status())) {
                     return current;
                 }
@@ -79,11 +113,11 @@ public class AnalogSearchJobs {
         String jobId = UUID.randomUUID().toString();
         AnalogSearchSnapshot first = new AnalogSearchSnapshot(query, OffsetDateTime.now().toString(), List.of(),
                 AnalogSearchSnapshot.RUNNING, 0, 0, jobId);
-        save(positionId, first);
         if (positionId != null) {
-            runningByPosition.put(positionId, jobId);
+            runningByPosition.put(key(positionId, side), jobId);
         }
-        executor.submit(() -> run(query, positionId, first));
+        save(positionId, side, first);
+        executor.submit(() -> run(query, positionId, side, first));
         return first;
     }
 
@@ -94,7 +128,7 @@ public class AnalogSearchJobs {
         return entry == null ? null : entry.snapshot();
     }
 
-    private void run(String query, Long positionId, AnalogSearchSnapshot first) {
+    private void run(String query, Long positionId, Side side, AnalogSearchSnapshot first) {
         Progress progress = new Progress(first, List.of());
         ExecutorService pages = Executors.newVirtualThreadPerTaskExecutor();
         List<Future<?>> futures = new ArrayList<>();
@@ -135,11 +169,11 @@ public class AnalogSearchJobs {
                             } catch (RuntimeException ex) {
                                 log.debug("Analog page failed: {}", ex.toString());
                             }
-                            save(positionId, progress.complete(i, enriched));
+                            save(positionId, side, progress.complete(i, enriched));
                         }));
                     }
                 }
-                save(positionId, progress.snapshot(AnalogSearchSnapshot.RUNNING));
+                save(positionId, side, progress.snapshot(AnalogSearchSnapshot.RUNNING));
                 if (found.isEmpty() && pendingCalls == 0) {
                     break;
                 }
@@ -152,15 +186,15 @@ public class AnalogSearchJobs {
                     // a slow page is dropped below
                 }
             }
-            save(positionId, progress.finish());
+            save(positionId, side, progress.finish());
         } catch (RuntimeException ex) {
             log.warn("Analog search failed: {}", ex.toString());
-            save(positionId, new AnalogSearchSnapshot(query, first.searchedAt(), List.of(),
+            save(positionId, side, new AnalogSearchSnapshot(query, first.searchedAt(), List.of(),
                     AnalogSearchSnapshot.FAILED, 0, 0, first.jobId()));
         } finally {
             pages.shutdownNow();
             if (positionId != null) {
-                runningByPosition.remove(positionId, first.jobId());
+                runningByPosition.remove(key(positionId, side), first.jobId());
             }
         }
     }
@@ -252,16 +286,16 @@ public class AnalogSearchJobs {
         }
     }
 
-    private AnalogSearchSnapshot read(Long positionId) {
-        return tx.execute(s -> positionDao.findById(positionId).map(p -> p.getAnalogSearchLast()).orElse(null));
+    private AnalogSearchSnapshot read(Long positionId, Side side) {
+        return tx.execute(s -> positionDao.findById(positionId)
+                .map(p -> side == Side.STAFF ? p.getAnalogSearchStaff() : p.getAnalogSearchLast()).orElse(null));
     }
-
-    private synchronized void save(Long positionId, AnalogSearchSnapshot snapshot) {
+    private synchronized void save(Long positionId, Side side, AnalogSearchSnapshot snapshot) {
         if (positionId == null) {
             memory.put(snapshot.jobId(), new Entry(snapshot, Instant.now()));
             return;
         }
-        String current = runningByPosition.get(positionId);
+        String current = runningByPosition.get(key(positionId, side));
         // A newer search of the same position replaced this one: do not overwrite it.
         if (current != null && !current.equals(snapshot.jobId())) {
             return;
@@ -273,7 +307,8 @@ public class AnalogSearchJobs {
             if (p == null) {
                 return;
             }
-            entityManager.createQuery("update PurchasePositionEntity p set p.analogSearchLast = :s where p.id = :id")
+            String column = side == Side.STAFF ? "analogSearchStaff" : "analogSearchLast";
+            entityManager.createQuery("update PurchasePositionEntity p set p." + column + " = :s where p.id = :id")
                     .setParameter("s", snapshot).setParameter("id", positionId).executeUpdate();
         });
     }

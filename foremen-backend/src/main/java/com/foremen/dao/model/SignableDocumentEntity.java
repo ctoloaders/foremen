@@ -106,6 +106,29 @@ public class SignableDocumentEntity extends BaseEntity {
     private UserEntity createdByUser;
 
     /**
+     * Round 11 item 3: the project client the merge data comes from; {@code null} means the first
+     * CLIENT member of the project.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "data_client_user_id")
+    private UserEntity dataClientUser;
+
+    /**
+     * Round 11 item 3: the executor representative the merge data comes from; {@code null} means the
+     * first MANAGER or FOREMAN member of the project.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "data_representative_user_id")
+    private UserEntity dataRepresentativeUser;
+
+    /**
+     * Round 11 item 5: the document was created from an uploaded PDF; the freeze keeps that file as
+     * the original instead of rendering a template.
+     */
+    @Column(name = "uploaded_original", nullable = false)
+    private boolean uploadedOriginal;
+
+    /**
      * The designated signatures of this document — a cascade/collection child (R4.1). A document is
      * {@code SIGNED} iff every one of these is {@code SIGNED} (parent Property 16).
      * {@code cascade = ALL} + {@code orphanRemoval = true} mirror the DB-level ON DELETE CASCADE on

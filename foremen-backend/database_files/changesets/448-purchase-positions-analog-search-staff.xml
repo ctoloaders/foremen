@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!-- FOR-11-02 Round 8 #5: the staff's last analog search, apart from the client's (analog_search_last). No backfill. -->
+    <changeSet id="448-add-purchase-positions-analog-search-staff" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="purchase_positions" columnName="analog_search_staff"/></not>
+        </preConditions>
+        <addColumn tableName="purchase_positions">
+            <column name="analog_search_staff" type="jsonb"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

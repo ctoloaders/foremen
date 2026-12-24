@@ -178,7 +178,7 @@ class PlannerQueryServiceIntegrationTest extends ProcurementIntegrationTestBase 
         assertThat(asManager.money().saleNetTotal()).isEqualByComparingTo("500.00");   // 100 x 5
         assertThat(asManager.money().saleGrossTotal()).isEqualByComparingTo("540.00"); // + 8 %
         assertThat(asManager.money().costNetTotal()).isEqualByComparingTo("425.00");   // actual 85 x 5
-        assertThat(asManager.money().marginAmount()).isEqualByComparingTo("68.00");    // 500 - 425 - 7
+        assertThat(asManager.money().marginAmount()).isEqualByComparingTo("75.00");    // 500 - 425 (delivery 7 is not in the margin)
         assertThat(asManager.money().overCeiling()).isFalse();
         assertThat(asManager.allowedActions()).contains(Action.EDIT, Action.DELETE,
                 Action.CANCEL, Action.REPLACE_VARIANT).doesNotContain(Action.REOPEN, Action.FUND_FROM_WORKS);
@@ -188,6 +188,43 @@ class PlannerQueryServiceIntegrationTest extends ProcurementIntegrationTestBase 
                 .getContent().get(0);
         assertThat(asForeman.money()).isNull();
         assertThat(asForeman.allowedActions()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("FOR-11-07b R15 #4: additional purchases carry the main position for staff and for the client")
+    void extrasAreLinkedToTheMainPosition() {
+        ProjectEntity project = project(ProjectStatus.ACTIVE);
+        UserEntity manager = memberUser("MANAGER", project);
+        UserEntity client = memberUser("CLIENT", project);
+        PurchasePositionEntity main = position(project, SourcingPath.AGREED, PositionStatus.PLANNED);
+        PurchasePositionEntity extra1 = position(project, SourcingPath.AGREED, PositionStatus.WITH_BUYER);
+        PurchasePositionEntity extra2 = position(project, SourcingPath.AGREED, PositionStatus.WITH_BUYER);
+        for (PurchasePositionEntity extra : List.of(extra1, extra2)) {
+            extra.setAddedByBuyer(true);
+            extra.setClientUnpaid(true);
+            extra.setParentPositionId(main.getId());
+        }
+        em.flush();
+        em.clear();
+        for (Authentication who : List.of(auth(manager, "MANAGER"), auth(client, "CLIENT"))) {
+            Map<Long, PlannerRowDto> rows = new java.util.HashMap<>();
+            service.plan(project(project), PageRequest.of(0, 50), who).getContent()
+                    .forEach(r -> rows.put(r.positionId(), r));
+            assertThat(rows).containsKey(main.getId());
+            assertThat(rows.get(main.getId()).parentPositionId()).isNull();
+            for (PurchasePositionEntity extra : List.of(extra1, extra2)) {
+                if (rows.containsKey(extra.getId())) {
+                    assertThat(rows.get(extra.getId()).parentPositionId()).isEqualTo(main.getId());
+                    assertThat(rows.get(extra.getId()).parentPositionLabel()).isNotBlank();
+                }
+            }
+        }
+        Map<Long, PlannerRowDto> staff = new java.util.HashMap<>();
+        service.plan(project(project), PageRequest.of(0, 50), auth(manager, "MANAGER")).getContent()
+                .forEach(r -> staff.put(r.positionId(), r));
+        assertThat(staff.keySet()).contains(extra1.getId(), extra2.getId());
+        assertThat(staff.get(extra1.getId()).parentPositionId()).isEqualTo(main.getId());
+        assertThat(staff.get(extra2.getId()).parentPositionId()).isEqualTo(main.getId());
     }
 
     @Test

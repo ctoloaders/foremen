@@ -17,22 +17,21 @@ import com.foremen.dao.model.MaterialTypeEntity;
 import com.foremen.dao.model.PurchasePositionEntity;
 import com.foremen.exception.ForemenApiException;
 import com.foremen.service.image.ImageStorage;
+import com.foremen.service.procurement.ProjectVatDefaults;
+import com.foremen.service.procurement.ShopPriceMath;
 
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 
 /**
  * FOR-11-07b R26.4: the catalog a client may pick the model of a slot from. Only active global and project
- * materials of the slot's finishing type; the price is indicative: the shop net (gross / 1.23, the shop's 23 % VAT)
- * to which our 8 % sale VAT is added for the client, as for an analog.
+ * materials of the slot's finishing type; the price is indicative: the shop net (gross / 1.23, the shop's 23 % VAT,
+ * {@link ShopPriceMath}) to which the sale VAT of the position (the project VAT by default) is added for the client.
  */
 @Service
 @RequiredArgsConstructor
 public class SlotCatalog {
 
-    /** FOR-11-02 bug-report Round 5 #3: the client price is the shop net (gross without 23 % VAT) plus our 8 % VAT. */
-    static final BigDecimal SHOP_VAT_FACTOR = new BigDecimal("1.23");
-    static final BigDecimal CLIENT_VAT = new BigDecimal("8");
     private static final int MAX_RESULTS = 50;
 
     private final EntityManager entityManager;
@@ -47,7 +46,7 @@ public class SlotCatalog {
     /** Indicative net unit price of a catalog material, or {@code null} when it has no price. */
     public static BigDecimal indicativeNet(FinishingMaterialEntity m) {
         if (m.getRetailGross() != null && m.getRetailGross().signum() > 0) {
-            return m.getRetailGross().divide(SHOP_VAT_FACTOR, 2, RoundingMode.HALF_UP);
+            return ShopPriceMath.netFromShopGross(m.getRetailGross());
         }
         if (m.getRetailNet() != null && m.getRetailNet().signum() > 0) {
             return m.getRetailNet().setScale(2, RoundingMode.HALF_UP);
@@ -80,9 +79,11 @@ public class SlotCatalog {
                 .setParameter("like", "%" + q + "%")
                 .setMaxResults(MAX_RESULTS)
                 .getResultList();
+        BigDecimal saleVat = position.getSaleVatRate() != null && position.getSaleVatRate().getRate() != null
+                ? position.getSaleVatRate().getRate() : ProjectVatDefaults.saleVat(position.getProject());
         List<ClientCatalogItemDto> result = new ArrayList<>(materials.size());
         for (FinishingMaterialEntity m : materials) {
-            ClientMoneyCalculator.Money money = ClientMoneyCalculator.calculate(indicativeNet(m), CLIENT_VAT,
+            ClientMoneyCalculator.Money money = ClientMoneyCalculator.calculate(indicativeNet(m), saleVat,
                     position.getQuantity());
             String producer = m.getProducer() == null ? null : pl ? m.getProducer().getNamePL() : m.getProducer().getNameRU();
             result.add(new ClientCatalogItemDto(m.getId(), m.getModel(), m.getSku(), producer, m.getLink(),

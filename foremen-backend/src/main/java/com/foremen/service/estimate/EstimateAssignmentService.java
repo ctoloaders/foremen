@@ -346,11 +346,7 @@ public class EstimateAssignmentService
     @Transactional
     public void unassign(Long projectId, Long workItemId, Long roomId) {
         EstimateEntity estimate = resolveDraftEstimate(projectId);
-        EstimateLineEntity line = findLine(estimate, workItemId);
-        if (line == null) {
-            return; // nothing assigned for this work -> no-op
-        }
-        doUnassign(estimate, line, roomId);
+        doUnassignCell(estimate, workItemId, roomId);
 
         estimateRecomputeService.recomputeEstimate(estimate);
         entityManager.flush();
@@ -573,7 +569,7 @@ public class EstimateAssignmentService
             switch (edit.kind()) {
                 case APPLY_PACKAGE, RECOMPUTE_FINISHING, MERGE_PACKAGE_MATERIALS -> latest = edit.packageCode();
                 // Remove_Package: the estimate no longer has an applied package ("" = clear).
-                case REMOVE_PACKAGE -> latest = "";
+                case REMOVE_PACKAGE, APPLY_STANDARD_WORKS -> latest = "";
                 default -> { /* ASSIGN etc. carry a packageCode only to drive the override formula. */ }
             }
         }
@@ -942,10 +938,7 @@ public class EstimateAssignmentService
                 assignRelatedWorks(estimate, workItem, room, assignPackage, consumptionsByWork);
             }
             case UNASSIGN -> {
-                EstimateLineEntity line = findLine(estimate, edit.workItemId());
-                if (line != null) {
-                    doUnassign(estimate, line, edit.roomId());
-                }
+                doUnassignCell(estimate, edit.workItemId(), edit.roomId());
             }
             // Cell material edits and apply/recompute-originated edits share the primitives below.
             // APPLY_PACKAGE comes in two shapes, both replayed here:
@@ -982,6 +975,7 @@ public class EstimateAssignmentService
             case RECOMPUTE_FINISHING -> recopyFinishingRange(estimate, edit);
             case MERGE_PACKAGE_MATERIALS -> mergePackageMaterials(estimate, projectId, edit.packageCode());
             case REMOVE_PACKAGE -> removePackage(estimate, projectId, edit.packageCode());
+            case APPLY_STANDARD_WORKS -> applyStandardWorks(estimate, projectId);
             case SET_QUANTITY -> applySetQuantity(estimate, edit);
             case CLEAR_QUANTITY -> applyClearQuantity(estimate, edit);
             case SET_MATERIAL_QUANTITY -> applySetMaterialQuantity(estimate, edit);
@@ -1109,8 +1103,7 @@ public class EstimateAssignmentService
                 targets.addAll(line.getRoomQtys());
             }
         } else if (edit.roomId() == null) {
-            EstimateLineEntity line = findLine(estimate, edit.workItemId());
-            if (line != null) {
+            for (EstimateLineEntity line : findLines(estimate, edit.workItemId())) {
                 targets.addAll(line.getRoomQtys());
             }
         } else {
@@ -1366,12 +1359,13 @@ public class EstimateAssignmentService
     public void bulkChooseConcreteForWork(
             Long projectId, Long workItemId, ConsumptionBranch branch, Long typeId, Long materialId) {
         EstimateEntity estimate = resolveDraftEstimate(projectId);
-        EstimateLineEntity line = findLine(estimate, workItemId);
-        if (line == null) {
+        List<EstimateLineEntity> workLines = findLines(estimate, workItemId);
+        if (workLines.isEmpty()) {
             return; // work unassigned -> nothing to bulk-fill
         }
 
-        for (EstimateLineRoomQtyEntity roomQty : line.getRoomQtys()) {
+        for (EstimateLineRoomQtyEntity roomQty : workLines.stream()
+                .flatMap(l -> l.getRoomQtys().stream()).toList()) {
             EstimateLineRoomMaterialEntity material = findMaterialLine(roomQty, branch, typeId);
             if (material != null) {
                 applyChooseConcrete(material, materialId);
@@ -1867,7 +1861,7 @@ public class EstimateAssignmentService
         if (excluded.contains(exclusionKey(work.getId(), room.getId()))) {
             return;
         }
-        EstimateLineEntity existing = findLine(estimate, work.getId());
+        EstimateLineEntity existing = findLine(estimate, work.getId(), room.getId());
         EstimateLineRoomQtyEntity before = existing == null ? null : findRoomQty(existing, room.getId());
         BigDecimal quantityBefore = before == null ? null : before.getQuantity();
         EstimateLineRoomQtyEntity after = doAssign(estimate, work, room, offerPackage, consumptionsByWork);
@@ -1920,7 +1914,7 @@ public class EstimateAssignmentService
                     || !roomAttaches(room, attachedRoomTypeIds(related))) {
                 continue;
             }
-            EstimateLineEntity existing = findLine(estimate, related.getId());
+            EstimateLineEntity existing = findLine(estimate, related.getId(), room.getId());
             if (existing != null && findRoomQty(existing, room.getId()) != null) {
                 continue;
             }
@@ -1964,7 +1958,7 @@ public class EstimateAssignmentService
         int applied = 0;
         Set<String> excluded = excludedKeys(estimate);
         for (WorkItemEntity work : works) {
-            EstimateLineEntity line = findLine(estimate, work.getId());
+            EstimateLineEntity line = findLine(estimate, work.getId(), newRoom.getId());
             if (line != null && findRoomQty(line, newRoom.getId()) != null) {
                 continue;
             }
@@ -1976,6 +1970,28 @@ public class EstimateAssignmentService
             applied++;
         }
         return applied;
+    }
+
+    /**
+     * Bug round 4 #16: replaces every estimate cell with the standard work set of each room's type. Not a
+     * package, so the estimate forgets its applied package first (the project flag moves with the batch, see
+     * {@link #latestAppliedPackageCode}). Each room gets its standard works through
+     * {@link #applyStandardWorkSet}, the path a newly created room takes.
+     */
+    private void applyStandardWorks(EstimateEntity estimate, Long projectId) {
+        for (EstimateLineEntity line : new ArrayList<>(estimate.getLines())) {
+            for (EstimateLineRoomQtyEntity cell : new ArrayList<>(line.getRoomQtys())) {
+                line.getRoomQtys().remove(cell);
+                estimateLineRoomQtyDao.delete(cell);
+            }
+            estimate.getLines().remove(line);
+            estimateLineDao.delete(line);
+        }
+        entityManager.flush();
+        estimate.setAppliedPackageCode(null);
+        for (RoomEntity room : roomDao.findByProjectId(projectId)) {
+            applyStandardWorkSet(estimate, room);
+        }
     }
 
     /**
@@ -2045,7 +2061,7 @@ public class EstimateAssignmentService
     private EstimateLineRoomQtyEntity doAssign(
             EstimateEntity estimate, WorkItemEntity workItem, RoomEntity room, OfferPackageEntity offerPackage,
             Map<Long, List<WorkMaterialConsumptionEntity>> consumptionsByWork) {
-        EstimateLineEntity line = findLine(estimate, workItem.getId());
+        EstimateLineEntity line = findLine(estimate, workItem.getId(), room.getId());
         if (line == null) {
             line = createLine(estimate, workItem);
         }
@@ -2075,6 +2091,17 @@ public class EstimateAssignmentService
      * Removes the {@code (line, room)} room-qty (its material lines cascade via orphan removal) and
      * drops the line when it has no rooms left. Does NOT recompute.
      */
+    /**
+     * Clears the {@code (work, room)} cell from every line of the work. A package work can sit on a
+     * {@code PACKAGE} line and a {@code MANUAL} remainder line at once (FOR-05-16), and the user clears the cell,
+     * not one of its parts.
+     */
+    private void doUnassignCell(EstimateEntity estimate, Long workItemId, Long roomId) {
+        for (EstimateLineEntity line : findLines(estimate, workItemId)) {
+            doUnassign(estimate, line, roomId);
+        }
+    }
+
     private void doUnassign(EstimateEntity estimate, EstimateLineEntity line, Long roomId) {
         EstimateLineRoomQtyEntity roomQty = findRoomQty(line, roomId);
         if (roomQty == null) {
@@ -2301,8 +2328,7 @@ public class EstimateAssignmentService
         Map<Long, List<WorkMaterialConsumptionEntity>> consumptionsByWork = consumptionsByWorkId(memberWorks);
         List<CellKey> toUnassign = new ArrayList<>();
         for (WorkItemEntity work : memberWorks) {
-            EstimateLineEntity line = findLine(estimate, work.getId());
-            if (line == null) {
+            if (findLines(estimate, work.getId()).isEmpty()) {
                 continue;
             }
             WorkVolumeFormulaEntity defaultFormula = volumeFormulaOf(work.getId());
@@ -2315,7 +2341,7 @@ public class EstimateAssignmentService
                 if (!roomAttaches(room, attachedTypeIds)) {
                     continue;
                 }
-                EstimateLineRoomQtyEntity roomQty = findRoomQty(line, room.getId());
+                EstimateLineRoomQtyEntity roomQty = resolveStagedCell(estimate, work.getId(), room.getId());
                 if (roomQty == null) {
                     continue;
                 }
@@ -2327,7 +2353,7 @@ public class EstimateAssignmentService
         }
         revertPackageMaterials(estimate);
         for (CellKey cell : toUnassign) {
-            EstimateLineEntity line = findLine(estimate, cell.workItemId());
+            EstimateLineEntity line = findLine(estimate, cell.workItemId(), cell.roomId());
             if (line != null) {
                 doUnassign(estimate, line, cell.roomId());
             }
@@ -3670,8 +3696,7 @@ public class EstimateAssignmentService
                     }
                 } else {
                     // Bulk (Work_Material_Summary): remove the (branch, type) line across the whole work.
-                    EstimateLineEntity line = findLine(estimate, edit.workItemId());
-                    if (line != null) {
+                    for (EstimateLineEntity line : findLines(estimate, edit.workItemId())) {
                         for (EstimateLineRoomQtyEntity roomQty : line.getRoomQtys()) {
                             doRemoveMaterialLine(roomQty, edit.branch(), edit.typeId());
                         }
@@ -3689,8 +3714,7 @@ public class EstimateAssignmentService
                 }
             }
             case BULK_CHOOSE_CONCRETE -> {
-                EstimateLineEntity line = findLine(estimate, edit.workItemId());
-                if (line != null) {
+                for (EstimateLineEntity line : findLines(estimate, edit.workItemId())) {
                     for (EstimateLineRoomQtyEntity roomQty : line.getRoomQtys()) {
                         EstimateLineRoomMaterialEntity material =
                                 findMaterialLine(roomQty, edit.branch(), edit.typeId());
@@ -3713,7 +3737,7 @@ public class EstimateAssignmentService
      * persisted ones, and are no-ops when the cell is missing (preview must be total).
      */
     private EstimateLineRoomQtyEntity resolveStagedCell(EstimateEntity estimate, Long workItemId, Long roomId) {
-        EstimateLineEntity line = findLine(estimate, workItemId);
+        EstimateLineEntity line = findLine(estimate, workItemId, roomId);
         return line == null ? null : findRoomQty(line, roomId);
     }
 
@@ -3783,6 +3807,37 @@ public class EstimateAssignmentService
     }
 
     /** The estimate's line for {@code workItemId}, or {@code null} when the work is unassigned. */
+    /**
+     * Every line of {@code workItemId}. Since FOR-05-16 a package work can sit on two lines (the {@code PACKAGE}
+     * line and a {@code MANUAL} remainder line), so cell-addressed edits must look at all of them.
+     */
+    private List<EstimateLineEntity> findLines(EstimateEntity estimate, Long workItemId) {
+        List<EstimateLineEntity> out = new ArrayList<>();
+        if (workItemId == null) {
+            return out;
+        }
+        for (EstimateLineEntity line : estimate.getLines()) {
+            if (line.getWorkItem() != null && workItemId.equals(line.getWorkItem().getId())) {
+                out.add(line);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The line of {@code workItemId} that holds the {@code roomId} cell; when no line holds it, the first line of
+     * the work (the place a new cell goes), or {@code null} when the work has no line.
+     */
+    private EstimateLineEntity findLine(EstimateEntity estimate, Long workItemId, Long roomId) {
+        List<EstimateLineEntity> lines = findLines(estimate, workItemId);
+        for (EstimateLineEntity line : lines) {
+            if (findRoomQty(line, roomId) != null) {
+                return line;
+            }
+        }
+        return lines.isEmpty() ? null : lines.get(0);
+    }
+
     private EstimateLineEntity findLine(EstimateEntity estimate, Long workItemId) {
         if (workItemId == null) {
             return null;
@@ -3853,6 +3908,11 @@ public class EstimateAssignmentService
          * {@code removePackage}). Clears the estimate's applied package on Save.
          */
         REMOVE_PACKAGE,
+        /**
+         * Bug round 4 #16: replace the estimate cells with the standard work set of every room's type
+         * ("Standardowe zestawy prac"). Not a package: the applied package is cleared on Save.
+         */
+        APPLY_STANDARD_WORKS,
         /**
          * FOR-05-05 Amendment A1: merge the applied package's assortment finishing materials into the
          * estimate. The client stages ONE such edit (carrying only {@code packageCode}) when applying
@@ -3988,6 +4048,12 @@ public class EstimateAssignmentService
             return new StagedEdit(
                     EditKind.CLEAR_MATERIAL_QUANTITY, workItemId, roomId, null, branch, typeId, null, null,
                     null, null);
+        }
+
+        /** Bug round 4 #16: replace the estimate with the standard work sets of the rooms' types. */
+        public static StagedEdit applyStandardWorks() {
+            return new StagedEdit(
+                    EditKind.APPLY_STANDARD_WORKS, null, null, null, null, null, null, null, "", null);
         }
 
         /** Convenience factory for a {@code REMOVE_PACKAGE} edit (the inverse of applying the package). */

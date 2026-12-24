@@ -87,7 +87,7 @@ class BuyerAddedPositionServiceTest {
 
     private static BuyerAddedPositionRequest request(Long orderId, Long requestId) {
         return new BuyerAddedPositionRequest(5L, 9L, new BigDecimal("3"), 1L, new BigDecimal("10.00"),
-                null, null, null, orderId, requestId, "note");
+                null, null, null, orderId, requestId, null, "note");
     }
 
     @Test
@@ -121,6 +121,60 @@ class BuyerAddedPositionServiceTest {
         assertThat(event.getValue()).isEqualTo(new PositionAddedByBuyerEvent(7L, 5L, 42L));
     }
 
+    private static BuyerAddedPositionRequest withParent(Long parentId) {
+        return new BuyerAddedPositionRequest(5L, 9L, new BigDecimal("3"), 1L, new BigDecimal("10.00"),
+                null, null, null, null, null, parentId, null);
+    }
+
+    private PurchasePositionEntity parent(long id, long projectId, boolean extra, Long grandParent) {
+        PurchasePositionEntity p = new PurchasePositionEntity();
+        p.setId(id);
+        com.foremen.dao.model.ProjectEntity project = new com.foremen.dao.model.ProjectEntity();
+        project.setId(projectId);
+        p.setProject(project);
+        p.setAddedByBuyer(extra);
+        p.setParentPositionId(grandParent);
+        when(dao.findById(id)).thenReturn(Optional.of(p));
+        return p;
+    }
+
+    @Test
+    void extraIsLinkedToTheChosenMainPosition() {
+        // FOR-11-07b Round 15 #4: several extras may hang on one main position
+        parent(3L, 5L, false, null);
+        service.create(withParent(3L));
+        assertThat(entity.getParentPositionId()).isEqualTo(3L);
+        service.create(withParent(3L));
+        assertThat(entity.getParentPositionId()).isEqualTo(3L);
+    }
+
+    @Test
+    void extraWithoutParentHasNoLink() {
+        service.create(withParent(null));
+        assertThat(entity.getParentPositionId()).isNull();
+    }
+
+    @Test
+    void parentOfAnotherProjectIsRejected() {
+        parent(3L, 99L, false, null);
+        assertThatThrownBy(() -> service.create(withParent(3L)))
+                .isInstanceOfSatisfying(ForemenApiException.class, e -> {
+                    assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(e.getMessageCode()).isEqualTo("error.purchasePosition.buyerAdded.parent.invalid");
+                });
+        verify(positionService, never()).create(any(PurchasePositionServiceExtendedModel.class));
+    }
+
+    @Test
+    void parentThatIsItselfAnExtraOrMissingIsRejected() {
+        parent(3L, 5L, true, null);
+        assertThatThrownBy(() -> service.create(withParent(3L))).isInstanceOf(ForemenApiException.class);
+        parent(4L, 5L, false, 3L);
+        assertThatThrownBy(() -> service.create(withParent(4L))).isInstanceOf(ForemenApiException.class);
+        when(dao.findById(8L)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.create(withParent(8L))).isInstanceOf(ForemenApiException.class);
+    }
+
     @Test
     void withoutAttachTargetsNeitherOrderNorRequestIsTouched() {
         service.create(request(null, null));
@@ -147,7 +201,7 @@ class BuyerAddedPositionServiceTest {
         when(orderService.findById(9L)).thenReturn(order);
 
         service.create(new BuyerAddedPositionRequest(5L, 11L, new BigDecimal("1"), null, new BigDecimal("10.00"),
-                null, null, null, 9L, null, null));
+                null, null, null, 9L, null, null, null));
 
         org.mockito.ArgumentCaptor<PurchasePositionServiceExtendedModel> model =
                 org.mockito.ArgumentCaptor.forClass(PurchasePositionServiceExtendedModel.class);

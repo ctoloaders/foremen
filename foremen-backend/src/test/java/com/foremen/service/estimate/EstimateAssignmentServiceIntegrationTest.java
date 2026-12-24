@@ -2861,6 +2861,62 @@ class EstimateAssignmentServiceIntegrationTest {
     }
 
     @Test
+    @DisplayName("Bug round 4 #14: clearing a cell of a split package work removes it from the PACKAGE line "
+            + "and from the MANUAL remainder line, in the preview and on Save")
+    void unassignClearsTheCellFromEverySplitLine() {
+        PackageWorksFixture f = createPackageWorksFixture("10.000", "100", false, false);
+        applyPackageToAllRooms(f);
+        tx().executeWithoutResult(status ->
+                assertThat(totalWorkQty(f.projectId, f.workItemId, f.room6Id)).isEqualByComparingTo("6"));
+
+        EstimateMatrixDto preview = assignmentService.previewStagedEdits(f.projectId,
+                List.of(EstimateAssignmentService.StagedEdit.unassign(f.workItemId, f.room6Id)), true);
+        assertThat(findCell(preview, f.workItemId, f.room6Id).assigned()).as("preview drops the cell").isFalse();
+        tx().executeWithoutResult(status ->
+                assertThat(totalWorkQty(f.projectId, f.workItemId, f.room6Id)).as("preview persists nothing")
+                        .isEqualByComparingTo("6"));
+
+        assignmentService.saveAndAssemble(f.projectId,
+                List.of(EstimateAssignmentService.StagedEdit.unassign(f.workItemId, f.room6Id)));
+        tx().executeWithoutResult(status -> {
+            assertThat(totalWorkQty(f.projectId, f.workItemId, f.room6Id)).isEqualByComparingTo("0");
+            assertThat(totalWorkQty(f.projectId, f.workItemId, f.room4Id)).as("other rooms stay").isEqualByComparingTo("4");
+        });
+    }
+
+    @Test
+    @DisplayName("Bug round 4 #16: APPLY_STANDARD_WORKS replaces the package cells with the standard set of each "
+            + "room type, with no package left on the project")
+    void applyStandardWorksReplacesThePackageEstimate() {
+        PackageWorksFixture f = createPackageWorksFixture("10.000", "100", false, false);
+        applyPackageToAllRooms(f);
+        tx().executeWithoutResult(status -> {
+            var room = roomDao.findById(f.room6Id).orElseThrow();
+            var item = new com.foremen.dao.model.StandardWorkSetItemEntity();
+            item.setRoomType(room.getRoomType());
+            item.setWorkItem(workItemDao.findById(f.workItemId).orElseThrow());
+            entityManager.persist(item);
+            assertThat(projectDao.findById(f.projectId).orElseThrow().isPackageApplied()).isTrue();
+        });
+
+        assignmentService.saveAndAssemble(f.projectId,
+                List.of(EstimateAssignmentService.StagedEdit.applyStandardWorks()));
+
+        tx().executeWithoutResult(status -> {
+            var pkg = com.foremen.dao.model.LineOrigin.PACKAGE;
+            var manual = com.foremen.dao.model.LineOrigin.MANUAL;
+            for (Long roomId : List.of(f.room6Id, f.room4Id, f.room3Id)) {
+                assertThat(cellQty(f.projectId, f.workItemId, roomId, pkg)).as("no package cell").isNull();
+                assertThat(cellQty(f.projectId, f.workItemId, roomId, manual)).as("standard cell").isNotNull();
+            }
+            assertThat(projectDao.findById(f.projectId).orElseThrow().isPackageApplied()).isFalse();
+            assertThat(estimateDao.findByProjectId(f.projectId).orElseThrow().getAppliedPackageCode()).isNull();
+            entityManager.createQuery("delete from StandardWorkSetItemEntity i where i.workItem.id = :w")
+                    .setParameter("w", f.workItemId).executeUpdate();
+        });
+    }
+
+    @Test
     @DisplayName("FOR-05-16 R4.1: a work bound to a room type is planned only for rooms of that type")
     void roomTypeFilterLimitsTheRooms() {
         PackageWorksFixture f = createPackageWorksFixture("10.000", "100", true, true);

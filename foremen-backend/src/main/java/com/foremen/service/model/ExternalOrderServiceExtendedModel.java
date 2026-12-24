@@ -23,6 +23,8 @@ public class ExternalOrderServiceExtendedModel extends ExternalOrderServiceModel
     // --- derived, output only ---
     /** R24.5: proformas of the order's positions through ACTIVE proforma lines. */
     private List<ExternalOrderProformaRefServiceModel> proformas;
+    /** FOR-11-03 R6 #8: the installment plan with the paid part of every installment; empty without a plan. */
+    private List<ExternalOrderInstallmentServiceModel> installments = List.of();
     /** R16.2: at least one document and every document paid. */
     private boolean documentsPaid;
 }

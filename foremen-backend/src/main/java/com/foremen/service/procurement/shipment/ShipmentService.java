@@ -1039,7 +1039,24 @@ public class ShipmentService {
                 isForemanOnly() ? null : s.getNote(),
                 s.getShippedAt(), s.getDeliveredAt(), s.getLastEventAt(), s.getLastCheckedAt(),
                 TrackingBackoff.isDegraded(s.getConsecutiveFailures()), isSuspect(s), trackingPageUrl(s),
-                refreshAvailable, null, lines, eventDtos);
+                refreshAvailable, null, lines, eventDtos, originShipmentId(s), s.getOriginReceiptId(),
+                followUps(s));
+    }
+
+    /** FOR-11-05 Round 6 #11: the delivery the origin receipt event of a re-delivery was recorded on. */
+    private Long originShipmentId(ShipmentEntity s) {
+        if (s.getOriginReceiptId() == null) {
+            return null;
+        }
+        List<Long> ids = shipmentDao.findShipmentIdOfReceipt(s.getOriginReceiptId());
+        return ids == null || ids.isEmpty() ? null : ids.get(0);
+    }
+
+    /** FOR-11-05 Round 6 #11: live re-deliveries opened for receipt events recorded on this delivery. */
+    private List<ShipmentDto.FollowUp> followUps(ShipmentEntity s) {
+        List<ShipmentEntity> followUps = s.getId() == null ? null : shipmentDao.findFollowUps(s.getId());
+        return followUps == null ? List.of() : followUps.stream()
+                .map(f -> new ShipmentDto.FollowUp(f.getId(), f.getStatus())).toList();
     }
 
     private static ShipmentDto.Line toLine(ShipmentLineEntity l, boolean pl) {

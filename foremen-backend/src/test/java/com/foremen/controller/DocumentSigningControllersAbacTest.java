@@ -184,7 +184,8 @@ class DocumentSigningControllersAbacTest {
                     SIGNABLE_DOCUMENTS, UPDATE);
             assertResolvesTo(docHandler("sign", Long.class, MultipartFile.class),
                     SIGNABLE_DOCUMENTS, UPDATE);
-            assertResolvesTo(docHandler("signTablet", Long.class, MultipartFile.class, Long.class),
+            assertResolvesTo(docHandler("signTablet", Long.class, MultipartFile.class, Long.class,
+                    Integer.class, Double.class, Double.class, Double.class),
                     SIGNABLE_DOCUMENTS, UPDATE);
             assertResolvesTo(docHandler("signProvider", Long.class, SignRequest.class),
                     SIGNABLE_DOCUMENTS, UPDATE);
@@ -271,12 +272,22 @@ class DocumentSigningControllersAbacTest {
             assertComplete(docHandler("requestSignatures", Long.class, RequestSignaturesInput.class));
             assertComplete(docHandler("fillFormFields", Long.class, FormFieldValuesInput.class));
             assertComplete(docHandler("sign", Long.class, MultipartFile.class));
-            assertComplete(docHandler("signTablet", Long.class, MultipartFile.class, Long.class));
+            assertComplete(docHandler("signTablet", Long.class, MultipartFile.class, Long.class,
+                    Integer.class, Double.class, Double.class, Double.class));
             assertComplete(docHandler("signProvider", Long.class, SignRequest.class));
             assertComplete(docHandler("decline", Long.class, DeclineRequest.class));
             assertComplete(docHandler("uploadMedia", Long.class, MultipartFile.class));
             assertComplete(docHandler("voidDocument", Long.class));
             assertComplete(docHandler("deleteMedia", Long.class, Long.class));
+            // FOR-05-08 Round 11 endpoints.
+            assertComplete(docHandler("voidAndRecreate", Long.class));
+            assertComplete(docHandler("dataSources", Long.class,
+                    com.foremen.service.document.DataSourcesInput.class));
+            assertComplete(docHandler("upload", Long.class, Long.class, String.class, MultipartFile.class));
+            assertComplete(docHandler("signCopy", Long.class));
+            assertComplete(docHandler("versions", Long.class));
+            assertComplete(docHandler("signPlacement", Long.class, boolean.class));
+            assertComplete(docHandler("contentChecks", Long.class));
         }
 
         @Test

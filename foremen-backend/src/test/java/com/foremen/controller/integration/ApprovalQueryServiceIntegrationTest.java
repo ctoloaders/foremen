@@ -98,6 +98,28 @@ class ApprovalQueryServiceIntegrationTest extends ProcurementIntegrationTestBase
     }
 
     @Test
+    @DisplayName("FOR-11-07b R15 #4: an additional purchase past PLANNED is listed with its main position's id; "
+            + "a PLANNED one is not")
+    void additionalPurchaseIsVisibleWithItsMainPosition() {
+        ProjectEntity project = project(ProjectStatus.ACTIVE);
+        PurchasePositionEntity main = pos(project, SourcingPath.AGREED, PositionStatus.ORDERED, 1);
+        round(main, 1, ApprovalRoundKind.PROPOSAL, ApprovalRoundStatus.ACCEPTED, null);
+        PurchasePositionEntity extra = pos(project, SourcingPath.AGREED, PositionStatus.ORDERED, null);
+        extra.setAddedByBuyer(true);
+        extra.setParentPositionId(main.getId());
+        PurchasePositionEntity draftExtra = pos(project, SourcingPath.AGREED, PositionStatus.PLANNED, null);
+        draftExtra.setAddedByBuyer(true);
+        draftExtra.setParentPositionId(main.getId());
+        em.flush();
+        ClientApprovalData data = service.loadClientData(project.getId(), ApprovalFilter.none(), TODAY);
+        assertThat(ids(data)).containsExactlyInAnyOrder(main.getId(), extra.getId());
+        assertThat(data.positions()).filteredOn(p -> p.positionId().equals(extra.getId()))
+                .extracting(ClientPositionSource::parentPositionId).containsExactly(main.getId());
+        assertThat(data.positions()).filteredOn(p -> p.positionId().equals(main.getId()))
+                .extracting(ClientPositionSource::parentPositionId).containsOnlyNulls();
+    }
+
+    @Test
     @DisplayName("lists only positions with a round, ordered by block (nulls last), open first, deadline")
     void orderingAndRoundRequirement() {
         Seed s = seed();
@@ -159,6 +181,33 @@ class ApprovalQueryServiceIntegrationTest extends ProcurementIntegrationTestBase
                 SourcingPath.CLIENT_OWN), TODAY))).containsExactly(s.clientOwnNoBlock().getId());
         assertThat(ids(service.loadClientData(pid, new ApprovalFilter(ClientStatus.RECEIVED, false, null, false,
                 null), TODAY))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Round 8 #6: the stage BOUGHT lists ordered and not yet fully received positions; RECEIVED is Delivered")
+    void boughtAndDeliveredFilters() {
+        ProjectEntity project = project(ProjectStatus.ACTIVE);
+        PositionStatus[] statuses = {PositionStatus.ACCEPTED, PositionStatus.IN_PROFORMA, PositionStatus.ORDERED,
+            PositionStatus.SUPPLIER_PAID, PositionStatus.IN_DELIVERY, PositionStatus.PARTIALLY_RECEIVED,
+            PositionStatus.RECEIVED};
+        java.util.Map<PositionStatus, PurchasePositionEntity> byStatus = new java.util.EnumMap<>(PositionStatus.class);
+        int n = 0;
+        for (PositionStatus st : statuses) {
+            PurchasePositionEntity p = pos(project, SourcingPath.AGREED, st, null);
+            p.setEstimateSourceKey("M:" + (++n));
+            byStatus.put(st, p);
+        }
+        PurchasePositionEntity own = pos(project, SourcingPath.CLIENT_OWN, PositionStatus.ORDERED, null);
+        own.setEstimateSourceKey("M:own");
+        em.flush();
+        Long pid = project.getId();
+        assertThat(ids(service.loadClientData(pid, new ApprovalFilter(null, false, null, false, null, true), TODAY)))
+                .containsExactlyInAnyOrder(byStatus.get(PositionStatus.ORDERED).getId(),
+                        byStatus.get(PositionStatus.SUPPLIER_PAID).getId(),
+                        byStatus.get(PositionStatus.IN_DELIVERY).getId(),
+                        byStatus.get(PositionStatus.PARTIALLY_RECEIVED).getId());
+        assertThat(ids(service.loadClientData(pid, new ApprovalFilter(ClientStatus.RECEIVED, false, null, false,
+                null), TODAY))).containsExactly(byStatus.get(PositionStatus.RECEIVED).getId());
     }
 
     @Test

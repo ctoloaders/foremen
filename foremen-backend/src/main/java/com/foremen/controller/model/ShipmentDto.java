@@ -16,6 +16,8 @@ import com.foremen.dao.model.ShipmentStatus;
  * FOR-11-04 (R16.2, R16.3): the shipment read model. Carries no money field by construction (a reflection
  * test guards it). {@code note} is {@code null} for a foreman (R16.4). {@code refreshResult} is set only by
  * the refresh endpoint ({@code UPDATED}, {@code UNCHANGED}, {@code FAILED}).
+ * FOR-11-05 Round 6 #11: {@code originReceiptId} / {@code originShipmentId} point a re-delivery back to the receipt
+ * event (and its delivery) it was opened for; {@code followUps} lists the live re-deliveries of this delivery.
  */
 public record ShipmentDto(
         Long id,
@@ -47,7 +49,10 @@ public record ShipmentDto(
         boolean refreshAvailable,
         String refreshResult,
         List<Line> lines,
-        List<Event> events) {
+        List<Event> events,
+        Long originShipmentId,
+        Long originReceiptId,
+        List<FollowUp> followUps) {
 
     /** One line: a position and the quantity of it on the shipment. */
     public record Line(Long positionId, String materialLabel, String unitName, BigDecimal quantity,
@@ -58,11 +63,18 @@ public record ShipmentDto(
     public record Event(ShipmentStatus status, OffsetDateTime occurredAt, ShipmentSource source, String note) {
     }
 
+    /**
+     * FOR-11-05 Round 6 #11: a re-delivery opened after a receipt event; {@code id} and {@code status} of the
+     * follow-up delivery.
+     */
+    public record FollowUp(Long id, ShipmentStatus status) {
+    }
+
     public ShipmentDto withRefreshResult(String result) {
         return new ShipmentDto(id, projectId, projectName, externalOrderId, externalOrderReference,
                 deliveryMethod, carrierCode, trackingNumber, trackingUrl, shopOrderLink, status, statusSource,
                 etaDate, etaTimeFrom, etaTimeTo, etaSource, driverName, driverPhone, note, shippedAt,
                 deliveredAt, lastEventAt, lastCheckedAt, degraded, trackingNumberSuspect, trackingPageUrl,
-                refreshAvailable, result, lines, events);
+                refreshAvailable, result, lines, events, originShipmentId, originReceiptId, followUps);
     }
 }

@@ -42,11 +42,11 @@ class PositionMarginCalculatorTest {
     }
 
     @Test
-    void deliveryShareIsAddedToCost() {
+    void deliveryShareDoesNotChangeTheMargin() {
         Margin m = PositionMarginCalculator.margin(bd("100"), null, bd("60"), bd("10"), bd("50.00"));
 
-        assertThat(m.amount()).isEqualByComparingTo("350.00");
-        assertThat(m.pct()).isEqualByComparingTo("0.35");
+        assertThat(m.amount()).isEqualByComparingTo("400.00");
+        assertThat(m.pct()).isEqualByComparingTo("0.4");
     }
 
     @Test
@@ -91,7 +91,7 @@ class PositionMarginCalculatorTest {
         Margin m = PositionMarginCalculator.margin(sale, null, planned, qty, share);
 
         BigDecimal revenue = PositionMoneyMath.purchaseNet(sale, qty);
-        BigDecimal cost = PositionMoneyMath.purchaseNet(planned, qty).add(share);
+        BigDecimal cost = PositionMoneyMath.purchaseNet(planned, qty);
         assertThat(m.amount()).isEqualByComparingTo(revenue.subtract(cost));
         if (revenue.signum() == 0) {
             assertThat(m.pct()).isNull();

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import java.time.Duration;
 import java.util.List;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.PlatformTransactionManager;
 
@@ -15,6 +16,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.foremen.dao.PurchasePositionDao;
 import com.foremen.dao.model.AnalogSearchSnapshot;
 import com.foremen.dao.model.AnalogSearchSnapshot.Hit;
+import com.foremen.dao.model.PurchasePositionEntity;
 import com.foremen.service.procurement.ProjectMaterialAiService.AnalogLink;
 
 /**
@@ -69,6 +71,65 @@ class AnalogSearchJobsTest {
         assertThat(done.done()).isEqualTo(2);
     }
 
+    private static AnalogSearchSnapshot snap(String query, String at) {
+        return new AnalogSearchSnapshot(query, at, List.of());
+    }
+
+    @Test
+    @DisplayName("Round 8 #5: a client sees only the client search; staff see the newer of both")
+    void visibilityPerSide() {
+        AnalogSearchSnapshot client = snap("client", "2026-12-24T10:00:00+01:00");
+        AnalogSearchSnapshot staffNewer = snap("staff", "2026-12-24T11:00:00+01:00");
+        AnalogSearchSnapshot staffOlder = snap("staff", "2026-12-24T09:00:00+01:00");
+        assertThat(AnalogSearchJobs.visibleTo(false, client, staffNewer)).isSameAs(client);
+        assertThat(AnalogSearchJobs.visibleTo(false, null, staffNewer)).isNull();
+        assertThat(AnalogSearchJobs.visibleTo(true, client, staffNewer)).isSameAs(staffNewer);
+        assertThat(AnalogSearchJobs.visibleTo(true, client, staffOlder)).isSameAs(client);
+        assertThat(AnalogSearchJobs.visibleTo(true, client, null)).isSameAs(client);
+        assertThat(AnalogSearchJobs.visibleTo(true, null, staffNewer)).isSameAs(staffNewer);
+    }
+
+    @Test
+    @DisplayName("Round 8 #5: both sides can search one position at once; each writes its own column")
+    void bothSidesRunAtOnceAndWriteTheirOwnColumn() throws Exception {
+        ProjectMaterialAiService ai = mock(ProjectMaterialAiService.class);
+        when(ai.searchLinks(any(), org.mockito.ArgumentMatchers.anyInt())).thenAnswer(inv -> {
+            Thread.sleep(150);
+            return List.of();
+        });
+        PurchasePositionDao dao = mock(PurchasePositionDao.class);
+        PurchasePositionEntity position = new PurchasePositionEntity();
+        when(dao.findById(7L)).thenReturn(java.util.Optional.of(position));
+        PlatformTransactionManager tm = mock(PlatformTransactionManager.class);
+        when(tm.getTransaction(any())).thenReturn(new org.springframework.transaction.support.SimpleTransactionStatus());
+        jakarta.persistence.EntityManager em = mock(jakarta.persistence.EntityManager.class);
+        when(em.find(org.mockito.ArgumentMatchers.eq(PurchasePositionEntity.class), any())).thenReturn(position);
+        java.util.List<String> updates = new java.util.concurrent.CopyOnWriteArrayList<>();
+        when(em.createQuery(org.mockito.ArgumentMatchers.anyString())).thenAnswer(inv -> {
+            updates.add(inv.getArgument(0));
+            jakarta.persistence.Query q = mock(jakarta.persistence.Query.class);
+            when(q.setParameter(org.mockito.ArgumentMatchers.anyString(), any())).thenReturn(q);
+            return q;
+        });
+        AnalogSearchJobs jobs = new AnalogSearchJobs(ai, dao, tm);
+        org.springframework.test.util.ReflectionTestUtils.setField(jobs, "entityManager", em);
+
+        AnalogSearchSnapshot client = jobs.start("bateria", 7L, AnalogSearchJobs.Side.CLIENT);
+        AnalogSearchSnapshot staff = jobs.start("bateria", 7L, AnalogSearchJobs.Side.STAFF);
+        assertThat(client.status()).isEqualTo(AnalogSearchSnapshot.RUNNING);
+        assertThat(staff.status()).isEqualTo(AnalogSearchSnapshot.RUNNING);
+        assertThat(staff.jobId()).as("the staff search does not reuse the client's running job")
+                .isNotEqualTo(client.jobId());
+        long until = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (System.nanoTime() < until
+                && updates.stream().noneMatch(u -> u.contains("analogSearchStaff"))) {
+            Thread.sleep(20);
+        }
+        assertThat(updates).anyMatch(u -> u.contains("p.analogSearchLast ="));
+        assertThat(updates).anyMatch(u -> u.contains("p.analogSearchStaff ="));
+        jobs.shutdown();
+    }
+
     @Test
     void searchWithoutPositionIsKeptInMemoryAndFoundByJobId() throws Exception {
         ProjectMaterialAiService ai = mock(ProjectMaterialAiService.class);
@@ -78,7 +139,7 @@ class AnalogSearchJobsTest {
                 "5 PLN", null));
         AnalogSearchJobs jobs = new AnalogSearchJobs(ai, mock(PurchasePositionDao.class),
                 mock(PlatformTransactionManager.class));
-        AnalogSearchSnapshot started = jobs.start("bateria", null);
+        AnalogSearchSnapshot started = jobs.start("bateria", null, AnalogSearchJobs.Side.CLIENT);
         assertThat(started.status()).isEqualTo(AnalogSearchSnapshot.RUNNING);
         AnalogSearchSnapshot state = null;
         long until = System.nanoTime() + Duration.ofSeconds(5).toNanos();

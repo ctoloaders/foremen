@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+        FOR-11-03 bug-report Round 6 #7, #8: the payment due date of an external order (a date picked directly or
+        derived from a number of deferral days), the flag that a deferral or an installment plan was chosen, and the
+        new status PAYMENT_SCHEDULED. Widens ck_eo_status. All steps are guarded, so a re-run changes nothing.
+    -->
+    <changeSet id="455-1-external-orders-payment-due" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="external_orders" columnName="payment_due_date"/></not>
+        </preConditions>
+        <addColumn tableName="external_orders">
+            <column name="payment_due_date" type="DATE"/>
+            <column name="payment_deferral_days" type="INTEGER"/>
+            <column name="payment_deferred" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+    <changeSet id="455-2-external-orders-status-payment-scheduled" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM pg_constraint
+                WHERE conname = 'ck_eo_status' AND pg_get_constraintdef(oid) LIKE '%PAYMENT_SCHEDULED%'
+            </sqlCheck>
+        </preConditions>
+        <sql dbms="postgresql">
+            ALTER TABLE external_orders DROP CONSTRAINT IF EXISTS ck_eo_status;
+            ALTER TABLE external_orders ADD CONSTRAINT ck_eo_status CHECK (
+                status IN ('DRAFT','SENT_FOR_PAYMENT','PAYMENT_SCHEDULED','PAID','CANCELLED')
+            );
+        </sql>
+    </changeSet>
+</databaseChangeLog>

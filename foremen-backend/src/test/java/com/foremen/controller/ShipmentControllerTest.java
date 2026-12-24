@@ -157,7 +157,7 @@ class ShipmentControllerTest {
     private static ShipmentDto dto() {
         return new ShipmentDto(1L, 2L, "P", null, null, null, null, null, null, null, null, null, null, null,
                 null, null, null, null, null, null, null, null, null, false, false, null, true, null,
-                List.of(), List.of());
+                List.of(), List.of(), null, null, List.of());
     }
 
     // The JVM default locale is shared by every test class in the worker; set it for this class only

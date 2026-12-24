@@ -85,9 +85,13 @@ public class BoardService {
         this.chainAssembler = chainAssembler;
     }
 
-    /** One board column. {@code cards} is empty for {@code RECEIVED} when delivered positions are hidden. */
+    /**
+     * One board column. {@code cards} is empty for {@code RECEIVED} when delivered positions are hidden.
+     * {@code openReturnCount} (FOR-11-05 Round 6 #10) counts the positions of the column with an open return /
+     * complaint; the UI shows them in the "Return / complaint" column instead.
+     */
     public record Column(PositionStatus status, String statusCode, long count, List<Card> cards,
-                         boolean hasMore) {
+                         boolean hasMore, long openReturnCount) {
     }
 
     public record Board(List<Column> columns) {
@@ -124,6 +128,7 @@ public class BoardService {
                 buyer == null ? BuyerMode.ALL : buyer, Slice.ALL, false, q, false);
         Specification<PurchasePositionEntity> spec = plannerQueryService.specification(filter, auth);
         Map<PositionStatus, Long> counts = counts(spec);
+        Map<PositionStatus, Long> openReturns = counts(spec.and(OpenReturnRules::predicate));
 
         Audience audience = audienceResolver.resolve(auth);
         LocalDate today = sliceRules.today();
@@ -142,7 +147,8 @@ public class BoardService {
                 cards = cards(columnSpec, status, size, audience, today, ru);
             }
             boolean hasMore = hideComplete ? cards.size() == size && count > size : count > cards.size();
-            columns.add(new Column(status, PositionStage.statusCode(status), count, cards, hasMore));
+            columns.add(new Column(status, PositionStage.statusCode(status), count, cards, hasMore,
+                    openReturns.getOrDefault(status, 0L)));
         }
         return new Board(List.copyOf(columns));
     }

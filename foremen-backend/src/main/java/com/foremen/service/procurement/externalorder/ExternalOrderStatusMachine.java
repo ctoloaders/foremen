@@ -3,6 +3,7 @@ package com.foremen.service.procurement.externalorder;
 import static com.foremen.service.procurement.externalorder.ExternalOrderStatus.CANCELLED;
 import static com.foremen.service.procurement.externalorder.ExternalOrderStatus.DRAFT;
 import static com.foremen.service.procurement.externalorder.ExternalOrderStatus.PAID;
+import static com.foremen.service.procurement.externalorder.ExternalOrderStatus.PAYMENT_SCHEDULED;
 import static com.foremen.service.procurement.externalorder.ExternalOrderStatus.SENT_FOR_PAYMENT;
 
 import java.util.EnumMap;
@@ -19,8 +20,9 @@ import com.foremen.exception.ForemenApiException;
  *
  * <pre>
  * DRAFT -> SENT_FOR_PAYMENT | CANCELLED
- * SENT_FOR_PAYMENT -> PAID | DRAFT (return) | CANCELLED
- * PAID -> SENT_FOR_PAYMENT (only by R15.5 unmark / R16.5 ledger evidence loss)
+ * SENT_FOR_PAYMENT -> PAID | PAYMENT_SCHEDULED (deferral / installments, R6 #8) | DRAFT (return) | CANCELLED
+ * PAYMENT_SCHEDULED -> PAID | SENT_FOR_PAYMENT (schedule cleared) | DRAFT (return) | CANCELLED
+ * PAID -> SENT_FOR_PAYMENT | PAYMENT_SCHEDULED (only by R15.5 unmark / R16.5 ledger evidence loss)
  * CANCELLED terminal
  * </pre>
  *
@@ -35,8 +37,9 @@ public final class ExternalOrderStatusMachine {
 
     static {
         EDGES.put(DRAFT, EnumSet.of(SENT_FOR_PAYMENT, CANCELLED));
-        EDGES.put(SENT_FOR_PAYMENT, EnumSet.of(PAID, DRAFT, CANCELLED));
-        EDGES.put(PAID, EnumSet.of(SENT_FOR_PAYMENT));
+        EDGES.put(SENT_FOR_PAYMENT, EnumSet.of(PAID, PAYMENT_SCHEDULED, DRAFT, CANCELLED));
+        EDGES.put(PAYMENT_SCHEDULED, EnumSet.of(PAID, SENT_FOR_PAYMENT, DRAFT, CANCELLED));
+        EDGES.put(PAID, EnumSet.of(SENT_FOR_PAYMENT, PAYMENT_SCHEDULED));
         EDGES.put(CANCELLED, EnumSet.noneOf(ExternalOrderStatus.class));
     }
 

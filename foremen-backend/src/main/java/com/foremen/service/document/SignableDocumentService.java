@@ -236,17 +236,69 @@ public class SignableDocumentService
      */
     @Transactional(readOnly = true)
     public DocumentMergePreviewDto mergePreview(Long id) {
-        SignableDocumentEntity doc = requireDocument(id);
+        SignableDocumentEntity doc = requireReadable(id);
         DocumentTemplateEntity template = requireActiveTemplate(doc);
-        TokenResolution resolution = mergeEngine.resolveTokens(templateBody(template), buildMergeContext(doc));
+        MergeContext context = buildMergeContext(doc);
+        TokenResolution resolution = mergeEngine.resolveTokens(templateBody(template), context);
+        // Round 11 item 3: where each value comes from, and who the data can come from.
+        Set<String> keys = new java.util.LinkedHashSet<>(resolution.tokens().keySet());
+        keys.addAll(resolution.unresolved());
+        MergeContextFactory.Candidates people = mergeContextFactory.candidates(projectIdOf(doc));
         return new DocumentMergePreviewDto(
-                templateBody(template), resolution.tokens(), resolution.unresolved());
+                templateBody(template), resolution.tokens(), resolution.unresolved(),
+                MergeSourceLabeler.sources(keys, context),
+                new DocumentMergePreviewDto.Candidates(toCandidates(people.clients()),
+                        toCandidates(people.representatives())),
+                doc.getDataClientUser() == null ? null : doc.getDataClientUser().getId(),
+                doc.getDataRepresentativeUser() == null ? null : doc.getDataRepresentativeUser().getId());
+    }
+
+    private static List<DocumentMergePreviewDto.Candidate> toCandidates(List<UserEntity> users) {
+        List<DocumentMergePreviewDto.Candidate> out = new ArrayList<>(users.size());
+        for (UserEntity user : users) {
+            out.add(new DocumentMergePreviewDto.Candidate(user.getId(), user.getName()));
+        }
+        return out;
+    }
+
+    // --- Round 11 item 2: what a CLIENT may see ---
+
+    /**
+     * A CLIENT sees only documents sent for signing or signed. A draft or a voided document is a 404
+     * (not a 403) so its existence is not revealed. Every other role sees every document it can
+     * reach through the project gate.
+     */
+    private boolean visibleToCaller(SignableDocumentEntity doc) {
+        if (!"CLIENT".equals(actingProjectRole(projectIdOf(doc)))) {
+            return true;
+        }
+        return CLIENT_VISIBLE_STATUSES.contains(doc.getStatus());
+    }
+
+    /** Statuses a CLIENT may see. */
+    static final Set<DocumentStatus> CLIENT_VISIBLE_STATUSES =
+            Set.of(DocumentStatus.PENDING_SIGNATURES, DocumentStatus.SIGNED);
+
+    /** Loads a document for a read path; a CLIENT asking for a draft or void document gets a 404. */
+    private SignableDocumentEntity requireReadable(Long id) {
+        SignableDocumentEntity doc = requireDocument(id);
+        if (!visibleToCaller(doc)) {
+            throw new ForemenApiException(HttpStatus.NOT_FOUND, ENTITY_NOT_FOUND_MESSAGE, "documentId", id);
+        }
+        return doc;
+    }
+
+    /** 404 when the caller may not read the document (used by the media and checks endpoints). */
+    @Transactional(readOnly = true)
+    public void assertReadable(Long id) {
+        assertProjectAccess(id);
+        requireReadable(id);
     }
 
     @Transactional(readOnly = true)
     public String bodyText(Long id) {
-        SignableDocumentEntity doc = requireDocument(id);
-        if (doc.getStatus() != DocumentStatus.DRAFT) {
+        SignableDocumentEntity doc = requireReadable(id);
+        if (doc.getStatus() != DocumentStatus.DRAFT || doc.isUploadedOriginal()) {
             return null;
         }
         String body = doc.getDocumentUri();
@@ -270,11 +322,11 @@ public class SignableDocumentService
      */
     @Transactional
     public DownloadUrls downloadUrls(Long id) {
-        SignableDocumentEntity doc = requireDocument(id);
+        SignableDocumentEntity doc = requireReadable(id);
         // Only a frozen artifact is an object-storage KEY that can be signed. While DRAFT, the
         // `documentUri` holds the raw token-text body inline (never an object key — see applyBody),
         // so there is nothing to sign; the DRAFT body is previewed on the client, not downloaded.
-        if (doc.getStatus() == DocumentStatus.DRAFT) {
+        if (doc.getStatus() == DocumentStatus.DRAFT && !doc.isUploadedOriginal()) {
             return new DownloadUrls(null, null);
         }
         String objectKey = doc.getDocumentUri();
@@ -284,6 +336,13 @@ public class SignableDocumentService
         long ttl = imageStorageProperties.signedUrlTtlSeconds();
         String original = objectStorage.signedDownloadUrl(objectKey, ttl);
         String copyKey = signedCopyService != null ? signedCopyService.refresh(doc) : null;
+        if (copyKey == null && versionService != null && doc.getStatus() != DocumentStatus.DRAFT) {
+            // Round 11 item 5: a scan or Zaufany file uploaded by a signer is the current copy.
+            copyKey = versionService.latest(doc)
+                    .filter(v -> v.getKind() == com.foremen.dao.model.DocumentVersionKind.SIGNED_VERSION)
+                    .map(com.foremen.dao.model.DocumentVersionEntity::getStorageUri)
+                    .orElse(null);
+        }
         if (copyKey == null) {
             return new DownloadUrls(original, null);
         }
@@ -303,6 +362,14 @@ public class SignableDocumentService
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setSignedCopyService(SignedCopyService signedCopyService) {
         this.signedCopyService = signedCopyService;
+    }
+
+    /** Version chain (Round 11 item 5); optional so hand-built tests need no change. */
+    private DocumentVersionService versionService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setVersionService(DocumentVersionService versionService) {
+        this.versionService = versionService;
     }
 
     // --- CRUD plumbing (inherited from AdminService via ProjectScopedService) ---
@@ -384,10 +451,148 @@ public class SignableDocumentService
         doc.setTemplateLocale(req.templateLocale());
         doc.setSignatureLevel(type.getDefaultSignatureLevel());
         doc.setCreatedByUser(requireCurrentUser());
+        if (req.dataClientUserId() != null || req.dataRepresentativeUserId() != null) {
+            applyDataSources(doc, req.dataClientUserId(), req.dataRepresentativeUserId());
+        }
 
         SignableDocumentEntity saved = documentDao.save(doc);
         entityManager.flush();
         return toDto(saved);
+    }
+
+    // --- Round 11 item 3: explicit data sources ---
+
+    /** 422 when the chosen client or representative is not a candidate of the project. */
+    static final String DATA_SOURCE_INVALID_MESSAGE = "error.document.datasource.invalid";
+
+    /**
+     * Stores which project client and which executor representative the document data comes from.
+     * A {@code null} id resets that choice to the default (first candidate). The choice is allowed
+     * only for a DRAFT; with {@code regenerateBody} the body is merged again with the new choice
+     * (this overwrites hand edits, so the caller asks the user first).
+     *
+     * @throws ForemenApiException 403 when the role may not edit the body; 409 when not DRAFT;
+     *                             422 when a chosen person is not a candidate of the project
+     */
+    @Transactional
+    public SignableDocumentDto saveDataSources(Long id, DataSourcesInput in) {
+        SignableDocumentEntity doc = requireDocument(id);
+        assertAllowed(doc, SigningAuthorizationGuard.DocumentAction.SAVE_BODY);
+        assertDraft(doc);
+        applyDataSources(doc, in == null ? null : in.clientUserId(),
+                in == null ? null : in.representativeUserId());
+        if (in != null && in.regenerateBody()) {
+            DocumentTemplateEntity template = requireActiveTemplate(doc);
+            MergeResult result = mergeEngine.render(templateBody(template), buildMergeContext(doc),
+                    MergeMode.MARK_BLANK);
+            applyBody(doc, result.body());
+        }
+        documentDao.save(doc);
+        entityManager.flush();
+        return toDto(doc);
+    }
+
+    private void applyDataSources(SignableDocumentEntity doc, Long clientUserId, Long representativeUserId) {
+        MergeContextFactory.Candidates people = mergeContextFactory.candidates(projectIdOf(doc));
+        doc.setDataClientUser(pick(people.clients(), clientUserId));
+        doc.setDataRepresentativeUser(pick(people.representatives(), representativeUserId));
+    }
+
+    private static UserEntity pick(List<UserEntity> candidates, Long userId) {
+        if (userId == null) {
+            return null;
+        }
+        for (UserEntity candidate : candidates) {
+            if (userId.equals(candidate.getId())) {
+                return candidate;
+            }
+        }
+        throw new ForemenApiException(HttpStatus.UNPROCESSABLE_ENTITY, DATA_SOURCE_INVALID_MESSAGE, userId);
+    }
+
+    // --- Round 11 item 5: create from an uploaded PDF, versions, copy to sign ---
+
+    /** 400 when the uploaded original is not a readable PDF. */
+    static final String UPLOAD_INVALID_MESSAGE = "error.document.upload.invalid";
+
+    /**
+     * Creates a DRAFT whose document is an uploaded PDF (a scan or a file prepared outside the
+     * system). The file is kept as the original with its own checksum and is never rewritten; the
+     * freeze at request-signatures keeps it instead of rendering a template.
+     */
+    @Transactional
+    public SignableDocumentDto createFromUpload(Long projectId, Long documentTypeId, String title,
+                                                org.springframework.web.multipart.MultipartFile file) {
+        SignableDocumentTypeEntity type = requireType(documentTypeId);
+        authorizationGuard.assertAllowed(actingProjectRole(projectId),
+                SigningAuthorizationGuard.DocumentAction.CREATE, type.getCode(), false);
+        byte[] bytes;
+        try {
+            bytes = file == null ? null : file.getBytes();
+        } catch (java.io.IOException e) {
+            throw new ForemenApiException(HttpStatus.BAD_REQUEST, UPLOAD_INVALID_MESSAGE);
+        }
+        if (bytes == null || bytes.length == 0 || !looksLikePdf(bytes)) {
+            throw new ForemenApiException(HttpStatus.BAD_REQUEST, UPLOAD_INVALID_MESSAGE);
+        }
+        ProjectEntity project = requireProject(projectId);
+        String key = objectStorage.storeObject(new com.foremen.service.document.pdf.InMemoryMultipartFile(
+                "file", "document-upload.pdf", "application/pdf", bytes), "signable-documents");
+        SignableDocumentEntity doc = new SignableDocumentEntity();
+        doc.setProject(project);
+        doc.setDocumentType(type);
+        doc.setStatus(DocumentStatus.DRAFT);
+        doc.setTitle(title);
+        doc.setSignatureLevel(type.getDefaultSignatureLevel());
+        doc.setCreatedByUser(requireCurrentUser());
+        doc.setUploadedOriginal(true);
+        doc.setDocumentUri(key);
+        doc.setContentHash(DocumentVersionService.sha256Hex(bytes));
+        SignableDocumentEntity saved = documentDao.save(doc);
+        entityManager.flush();
+        return toDto(saved);
+    }
+
+    private static boolean looksLikePdf(byte[] bytes) {
+        return bytes.length > 4 && bytes[0] == '%' && bytes[1] == 'P' && bytes[2] == 'D' && bytes[3] == 'F';
+    }
+
+    /**
+     * The file to download and sign on: only the previous version. The original for the first
+     * signer, the last uploaded signed copy for each next one. {@code null} while DRAFT.
+     */
+    @Transactional
+    public DocumentVersionService.SignCopy signCopy(Long id) {
+        SignableDocumentEntity doc = requireReadable(id);
+        return versionService == null ? null : versionService.signCopy(doc);
+    }
+
+    /** The version chain of a document, oldest first (checksums, no storage keys). */
+    @Transactional
+    public List<DocumentVersionService.VersionDto> versions(Long id) {
+        SignableDocumentEntity doc = requireReadable(id);
+        return versionService == null ? List.of() : versionService.list(doc);
+    }
+
+    /** Suggested place of the caller's tablet initials on the file to sign (Round 11 item 5). */
+    @Transactional
+    public com.foremen.service.document.pdf.PdfSignatureStamper.Placement suggestPlacement(
+            Long id, boolean client) {
+        SignableDocumentEntity doc = requireReadable(id);
+        com.foremen.service.document.pdf.PdfSignatureStamper.Party party = client
+                ? com.foremen.service.document.pdf.PdfSignatureStamper.Party.CLIENT
+                : com.foremen.service.document.pdf.PdfSignatureStamper.Party.EXECUTOR;
+        try {
+            // The tablet initials are stamped on the frozen original, so the place is read from it.
+            if (objectStorage.isConfigured() && doc.getStatus() != DocumentStatus.DRAFT
+                    && doc.getDocumentUri() != null && !doc.getDocumentUri().isBlank()) {
+                return com.foremen.service.document.pdf.PdfSignatureStamper.suggestPlacement(
+                        objectStorage.readObject(doc.getDocumentUri()), party);
+            }
+        } catch (RuntimeException ignored) {
+            // fall through to the default below
+        }
+        return new com.foremen.service.document.pdf.PdfSignatureStamper.Placement(1, client ? 0.55 : 0.1, 0.86, 0.3);
     }
 
     // --- Lifecycle: generate (R3.5, R3.7) ---
@@ -493,13 +698,16 @@ public class SignableDocumentService
 
         // The document text is what the user saw in the preview: render the template into the body
         // when nobody generated or edited it yet. Without it the frozen PDF held only the title.
-        ensureBody(doc);
-        doc.setDraftBody(doc.getDocumentUri());
+        if (!doc.isUploadedOriginal()) {
+            ensureBody(doc);
+            doc.setDraftBody(doc.getDocumentUri());
 
-        // R1.5: freeze the immutable PDF of the current body and anchor its content hash.
-        FrozenArtifact frozen = pdfFreezeService.freeze(doc);
-        doc.setDocumentUri(frozen.storageUri());
-        doc.setContentHash(frozen.contentHash());
+            // R1.5: freeze the immutable PDF of the current body and anchor its content hash.
+            FrozenArtifact frozen = pdfFreezeService.freeze(doc);
+            doc.setDocumentUri(frozen.storageUri());
+            doc.setContentHash(frozen.contentHash());
+        }
+        // Round 11 item 5: an uploaded original is already the frozen file, with its own checksum.
 
         // R4.2/R4.3/R5.2: one PENDING signature per requested signer, with the resolved level.
         SignatureLevel level = resolveLevel(in.level(), doc);
@@ -511,11 +719,16 @@ public class SignableDocumentService
 
         documentDao.save(doc);
         entityManager.flush();
+        if (versionService != null) {
+            versionService.ensureOriginal(doc); // sequence 0, never rewritten
+        }
 
         // R11.2: notify each designated signer that the document was sent for signing. Published as an
         // after-commit event so a notification failure can never roll back this transition (R11.1).
+        // Round 11 item 5: signers sign one after another, so only the first one is asked now; each
+        // next signer gets the same notification when the previous signature is done.
         publishDocumentNotification(doc, DocumentNotificationEvent.Trigger.DOCUMENT_SENT_FOR_SIGNING,
-                resolveSignerRecipients(doc));
+                resolveRecipients(doc, doc.getSignatures().subList(0, 1)));
         return toDto(doc);
     }
 
@@ -800,7 +1013,7 @@ public class SignableDocumentService
     @Transactional(readOnly = true)
     public SignableDocumentDto read(Long id) {
         assertProjectAccess(id);
-        return toDto(requireDocument(id));
+        return toDto(requireReadable(id));
     }
 
     /**
@@ -814,7 +1027,10 @@ public class SignableDocumentService
     @Transactional(readOnly = true)
     public List<SignableDocumentDto> listByProject(Long projectId) {
         assertProjectListAccess(projectId);
-        List<SignableDocumentEntity> documents = documentDao.findByProjectIdOrderByIdDesc(projectId);
+        // Round 11 item 2: a CLIENT gets only documents sent for signing or signed.
+        List<SignableDocumentEntity> documents = "CLIENT".equals(actingProjectRole(projectId))
+                ? documentDao.findByProjectIdAndStatusInOrderByIdDesc(projectId, CLIENT_VISIBLE_STATUSES)
+                : documentDao.findByProjectIdOrderByIdDesc(projectId);
         List<SignableDocumentDto> dtos = new ArrayList<>(documents.size());
         for (SignableDocumentEntity doc : documents) {
             dtos.add(toDto(doc));
@@ -835,7 +1051,7 @@ public class SignableDocumentService
      */
     @Transactional(readOnly = true)
     public SigningProgressDto progress(Long id) {
-        SignableDocumentEntity doc = requireDocument(id);
+        SignableDocumentEntity doc = requireReadable(id);
         return toProgressDto(doc.getSignatures());
     }
 
@@ -953,7 +1169,8 @@ public class SignableDocumentService
 
     /** Rejects a body-mutating action on a non-{@code DRAFT} document (R3.7, R1.5). */
     private void assertDraft(SignableDocumentEntity doc) {
-        if (doc.getStatus() != DocumentStatus.DRAFT) {
+        // An uploaded original has no editable body: the file is the document.
+        if (doc.getStatus() != DocumentStatus.DRAFT || doc.isUploadedOriginal()) {
             throw new ForemenApiException(HttpStatus.CONFLICT, DOCUMENT_FROZEN_MESSAGE);
         }
     }
@@ -985,7 +1202,7 @@ public class SignableDocumentService
      */
     @Transactional
     public byte[] draftPdf(Long id) {
-        SignableDocumentEntity doc = requireDocument(id);
+        SignableDocumentEntity doc = requireReadable(id);
         assertDraft(doc);
         // A download must not change the document: render from a detached copy, so a body merged
         // only for this PDF is not saved (the preview keeps following the template until edited).
@@ -1006,25 +1223,89 @@ public class SignableDocumentService
     public SignableDocumentDto reopenForEdit(Long id) {
         SignableDocumentEntity doc = requireDocument(id);
         assertAllowed(doc, SigningAuthorizationGuard.DocumentAction.REQUEST_SIGNATURES);
-        assertPending(doc);
-        boolean anySigned = doc.getSignatures().stream()
-                .anyMatch(s -> s != null && s.getStatus() == SignatureStatus.SIGNED);
-        if (anySigned) {
-            throw new ForemenApiException(HttpStatus.CONFLICT, DOCUMENT_FROZEN_MESSAGE);
+        // Round 11 item 4: a document sent for signing is immutable. Its signers keep the pending
+        // state; the only way to change the text is voidAndRecreate.
+        throw new ForemenApiException(HttpStatus.CONFLICT, DOCUMENT_FROZEN_MESSAGE);
+    }
+
+    // --- Round 11 item 4: void the old document and create the next version ---
+
+    /**
+     * Voids a {@code PENDING_SIGNATURES} document and creates a new {@code DRAFT} copy for the
+     * changes: same type, template locale, title, source reference, level, data sources, body and
+     * form fields. The result lists the signers of the voided document so the request-signatures
+     * dialog can be pre-filled. One transaction; {@code DOCUMENT_VOIDED} goes to the still-pending
+     * signers after commit. Both documents get an audit row.
+     *
+     * @throws ForemenApiException 403 when the role may not request signatures; 404 when missing;
+     *                             409 when the document is not {@code PENDING_SIGNATURES}
+     */
+    @Transactional
+    public RecreatedDocumentDto voidAndRecreate(Long id) {
+        SignableDocumentEntity old = requireDocument(id);
+        assertAllowed(old, SigningAuthorizationGuard.DocumentAction.REQUEST_SIGNATURES);
+        assertPending(old);
+
+        List<RecreatedDocumentDto.PlannedSigner> planned = new ArrayList<>();
+        for (DocumentSignatureEntity s : old.getSignatures()) {
+            if (s != null) {
+                planned.add(new RecreatedDocumentDto.PlannedSigner(
+                        s.getSignerUser() == null ? null : s.getSignerUser().getId(),
+                        s.getSignerRole(), s.getMethod(), s.getLevel()));
+            }
         }
-        String body = doc.getDraftBody();
-        doc.getSignatures().clear();
-        doc.setStatus(DocumentStatus.DRAFT);
-        doc.setSignedCopyUri(null);
-        doc.setSignedCopyKey(null);
-        applyBody(doc, body == null ? "" : body);
-        if (body == null || body.isBlank()) {
-            ensureBody(doc);
+        List<Long> pendingSigners = resolvePendingSignerRecipients(old);
+
+        old.setStatus(statusMachine.transition(old.getStatus(), DocumentAction.VOID));
+        documentDao.save(old);
+
+        SignableDocumentEntity copy = new SignableDocumentEntity();
+        copy.setProject(old.getProject());
+        copy.setDocumentType(old.getDocumentType());
+        copy.setStatus(DocumentStatus.DRAFT);
+        copy.setTitle(old.getTitle());
+        // The source reference is a business link (an amendment id), so the new version keeps it.
+        copy.setSourceRef(old.getSourceRef());
+        copy.setTemplateLocale(old.getTemplateLocale());
+        copy.setSignatureLevel(old.getSignatureLevel());
+        copy.setCreatedByUser(requireCurrentUser());
+        copy.setDataClientUser(old.getDataClientUser());
+        copy.setDataRepresentativeUser(old.getDataRepresentativeUser());
+        copy.setUploadedOriginal(old.isUploadedOriginal());
+        if (old.isUploadedOriginal()) {
+            copy.setDocumentUri(old.getDocumentUri());
+            copy.setContentHash(old.getContentHash());
+        } else if (old.getDraftBody() != null && !old.getDraftBody().isBlank()) {
+            applyBody(copy, old.getDraftBody());
         }
-        doc.setDraftBody(null);
-        documentDao.save(doc);
+        for (DocumentFormFieldEntity field : old.getFormFields()) {
+            if (field != null && field.getKey() != null) {
+                applyFormFieldValue(copy, field.getKey(), field.getValue());
+            }
+        }
+        SignableDocumentEntity saved = documentDao.save(copy);
         entityManager.flush();
-        return toDto(doc);
+
+        audit(old.getId(), "VOID", "{\"status\":\"PENDING_SIGNATURES\"}",
+                "{\"status\":\"VOID\",\"recreatedAs\":" + saved.getId() + "}");
+        audit(saved.getId(), "CREATE", null,
+                "{\"status\":\"DRAFT\",\"recreatedFrom\":" + old.getId() + "}");
+
+        publishDocumentNotification(old, DocumentNotificationEvent.Trigger.DOCUMENT_VOIDED, pendingSigners);
+        return new RecreatedDocumentDto(toDto(saved), old.getId(), planned);
+    }
+
+    private void audit(Long entityId, String operation, String before, String after) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        com.foremen.service.audit.AuditLogEntity row = new com.foremen.service.audit.AuditLogEntity();
+        row.setEntityClass(SignableDocumentEntity.class.getSimpleName());
+        row.setEntityId(entityId);
+        row.setOperation(operation);
+        row.setPerformedBy(auth == null ? null : auth.getName());
+        row.setPerformedAt(java.time.LocalDateTime.now());
+        row.setSnapshotBefore(before);
+        row.setSnapshotAfter(after);
+        auditLogDao.save(row);
     }
 
     /**

@@ -37,6 +37,8 @@ import com.foremen.service.procurement.externalorder.ExternalOrderService;
 public class BuyerAddedPositionService {
 
     static final String FORBIDDEN = "error.purchasePosition.buyerAdded.forbidden";
+    /** The chosen main position is missing, of another project, or itself an extra. */
+    static final String PARENT_INVALID = "error.purchasePosition.buyerAdded.parent.invalid";
 
     private final PurchasePositionService positionService;
     private final PositionLifecycleService lifecycleService;
@@ -62,6 +64,7 @@ public class BuyerAddedPositionService {
             throw new ForemenApiException(HttpStatus.FORBIDDEN, FORBIDDEN);
         }
 
+        validateParent(request);
         PurchasePositionServiceExtendedModel model = new PurchasePositionServiceExtendedModel();
         model.setProjectId(request.projectId());
         model.setKind(PositionKind.FINISHING);
@@ -85,6 +88,7 @@ public class BuyerAddedPositionService {
                 .orElseThrow(() -> new ForemenApiException(HttpStatus.NOT_FOUND, PositionLifecycleService.NOT_FOUND));
         entity.setAddedByBuyer(true);
         entity.setClientUnpaid(true);
+        entity.setParentPositionId(request.parentPositionId());
         positionService.getDao().save(entity);
         positionService.getEntityManager().flush();
 
@@ -99,6 +103,23 @@ public class BuyerAddedPositionService {
 
         events.publishEvent(new PositionAddedByBuyerEvent(positionId, request.projectId(), currentUserId()));
         return positionService.findById(positionId);
+    }
+
+    /**
+     * FOR-11-07b Round 15 #4: the main position must exist, belong to the same project and not be an extra itself
+     * (no chains); otherwise 400 {@value #PARENT_INVALID}. {@code null} means "no main position".
+     */
+    private void validateParent(BuyerAddedPositionRequest request) {
+        if (request.parentPositionId() == null) {
+            return;
+        }
+        PurchasePositionEntity parent = positionService.getDao().findById(request.parentPositionId()).orElse(null);
+        boolean ok = parent != null && parent.getProject() != null
+                && parent.getProject().getId().equals(request.projectId())
+                && !parent.isAddedByBuyer() && parent.getParentPositionId() == null;
+        if (!ok) {
+            throw new ForemenApiException(HttpStatus.BAD_REQUEST, PARENT_INVALID);
+        }
     }
 
     /**

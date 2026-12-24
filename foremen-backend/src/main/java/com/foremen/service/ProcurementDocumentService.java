@@ -248,6 +248,29 @@ public class ProcurementDocumentService
     public record ImageMeta(String sourceMimeType, boolean processedSameAsRaw) {
     }
 
+    /**
+     * FOR-11-03 Round 6 #6: a signed URL of the raw upload that the browser saves instead of showing; {@code null}
+     * when the document has no raw object. Same project-scope guard as {@link #findById}.
+     */
+    @Transactional(readOnly = true)
+    public String rawDownloadUrl(Long id) {
+        assertProjectAccess(id);
+        ProcurementDocumentEntity entity = documentDao.findById(id)
+                .orElseThrow(() -> new ForemenApiException(HttpStatus.NOT_FOUND, NOT_FOUND_MESSAGE, id));
+        String key = entity.getRawObjectKey();
+        if (key == null || key.isBlank()) {
+            return null;
+        }
+        String mime = entity.getSourceMimeType() == null ? "" : entity.getSourceMimeType().toLowerCase();
+        String ext = mime.contains("pdf") ? ".pdf" : mime.contains("png") ? ".png"
+                : mime.contains("jpeg") || mime.contains("jpg") ? ".jpg" : "";
+        try {
+            return imageStorage.signedAttachmentUrl(key, 3600, "document-" + id + ext);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
     /** Image metadata of one document, under the same project-scope guard as {@link #findById}. */
     @Transactional(readOnly = true)
     public ImageMeta imageMeta(Long id) {

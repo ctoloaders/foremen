@@ -123,6 +123,34 @@ class ClientMaterialChoiceServiceTest {
     }
 
     @Test
+    @DisplayName("Round 8 #1: ADD sells at the net, buys at the net, and takes the project VAT as the sale VAT")
+    void addUsesNetPricesAndTheProjectVat() {
+        com.foremen.dao.model.VatRateEntity five = new com.foremen.dao.model.VatRateEntity();
+        five.setId(55L);
+        five.setRate(new BigDecimal("5"));
+        five.setActive(true);
+        project.setVatRate(five);
+        imported.setPurchasePrice(new BigDecimal("406.46"));
+        imported.setRetailGross(new BigDecimal("499.95"));
+        imported.setRetailNet(null);
+        service.apply(MATERIAL_ID, new ApplyCommand(Mode.ADD, null, BigDecimal.ONE));
+        ArgumentCaptor<PurchasePositionEntity> captor = ArgumentCaptor.forClass(PurchasePositionEntity.class);
+        verify(positionDao).save(captor.capture());
+        PurchasePositionEntity p = captor.getValue();
+        assertThat(p.getSalePrice()).isEqualByComparingTo("406.46");
+        assertThat(p.getPlannedPurchasePrice()).isEqualByComparingTo("406.46");
+        assertThat(p.getSaleVatRate()).isSameAs(five);
+    }
+
+    @Test
+    @DisplayName("Round 8 #1: a material with only the shop gross is sold at its net, never at the gross")
+    void clientSalePriceNeverTheGross() {
+        FinishingMaterialEntity m = new FinishingMaterialEntity();
+        m.setRetailGross(new BigDecimal("499.95"));
+        assertThat(ClientMaterialChoiceService.clientSalePrice(m)).isEqualByComparingTo("406.46");
+    }
+
+    @Test
     @DisplayName("ADD is rejected outside the approval window")
     void addOutsideWindowIsRejected() {
         project.setStatus(ProjectStatus.COMPLETED);

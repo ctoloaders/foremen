@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+        FOR-11-03 bug-report Round 6 #9: "external order paid in cash" writes a SYSTEM cash expense
+        (system_source EXTERNAL_ORDER_CASH, system_source_id = the order id) linked EXTERNAL_ORDER_PAYMENT.
+        Widens ck_bank_transactions_system_source (copy of 402 / 411, keeping every earlier value).
+    -->
+    <changeSet id="457-bank-transactions-system-source-external-order-cash" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM pg_constraint
+                WHERE conname = 'ck_bank_transactions_system_source'
+                  AND pg_get_constraintdef(oid) LIKE '%EXTERNAL_ORDER_CASH%'
+            </sqlCheck>
+        </preConditions>
+        <sql>
+            ALTER TABLE bank_transactions DROP CONSTRAINT IF EXISTS ck_bank_transactions_system_source;
+            ALTER TABLE bank_transactions ADD CONSTRAINT ck_bank_transactions_system_source CHECK (
+                system_source IS NULL OR system_source IN ('PAYROLL_PAYOUT', 'PROCUREMENT_CASH', 'PROFORMA_CASH',
+                                                           'PROFORMA_BANK_EXPECTED', 'EXTERNAL_ORDER_CASH')
+            );
+        </sql>
+    </changeSet>
+</databaseChangeLog>

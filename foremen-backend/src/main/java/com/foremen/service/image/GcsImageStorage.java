@@ -192,14 +192,29 @@ public class GcsImageStorage implements ImageStorage {
      */
     @Override
     public String signedDownloadUrl(String objectKey, long ttlSeconds) {
+        return sign(objectKey, ttlSeconds, null);
+    }
+
+    /** FOR-11-03 Round 6 #6: the signed URL carries {@code response-content-disposition=attachment}. */
+    @Override
+    public String signedAttachmentUrl(String objectKey, long ttlSeconds, String fileName) {
+        String safe = fileName == null || fileName.isBlank() ? "document"
+                : fileName.replaceAll("[^A-Za-z0-9._-]", "_");
+        return sign(objectKey, ttlSeconds, "attachment; filename=\"" + safe + "\"");
+    }
+
+    private String sign(String objectKey, long ttlSeconds, String contentDisposition) {
         if (objectKey == null || objectKey.isBlank()) {
             return null;
         }
         BlobInfo blobInfo = BlobInfo.newBuilder(BlobId.of(properties.bucket(), objectKey)).build();
         long ttl = ttlSeconds > 0 ? ttlSeconds : 600L;
-
-        Storage.SignUrlOption[] options = buildSignOptions();
-        URL url = storage().signUrl(blobInfo, ttl, TimeUnit.SECONDS, options);
+        List<Storage.SignUrlOption> options = new java.util.ArrayList<>(List.of(buildSignOptions()));
+        if (contentDisposition != null) {
+            options.add(Storage.SignUrlOption.withQueryParams(
+                    java.util.Map.of("response-content-disposition", contentDisposition)));
+        }
+        URL url = storage().signUrl(blobInfo, ttl, TimeUnit.SECONDS, options.toArray(new Storage.SignUrlOption[0]));
         return url == null ? null : url.toString();
     }
 

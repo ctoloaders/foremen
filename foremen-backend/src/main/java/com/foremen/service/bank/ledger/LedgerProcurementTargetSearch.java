@@ -105,8 +105,9 @@ public class LedgerProcurementTargetSearch {
     @Transactional(readOnly = true)
     public List<LinkTarget> externalOrders(String needle, Long projectId, BigDecimal lineAmount) {
         List<ExternalOrderEntity> orders = orderDao.findByStatusInWithSeller(
-                List.of(ExternalOrderStatus.SENT_FOR_PAYMENT, ExternalOrderStatus.PAID)).stream()
-                .filter(o -> o.getStatus() == ExternalOrderStatus.SENT_FOR_PAYMENT
+                List.of(ExternalOrderStatus.SENT_FOR_PAYMENT, ExternalOrderStatus.PAYMENT_SCHEDULED,
+                        ExternalOrderStatus.PAID)).stream()
+                .filter(o -> o.getStatus().isAwaitingPayment()
                         || o.getPaidSource() == PaidSource.FINANCIER)
                 .filter(o -> projectId == null || projectId.equals(o.getProject().getId()))
                 .toList();

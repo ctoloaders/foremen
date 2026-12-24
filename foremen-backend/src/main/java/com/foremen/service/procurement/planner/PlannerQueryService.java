@@ -433,6 +433,7 @@ public class PlannerQueryService {
         Map<Long, String> roomNames = roomNames(entities, ru);
         Map<Long, WorkInfo> works = workInfos(entities, ru);
         Map<Long, Responsible> responsible = responsibles(entities);
+        Map<Long, String> parentLabels = parentLabels(entities, ru);
         List<PlannerRowDto> rows = new ArrayList<>(entities.size());
         for (PurchasePositionEntity p : entities) {
             int variantCount = variantCounts.getOrDefault(p.getId(), 0);
@@ -498,9 +499,29 @@ public class PlannerQueryService {
                             ? responsible.get(p.getProject().getId()).names() : null,
                     responsible.containsKey(p.getProject().getId())
                             && responsible.get(p.getProject().getId()).manager(),
-                    works.containsKey(p.getId()) ? works.get(p.getId()).category() : null));
+                    works.containsKey(p.getId()) ? works.get(p.getId()).category() : null,
+                    p.getParentPositionId(),
+                    p.getParentPositionId() == null ? null : parentLabels.get(p.getParentPositionId())));
         }
         return rows;
+    }
+
+    /** Round 15 #4: label of the main position of each additional purchase on the page (one query). */
+    private Map<Long, String> parentLabels(List<PurchasePositionEntity> entities, boolean ru) {
+        List<Long> ids = entities.stream().map(PurchasePositionEntity::getParentPositionId)
+                .filter(java.util.Objects::nonNull).distinct().toList();
+        Map<Long, String> result = new HashMap<>();
+        if (ids.isEmpty()) {
+            return result;
+        }
+        List<PurchasePositionEntity> parents = entityManager.createQuery(
+                "select p from PurchasePositionEntity p where p.id in :ids", PurchasePositionEntity.class)
+                .setParameter("ids", ids).getResultList();
+        for (PurchasePositionEntity parent : parents) {
+            String label = com.foremen.service.procurement.PositionLabel.of(parent, !ru);
+            result.put(parent.getId(), label == null ? "#" + parent.getId() : label);
+        }
+        return result;
     }
 
     /** R5 #23: the estimate work of a position and its schedule start in the position's room. */

@@ -74,12 +74,25 @@ public class PositionChainAssembler {
                 .setParameter("open", ApprovalRoundStatus.OPEN)
                 .setParameter("ids", ids).getResultList());
 
-        Map<Long, Object[]> receipts = latest(entityManager.createQuery(
-                "select g.position.id, g.occurredAt, u.name from GoodsReceiptEntity g "
-                        + "left join g.receivedBy u where g.kind = :accepted and g.voidedAt is null "
-                        + "and g.position.id in :ids order by g.occurredAt desc, g.id desc", Object[].class)
-                .setParameter("accepted", ReceiptKind.ACCEPTED)
-                .setParameter("ids", ids).getResultList());
+        // One statement for the live receipts: the first ACCEPTED one gives deliveredAt / receivedByName, all of them
+        // give the open return flag (FOR-11-05 Round 6 #10).
+        List<Object[]> receiptRows = entityManager.createQuery(
+                "select g.position.id, g.occurredAt, u.name, g.kind, g.id, g.clientRequestId "
+                        + "from GoodsReceiptEntity g left join g.receivedBy u "
+                        + "where g.voidedAt is null and g.position.id in :ids "
+                        + "order by g.occurredAt desc, g.id desc", Object[].class)
+                .setParameter("ids", ids).getResultList();
+        Map<Long, Object[]> receipts = new HashMap<>();
+        Map<Long, List<OpenReturnRules.Row>> liveRows = new HashMap<>();
+        for (Object[] row : receiptRows) {
+            Long positionId = (Long) row[0];
+            if (row[3] == ReceiptKind.ACCEPTED) {
+                receipts.put(positionId, row); // rows come latest first: the last ACCEPTED one is the first
+            }
+            liveRows.computeIfAbsent(positionId, k -> new java.util.ArrayList<>()).add(
+                    new OpenReturnRules.Row((Long) row[4], (ReceiptKind) row[3], (java.util.UUID) row[5]));
+        }
+        liveRows.values().forEach(rows -> rows.sort(java.util.Comparator.comparingLong(OpenReturnRules.Row::id)));
         for (Long id : ids) {
             Object[] receipt = receipts.get(id);
             Object[] proforma = proformas.get(id);
@@ -108,7 +121,8 @@ public class PositionChainAssembler {
                     shipment == null ? null : (LocalTime) shipment[7],
                     receipt != null ? (OffsetDateTime) receipt[1]
                             : shipment == null ? null : (OffsetDateTime) shipment[8],
-                    receipt == null ? null : (String) receipt[2]));
+                    receipt == null ? null : (String) receipt[2],
+                    OpenReturnRules.isOpen(liveRows.getOrDefault(id, List.of()))));
         }
         return result;
     }

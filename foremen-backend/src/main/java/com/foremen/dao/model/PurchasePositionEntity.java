@@ -144,10 +144,25 @@ public class PurchasePositionEntity extends BaseEntity implements com.foremen.se
     @Column(name = "client_unpaid", nullable = false)
     private boolean clientUnpaid;
 
+    /**
+     * FOR-11-07b Round 15 #4: for an additional (buyer-added) purchase, the id of the main position it belongs to
+     * (a non-extra position of the same project); null otherwise. Several extras may share one main position.
+     */
+    @Column(name = "parent_position_id")
+    private Long parentPositionId;
+
     /** The last analog search of this position (one page of hits), JSON; null until a search ran. */
     @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
     @Column(name = "analog_search_last", columnDefinition = "jsonb")
     private AnalogSearchSnapshot analogSearchLast;
+
+    /**
+     * FOR-11-02 Round 8 #5: the last analog search of a staff member (manager, buyer, admin). Visible to staff only;
+     * {@link #analogSearchLast} stays the client's search, visible to both sides.
+     */
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "analog_search_staff", columnDefinition = "jsonb")
+    private AnalogSearchSnapshot analogSearchStaff;
 
     /** FOR-05-04c (design A9): the gdrive import job that created this record; plain id, no FK. */
     @jakarta.persistence.Column(name = "import_job_id", updatable = false)

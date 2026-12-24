@@ -47,6 +47,7 @@ import com.foremen.service.model.PurchasePositionServiceExtendedModel;
 import com.foremen.service.model.PurchasePositionServiceModel;
 import com.foremen.service.model.mapper.PurchasePositionServiceMapper;
 import com.foremen.service.procurement.HideDeliveredFilter;
+import com.foremen.service.procurement.ProjectVatDefaults;
 import com.foremen.service.procurement.access.ProcurementProjectAccess;
 import com.foremen.service.procurement.position.PositionAudienceResolver;
 import com.foremen.service.procurement.position.PositionStage;
@@ -91,9 +92,8 @@ public class PurchasePositionService implements ProjectScopedService<PurchasePos
     /** FOR-11-03 (R4.6): the position sits on an issued proforma and its commercial fields are frozen. */
     static final String PROFORMA_POSITION_LOCKED = "error.proforma.position.locked";
 
-    /** Default VAT rates (R7.7): purchase side 23 %, sale side 8 %. */
+    /** Default purchase VAT (R7.7): 23 %. The sale VAT defaults to the project VAT ({@link ProjectVatDefaults}). */
     private static final BigDecimal DEFAULT_PURCHASE_VAT = new BigDecimal("23");
-    private static final BigDecimal DEFAULT_SALE_VAT = new BigDecimal("8");
 
     /** The six Money_Fields (entity property names; first path segment is compared). */
     static final Set<String> MONEY_FIELDS = Set.of(
@@ -369,7 +369,7 @@ public class PurchasePositionService implements ProjectScopedService<PurchasePos
         if (model.getUnitId() == null || unitDao.findById(model.getUnitId()).isEmpty()) {
             throw new ForemenApiException(HttpStatus.NOT_FOUND, ENTITY_NOT_FOUND, "unitId", model.getUnitId());
         }
-        applyDefaultVatRates(model);
+        applyDefaultVatRates(model, project);
         requireVatRate(model.getPurchaseVatRateId(), "purchaseVatRateId");
         requireVatRate(model.getSaleVatRateId(), "saleVatRateId");
         requireDeliveryCategory(model.getDeliveryCategoryId());
@@ -731,8 +731,11 @@ public class PurchasePositionService implements ProjectScopedService<PurchasePos
         }
     }
 
-    /** R7.7: fill omitted VAT rates with the dictionary entries of 23 % (purchase) and 8 % (sale), if present. */
-    private void applyDefaultVatRates(PurchasePositionServiceExtendedModel model) {
+    /**
+     * R7.7 + FOR-11-00 Round 2 #1: fill omitted VAT rates: purchase 23 %, sale = the VAT of the project (8 % when the
+     * project has none). An explicit rate on the model is kept.
+     */
+    private void applyDefaultVatRates(PurchasePositionServiceExtendedModel model, ProjectEntity project) {
         if (model.getPurchaseVatRateId() != null && model.getSaleVatRateId() != null) {
             return;
         }
@@ -742,7 +745,8 @@ public class PurchasePositionService implements ProjectScopedService<PurchasePos
             model.setPurchaseVatRateId(findRateId(rates, DEFAULT_PURCHASE_VAT));
         }
         if (model.getSaleVatRateId() == null) {
-            model.setSaleVatRateId(findRateId(rates, DEFAULT_SALE_VAT));
+            VatRateEntity sale = ProjectVatDefaults.saleVatRate(project, rates);
+            model.setSaleVatRateId(sale == null ? null : sale.getId());
         }
     }
 

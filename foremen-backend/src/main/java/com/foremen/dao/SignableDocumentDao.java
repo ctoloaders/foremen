@@ -25,4 +25,11 @@ public interface SignableDocumentDao extends AdminDao<SignableDocumentEntity, Lo
      * @return the project's documents, newest first
      */
     List<SignableDocumentEntity> findByProjectIdOrderByIdDesc(Long projectId);
+
+    /**
+     * The project's documents in the given statuses, newest first. Backs the CLIENT listing, which
+     * never includes a draft or a voided document (FOR-05-08 Round 11 item 2).
+     */
+    List<SignableDocumentEntity> findByProjectIdAndStatusInOrderByIdDesc(
+            Long projectId, java.util.Collection<com.foremen.dao.model.DocumentStatus> statuses);
 }

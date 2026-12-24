@@ -69,6 +69,11 @@ public final class ApprovalActionRules {
                 && roleCode != null && STAFF_WRITE_ROLES.contains(roleCode)) {
             result.add(StaffAction.CONFIRM_ADDITION);
             result.add(StaffAction.DECLINE_ADDITION);
+            // FOR-11-02 Round 8 #4: a client addition goes through the normal confirmation; "the client buys it
+            // himself" on his behalf stays hidden until the client chose it (CLIENT_OWN) or a decision round is open.
+            if (!isDecisionRound(openRoundKind)) {
+                result.remove(StaffAction.DECIDE_ON_BEHALF);
+            }
         }
         return result;
     }

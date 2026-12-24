@@ -195,9 +195,106 @@ public class SignatureService {
         if (signedFile == null || signedFile.isEmpty()) {
             throw new ForemenApiException(HttpStatus.CONFLICT, EVIDENCE_REQUIRED_MESSAGE);
         }
-        DocumentMediaSummaryDto media = mediaService.upload(documentId, signedFile, DocumentMediaKind.SCAN);
+        return uploadAndComplete(doc, signature, signedFile, DocumentMediaKind.SCAN, null);
+    }
+
+    // --- Round 11 items 5 and 6: signing order, version chain, content check ---
+
+    /** 409 when an earlier signer has not signed yet; signers sign one after another. */
+    static final String NOT_YOUR_TURN_MESSAGE = "error.document.signing.notYourTurn";
+
+    /** 422 when the tablet initials placement is outside the page. */
+    static final String PLACEMENT_INVALID_MESSAGE = "error.document.placement.invalid";
+
+    /** Version chain; optional so hand-built tests need no change. */
+    private DocumentVersionService versionService;
+
+    /** Content check of uploaded signed files; optional so hand-built tests need no change. */
+    private com.foremen.service.document.check.DocumentContentCheckService contentCheckService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setVersionService(DocumentVersionService versionService) {
+        this.versionService = versionService;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setContentCheckService(
+            com.foremen.service.document.check.DocumentContentCheckService contentCheckService) {
+        this.contentCheckService = contentCheckService;
+    }
+
+    /**
+     * Signers sign one after another, in the order they were designated (signature id order). A
+     * signature may be completed only when no earlier signature is still {@code PENDING}; a declined
+     * or signed earlier signature does not hold the line.
+     */
+    static void assertTurn(SignableDocumentEntity doc, DocumentSignatureEntity signature) {
+        if (signature.getId() == null) {
+            return;
+        }
+        for (DocumentSignatureEntity other : doc.getSignatures()) {
+            if (other != null && other != signature && other.getId() != null
+                    && other.getId() < signature.getId() && other.getStatus() == SignatureStatus.PENDING) {
+                throw new ForemenApiException(HttpStatus.CONFLICT, NOT_YOUR_TURN_MESSAGE);
+            }
+        }
+    }
+
+    /**
+     * Stores the uploaded evidence and completes {@code signature}. A scan or Zaufany file is the
+     * next version of the document: it is checked against the previous version first (a MISMATCH
+     * warns the owner, or rejects the upload when the block switch is on), then appended to the
+     * version chain with its own checksum. Tablet initials only record their placement; the stamped
+     * copy is appended by {@link SignedCopyService}.
+     */
+    private SignableDocumentDto uploadAndComplete(SignableDocumentEntity doc, DocumentSignatureEntity signature,
+                                                  MultipartFile file, DocumentMediaKind kind,
+                                                  com.foremen.service.document.pdf.PdfSignatureStamper.Placement placement) {
+        assertTurn(doc, signature);
+        boolean signedFile = kind == DocumentMediaKind.SCAN;
+        byte[] bytes = null;
+        com.foremen.service.document.check.DocumentContentCheckService.Outcome outcome = null;
+        if (signedFile && (contentCheckService != null || versionService != null)) {
+            bytes = bytesOf(file);
+        }
+        if (signedFile && contentCheckService != null) {
+            outcome = contentCheckService.compare(doc, bytes, file.getContentType());
+            contentCheckService.assertNotBlocked(outcome);
+        }
+        DocumentMediaSummaryDto media = mediaService.upload(doc.getId(), file, kind);
+        if (placement != null) {
+            applyPlacement(signature, placement);
+        }
         markSigned(signature, media.storageUri());
+        if (signedFile) {
+            if (contentCheckService != null && outcome != null) {
+                contentCheckService.record(doc, media.id(), outcome);
+            }
+            if (versionService != null) {
+                versionService.appendSigned(doc, signature, media.storageUri(), bytes, media.fileName(),
+                        media.contentType());
+            }
+        }
         return finishSignature(doc);
+    }
+
+    private static void applyPlacement(DocumentSignatureEntity signature,
+                                       com.foremen.service.document.pdf.PdfSignatureStamper.Placement p) {
+        if (p.page() < 1 || p.x() < 0 || p.x() > 1 || p.y() < 0 || p.y() > 1 || p.width() <= 0 || p.width() > 1) {
+            throw new ForemenApiException(HttpStatus.UNPROCESSABLE_ENTITY, PLACEMENT_INVALID_MESSAGE);
+        }
+        signature.setPlacementPage(p.page());
+        signature.setPlacementX(java.math.BigDecimal.valueOf(p.x()));
+        signature.setPlacementY(java.math.BigDecimal.valueOf(p.y()));
+        signature.setPlacementWidth(java.math.BigDecimal.valueOf(p.width()));
+    }
+
+    private static byte[] bytesOf(MultipartFile file) {
+        try {
+            return file.getBytes();
+        } catch (java.io.IOException e) {
+            throw new ForemenApiException(HttpStatus.BAD_REQUEST, "error.document.media.invalid");
+        }
     }
 
     // --- own method change (FOR-05-08 Round 10) ---
@@ -293,11 +390,21 @@ public class SignatureService {
      */
     @Transactional
     public SignableDocumentDto completeViaTablet(Long documentId, MultipartFile image, Long signatureId) {
+        return completeViaTablet(documentId, image, signatureId, null);
+    }
+
+    /**
+     * Same as {@link #completeViaTablet(Long, MultipartFile, Long)} with the place the signer chose
+     * for the initials (Round 11 item 5); {@code null} keeps the default party field.
+     */
+    @Transactional
+    public SignableDocumentDto completeViaTablet(Long documentId, MultipartFile image, Long signatureId,
+            com.foremen.service.document.pdf.PdfSignatureStamper.Placement placement) {
         if (signatureId == null) {
-            return completeWithEvidence(
-                    documentId, image, SignatureMethod.TABLET_INITIALS, DocumentMediaKind.TABLET_INITIAL);
+            return completeWithEvidence(documentId, image, SignatureMethod.TABLET_INITIALS,
+                    DocumentMediaKind.TABLET_INITIAL, placement);
         }
-        return completeOnBehalfViaTablet(documentId, image, signatureId);
+        return completeOnBehalfViaTablet(documentId, image, signatureId, placement);
     }
 
     /**
@@ -306,7 +413,8 @@ public class SignatureService {
      * captured image as the target signer's {@code TABLET_INITIAL} evidence, then marks it SIGNED.
      */
     private SignableDocumentDto completeOnBehalfViaTablet(
-            Long documentId, MultipartFile image, Long signatureId) {
+            Long documentId, MultipartFile image, Long signatureId,
+            com.foremen.service.document.pdf.PdfSignatureStamper.Placement placement) {
         SignableDocumentEntity doc = requireDocument(documentId);
         assertPending(doc);
 
@@ -335,10 +443,7 @@ public class SignatureService {
         if (image == null || image.isEmpty()) {
             throw new ForemenApiException(HttpStatus.CONFLICT, EVIDENCE_REQUIRED_MESSAGE);
         }
-        DocumentMediaSummaryDto media =
-                mediaService.upload(documentId, image, DocumentMediaKind.TABLET_INITIAL);
-        markSigned(signature, media.storageUri());
-        return finishSignature(doc);
+        return uploadAndComplete(doc, signature, image, DocumentMediaKind.TABLET_INITIAL, placement);
     }
 
     /**
@@ -350,6 +455,12 @@ public class SignatureService {
      */
     private SignableDocumentDto completeWithEvidence(
             Long documentId, MultipartFile file, SignatureMethod method, DocumentMediaKind kind) {
+        return completeWithEvidence(documentId, file, method, kind, null);
+    }
+
+    private SignableDocumentDto completeWithEvidence(
+            Long documentId, MultipartFile file, SignatureMethod method, DocumentMediaKind kind,
+            com.foremen.service.document.pdf.PdfSignatureStamper.Placement placement) {
         SignableDocumentEntity doc = requireDocument(documentId);
         assertPending(doc);
 
@@ -362,10 +473,7 @@ public class SignatureService {
 
         // Store the evidence first (DocumentMediaService validates type/size); only on success does
         // the signature become SIGNED, with the stored object key recorded as its evidence uri.
-        DocumentMediaSummaryDto media = mediaService.upload(documentId, file, kind);
-
-        markSigned(signature, media.storageUri());
-        return finishSignature(doc);
+        return uploadAndComplete(doc, signature, file, kind, placement);
     }
 
     // --- ONLINE / PODPIS_GOV_PL completion (R6.4) ---
@@ -535,6 +643,11 @@ public class SignatureService {
             publish(doc, DocumentNotificationEvent.Trigger.DOCUMENT_FULLY_SIGNED, ownerPlusSigners(doc));
         } else {
             publish(doc, DocumentNotificationEvent.Trigger.DOCUMENT_SIGNED_BY_PARTY, ownerRecipient(doc));
+            // Signers sign one after another: tell the next one it is their turn.
+            List<Long> next = nextSignerRecipients(doc);
+            if (!next.isEmpty()) {
+                publish(doc, DocumentNotificationEvent.Trigger.DOCUMENT_SENT_FOR_SIGNING, next);
+            }
         }
         return toDto(doc);
     }
@@ -553,6 +666,38 @@ public class SignatureService {
     // --- notification recipients + publish (R11.1, R11.2) ---
 
     /** The document owner (createdBy) as a single-element recipient list, or empty when unknown. */
+    /** The users of the first still-PENDING signature in signing order (explicit user, else the role's members). */
+    private List<Long> nextSignerRecipients(SignableDocumentEntity doc) {
+        DocumentSignatureEntity next = null;
+        for (DocumentSignatureEntity s : doc.getSignatures()) {
+            if (s == null || s.getStatus() != SignatureStatus.PENDING) {
+                continue;
+            }
+            if (next == null || (s.getId() != null && next.getId() != null && s.getId() < next.getId())) {
+                next = s;
+            }
+        }
+        if (next == null) {
+            return List.of();
+        }
+        if (next.getSignerUser() != null && next.getSignerUser().getId() != null) {
+            return List.of(next.getSignerUser().getId());
+        }
+        Long projectId = projectIdOf(doc);
+        if (next.getSignerRole() == null || projectId == null) {
+            return List.of();
+        }
+        List<Long> out = new ArrayList<>();
+        for (ProjectMemberEntity member : projectMemberDao.findByProjectId(projectId)) {
+            if (member.getUser() != null && member.getProjectRole() != null
+                    && next.getSignerRole().equals(member.getProjectRole().getCode())
+                    && !out.contains(member.getUser().getId())) {
+                out.add(member.getUser().getId());
+            }
+        }
+        return out;
+    }
+
     private List<Long> ownerRecipient(SignableDocumentEntity doc) {
         Long ownerId = doc.getCreatedByUser() != null ? doc.getCreatedByUser().getId() : null;
         return ownerId == null ? List.of() : List.of(ownerId);

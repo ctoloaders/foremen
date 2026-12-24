@@ -296,6 +296,72 @@ class GoodsReceiptIntegrationTest extends ProcurementIntegrationTestBase {
         assertThat(acceptedOf(f.position())).isEqualByComparingTo("2");
     }
 
+    // ---------------------------------------------------------------- bug-report Round 6 (#10, #11)
+
+    private JsonNode boardColumn(ProjectEntity project, String status) throws Exception {
+        UserEntity admin = user("ADMIN");
+        JsonNode board = body(call(get("/api/purchase-positions/board?projectId=" + project.getId())
+                .with(as(admin, "ADMIN"))));
+        for (JsonNode c : board.get("columns")) {
+            if (status.equals(c.get("status").asText())) {
+                return c;
+            }
+        }
+        throw new AssertionError("no column " + status);
+    }
+
+    @Test
+    @DisplayName("R6 #10/#11: a MISSING part opens a return: board openReturn, re-delivery without carrier, origin link both ways; acceptance closes it")
+    void missingOpensReturnWithOriginLink() throws Exception {
+        Fixture f = inDelivery();
+        UserEntity foreman = memberUser("FOREMAN", f.project());
+        Long pid = f.position().getId();
+        JsonNode result = recordOk(foreman, "FOREMAN", batch(
+                accepted(pid, "1"),
+                event(pid, "MISSING", "2", "not on the truck", false, null, UUID.randomUUID())));
+        long missingId = result.get("receipts").get(1).get("id").asLong();
+        long redeliveryId = result.get("redeliveryShipmentIds").get(0).asLong();
+
+        JsonNode column = boardColumn(f.project(), "IN_DELIVERY");
+        assertThat(column.get("openReturnCount").asLong()).isEqualTo(1);
+        JsonNode chain = column.get("cards").get(0).get("chain");
+        assertThat(chain.get("openReturn").asBoolean()).isTrue();
+        assertThat(chain.get("shipmentId").asLong()).isEqualTo(redeliveryId);
+        assertThat(chain.get("shipmentStatus").asText()).isEqualTo("CREATED");
+        assertThat(chain.get("shipmentCarrier").isNull()).isTrue();
+
+        JsonNode redelivery = shipment(redeliveryId);
+        assertThat(redelivery.get("originReceiptId").asLong()).isEqualTo(missingId);
+        assertThat(redelivery.get("originShipmentId").asLong()).isEqualTo(f.shipmentId());
+        assertThat(redelivery.get("followUps")).isEmpty();
+        JsonNode original = shipment(f.shipmentId());
+        assertThat(original.get("originShipmentId").isNull()).isTrue();
+        assertThat(original.get("followUps")).hasSize(1);
+        assertThat(original.get("followUps").get(0).get("id").asLong()).isEqualTo(redeliveryId);
+
+        recordOk(foreman, "FOREMAN", batch(event(pid, "ACCEPTED", "2", null, false, redeliveryId, null)));
+
+        JsonNode received = boardColumn(f.project(), "RECEIVED");
+        assertThat(received.get("openReturnCount").asLong()).isZero();
+        assertThat(received.get("cards").get(0).get("chain").get("openReturn").asBoolean()).isFalse();
+    }
+
+    @Test
+    @DisplayName("R6 #10: a complaint after acceptance keeps the return open on the board until a later acceptance")
+    void laterComplaintIsOpenReturn() throws Exception {
+        Fixture f = inDelivery();
+        UserEntity foreman = memberUser("FOREMAN", f.project());
+        Long pid = f.position().getId();
+        recordOk(foreman, "FOREMAN", batch(accepted(pid, "3")));
+        assertThat(boardColumn(f.project(), "RECEIVED").get("openReturnCount").asLong()).isZero();
+
+        recordOk(foreman, "FOREMAN", batch(event(pid, "RETURNED", "1", "cracked", true, null, null)));
+
+        JsonNode column = boardColumn(f.project(), "PARTIALLY_RECEIVED");
+        assertThat(column.get("openReturnCount").asLong()).isEqualTo(1);
+        assertThat(column.get("cards").get(0).get("chain").get("openReturn").asBoolean()).isTrue();
+    }
+
     @Test
     @DisplayName("retry with the same clientRequestId returns the original rows and creates nothing")
     void retryWithSameClientRequestId() throws Exception {

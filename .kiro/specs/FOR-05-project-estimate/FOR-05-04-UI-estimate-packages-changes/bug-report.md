@@ -69,3 +69,38 @@ Screen URL: https://dev.foremen.eu/projects/4/estimate
 ## Round 3 - validation results (2026-12-24)
 
 - 11: root cause found in the backend. The staged-set preview (`EstimateAssignmentService.doAssemblePreview`) replays the edits but never moved the estimate's `appliedPackageCode` and the project's package flag, so `packageSummary` (badge name and package price) kept the saved package until Save. The preview now applies the same package sync as Save inside its rollback-only transaction. Evidence: new integration test `previewShowsStagedPackageWithoutPersisting` (preview shows the new package, nothing persisted); `EstimateAssignmentServiceIntegrationTest` 59/59. Not yet checked in the browser (no local project with two packages at hand), so the item stays `[~]`. Check on dev: apply another package on `/projects/4/estimate`, the badge and price change before Save and after reload.
+
+## Round 4 (2026-12-24)
+
+Screen URL: https://dev.foremen.eu/projects/13/estimate
+
+- [x] 14. "Wyczyść komórkę" does not work: the cleared cell disappears for a second and then comes back
+  - Triage: observed, the cell report dialog stages one `UNASSIGN` (`CellReport.tsx`, `EstimateTab.tsx`). The client overlay drops the cell at once, then the debounced server preview puts it back. Reproduced on the preview endpoint of a package project: `POST /api/estimates/project/2/preview` with `[MERGE_PACKAGE_MATERIALS lux, UNASSIGN work 1 room 2]` returns room 2 still assigned, while `[UNASSIGN]` alone removes it. Cause: since FOR-05-16 a package work can be split into two estimate lines (the `PACKAGE` line and a `MANUAL` remainder line, `distributePackageWorks`). `UNASSIGN` calls `findLine(estimate, workItemId)`, which returns only the first line of the work; the cell of that room may sit on the other line, so nothing is removed. Layer: backend. Suspect: `EstimateAssignmentService.applyStagedEdit` case `UNASSIGN`, `findLine`, `doUnassign`; same pattern in other per-cell edits that use `findLine` (cell quantity, material edits, apply cheapest), to check.
+  - Fix plan: `UNASSIGN` removes the `(work, room)` cell from every line of that work and deletes a line that ends up empty. Check the other `findLine` callers for the same split-line blind spot and fix those that address a cell by `(work, room)`. Tests: integration test for unassign after package merge on a room that sits on the remainder line, and for a room on the package line.
+  - _Requirements: FOR-05-04-UI package apply/undo, FOR-05-16 R4.1, R4.6_
+  - _Depends on: none_
+- [x] 15. "Wyczyść cały kosztorys": all cells clear, then part of them come back
+  - Triage: observed, `handleClearEstimate` stages one `UNASSIGN` per assigned cell. Same cause as 14: cells that live on the second line of a split package work survive the server replay and reappear after the preview. Layer: backend (same fix as 14). Optional follow-up: the code comment already asks for a one-shot backend clear for large estimates (150+ staged edits).
+  - _Requirements: FOR-05-04-UI package apply/undo_
+  - _Depends on: 14_
+- [x] 16. Add a "Standard works" row to the package selector, taken from the "Standardowe zestawy prac" matrix
+  - Triage: observed, `[data-testid="estimate-package-select"]` lists only the active packages (Budżet, Norma, Lux). The standard work sets (room type x work, `StandardWorkSetItemEntity`, screen `/standard-work-sets`) are applied only when a room is created (`WorkSetResolver.standardWorks`, `EstimateAssignmentService` around line 1940). Expected as understood: a first entry "Standardowe prace" in the selector. Apply puts, for every room, the works of the standard set of that room type into the estimate, with no package price and no package materials; the works are priced as normal lines. Layer: both (selector entry, a staged edit that expands to per-cell `ASSIGN`, preview and Save). Suspect: `EstimateHeader.tsx`, `EstimateTab.tsx` (`handleApplyPackage`), `EstimateAssignmentService.calculateApplyPackage`, `WorkSetResolver`.
+  - Decisions from the user: (a) an entry in the package selector; (b) Apply replaces the existing cells; (c) removed by hand or with "clear whole estimate", no "Remove package"; (d) it is not a package, no package price and no package materials.
+  - _Requirements: FOR-05-04-UI package apply; FOR-04-11 standard work sets_
+  - _Depends on: none_
+- [x] V4. Validate Round 4 in the browser
+  - On a project with an applied package: clear one cell, it stays gone after the preview and after Save and reload; clear the whole estimate, no cell comes back. For 16, after the decision.
+  - _Depends on: 14, 15, 16_
+
+## Parallel execution plan (waves) — Round 4
+
+- **Wave 1:** 14, 16 — different code paths (unassign replay; selector and apply). 16 waits for the decision.
+- **Wave 2:** 15 — same fix as 14, validated separately.
+- **Wave 3:** V4.
+
+## Round 4 - validation results (2026-12-24)
+
+Checked in the browser on the local stack, DRAFT project 9619 (package "lux" applied, 335 assigned cells).
+- 14, 15: backend `UNASSIGN` now clears the `(work, room)` cell from every line of the work (new `doUnassignCell`; cell-addressed lookups use `findLine(estimate, work, room)` and bulk edits use `findLines`). "Wyczyść cały kosztorys" stages 335 edits and the server preview now returns 0 assigned cells (before the fix part of them came back). New integration test `unassignClearsTheCellFromEverySplitLine` fails on the old code and passes now. `com.foremen.service.estimate.*` and `Estimate*Controller` test classes pass.
+- 16: the selector lists "Standardowe prace" first. Apply asks for confirmation and stages `APPLY_STANDARD_WORKS`; the server preview replaces the estimate with the standard sets (2 cells for the two standard works configured locally), `appliedPackageCode` becomes null and the package summary disappears. "Remove package" stays disabled for this entry. Backend: `EditKind.APPLY_STANDARD_WORKS`, `applyStandardWorks` (clears every line, clears the package, runs `applyStandardWorkSet` per room). Integration test `applyStandardWorksReplacesThePackageEstimate` passes. Not saved in the browser (staged only); the Save path is covered by the integration test. Local note: the clear-all edits staged during the check remain in the shared draft of project 9619.
+

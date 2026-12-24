@@ -44,7 +44,73 @@ public final class PdfSignatureStamper {
      * @param image    the PNG / JPEG signature image
      * @param signedOn the signing date printed under the label; {@code null} prints none
      */
-    public record Stamp(Party party, byte[] image, LocalDate signedOn) {
+    public record Stamp(Party party, byte[] image, LocalDate signedOn, Placement placement) {
+
+        /** A stamp for the default party field. */
+        public Stamp(Party party, byte[] image, LocalDate signedOn) {
+            this(party, image, signedOn, null);
+        }
+    }
+
+    /**
+     * Where the signer put the initials (Round 11 item 5): 1-based page, left edge and top edge as
+     * fractions of the page width and height (top-left origin), and the box width as a fraction of
+     * the page width.
+     */
+    public record Placement(int page, double x, double y, double width) {
+    }
+
+    /**
+     * The place the initials of {@code party} would take by default, as a normalized placement the
+     * signer can move. Falls back to the bottom of the last page when the party field is not found.
+     */
+    public static Placement suggestPlacement(byte[] pdf, Party party) {
+        try (PDDocument document = PDDocument.load(pdf)) {
+            int last = Math.max(document.getNumberOfPages(), 1);
+            Field field = findFields(document).get(party);
+            if (field == null) {
+                return new Placement(last, party == Party.CLIENT ? 0.55 : 0.1, 0.86, 0.3);
+            }
+            PDRectangle box = document.getPage(field.pageIndex).getCropBox();
+            float x0 = field.lineBaseline != null ? field.lineX0 : field.labelX0;
+            float x1 = field.lineBaseline != null ? field.lineX1 : field.labelX1;
+            float baseline = field.lineBaseline != null ? field.lineBaseline : field.labelBaseline;
+            double width = Math.min(MAX_IMAGE_WIDTH, Math.max(x1 - x0, 40f)) / box.getWidth();
+            double y = Math.max(baseline - MAX_IMAGE_HEIGHT, 0f) / box.getHeight();
+            return new Placement(field.pageIndex + 1, Math.max(x0 / box.getWidth(), 0), y, width);
+        } catch (IOException | RuntimeException e) {
+            return new Placement(1, 0.55, 0.86, 0.3);
+        }
+    }
+
+    private static void drawPlaced(PDDocument document, Stamp stamp) throws IOException {
+        PDImageXObject image = toImage(document, stamp.image());
+        if (image == null || image.getWidth() <= 0 || image.getHeight() <= 0) {
+            return;
+        }
+        Placement p = stamp.placement();
+        int pageIndex = Math.min(Math.max(p.page() - 1, 0), document.getNumberOfPages() - 1);
+        PDPage page = document.getPage(pageIndex);
+        PDRectangle box = page.getCropBox();
+        double fraction = Math.min(Math.max(p.width(), 0.05), 1.0);
+        float w = (float) (fraction * box.getWidth());
+        float h = w * image.getHeight() / image.getWidth();
+        float x = box.getLowerLeftX() + (float) (Math.min(Math.max(p.x(), 0), 1) * box.getWidth());
+        x = Math.min(x, box.getLowerLeftX() + box.getWidth() - w);
+        float yTop = (float) (Math.min(Math.max(p.y(), 0), 1) * box.getHeight());
+        float y = box.getLowerLeftY() + box.getHeight() - yTop - h;
+        y = Math.max(y, box.getLowerLeftY());
+        try (PDPageContentStream cs = new PDPageContentStream(
+                document, page, PDPageContentStream.AppendMode.APPEND, true, true)) {
+            cs.drawImage(image, x, y, w, h);
+            if (stamp.signedOn() != null) {
+                cs.beginText();
+                cs.setFont(PDType1Font.HELVETICA, DATE_FONT_SIZE);
+                cs.newLineAtOffset(x, Math.max(y - DATE_FONT_SIZE - 1f, box.getLowerLeftY()));
+                cs.showText(DATE.format(stamp.signedOn()));
+                cs.endText();
+            }
+        }
     }
 
     /** Labels (whitespace-insensitive) per party. */
@@ -75,6 +141,10 @@ public final class PdfSignatureStamper {
             Map<Party, Field> fields = findFields(document);
             Map<Party, List<Stamp>> byParty = new EnumMap<>(Party.class);
             for (Stamp s : stamps) {
+                if (s != null && s.image() != null && s.placement() != null) {
+                    drawPlaced(document, s);
+                    continue;
+                }
                 if (s != null && s.party() != null && s.image() != null && fields.containsKey(s.party())) {
                     byParty.computeIfAbsent(s.party(), p -> new ArrayList<>()).add(s);
                 }

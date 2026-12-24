@@ -47,6 +47,23 @@ public class SignedCopyService {
         this.objectStorage = objectStorage;
     }
 
+    /** Version chain (Round 11 item 5); optional so hand-built tests need no change. */
+    private DocumentVersionService versionService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setVersionService(DocumentVersionService versionService) {
+        this.versionService = versionService;
+    }
+
+    static PdfSignatureStamper.Placement placementOf(DocumentSignatureEntity s) {
+        if (s.getPlacementPage() == null || s.getPlacementX() == null || s.getPlacementY() == null
+                || s.getPlacementWidth() == null) {
+            return null;
+        }
+        return new PdfSignatureStamper.Placement(s.getPlacementPage(), s.getPlacementX().doubleValue(),
+                s.getPlacementY().doubleValue(), s.getPlacementWidth().doubleValue());
+    }
+
     /**
      * Brings the document's signed copy up to date and returns its object key, or {@code null} when
      * the document has no tablet signature to show (or the copy could not be built). Mutates
@@ -77,13 +94,18 @@ public class SignedCopyService {
             for (DocumentSignatureEntity s : signatures) {
                 byte[] image = objectStorage.readObject(s.getEvidenceUri());
                 stamps.add(new PdfSignatureStamper.Stamp(partyOf(s), image,
-                        s.getSignedAt() != null ? s.getSignedAt().toLocalDate() : null));
+                        s.getSignedAt() != null ? s.getSignedAt().toLocalDate() : null, placementOf(s)));
             }
             byte[] stamped = PdfSignatureStamper.stamp(frozen, stamps);
             String uri = objectStorage.storeObject(new InMemoryMultipartFile("file",
                     "signed-document-" + doc.getId() + ".pdf", PDF_CONTENT_TYPE, stamped), STORAGE_NAMESPACE);
             doc.setSignedCopyUri(uri);
             doc.setSignedCopyKey(key);
+            if (versionService != null) {
+                // Round 11 item 5: each stamped copy is the next version in the chain.
+                versionService.appendSigned(doc, signatures.get(signatures.size() - 1), uri, stamped,
+                        "signed-document-" + doc.getId() + ".pdf", PDF_CONTENT_TYPE);
+            }
             return uri;
         } catch (Exception ex) {
             log.warn("Signed copy of document {} could not be built (signatures {}): {}",

@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!-- FOR-05-08 Round 11 item 5: the version chain of a document for sequential signing.
+         ORIGINAL (sequence 0, never rewritten) plus one SIGNED_VERSION per completed signature.
+         Also: tablet initials placement per signature, and the uploaded-original flag. -->
+    <changeSet id="442-create-document-versions" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><tableExists tableName="document_versions"/></not>
+        </preConditions>
+        <createTable tableName="document_versions">
+            <column name="id" type="BIGSERIAL" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="document_id" type="BIGINT"><constraints nullable="false"/></column>
+            <column name="kind" type="VARCHAR(16)"><constraints nullable="false"/></column>
+            <column name="sequence" type="INT"><constraints nullable="false"/></column>
+            <column name="storage_uri" type="VARCHAR(512)"><constraints nullable="false"/></column>
+            <column name="sha256" type="VARCHAR(64)"><constraints nullable="false"/></column>
+            <column name="file_name" type="VARCHAR(255)"/>
+            <column name="content_type" type="VARCHAR(128)"/>
+            <column name="signature_id" type="BIGINT"/>
+            <column name="created_date" type="TIMESTAMP" defaultValueComputed="NOW()"><constraints nullable="false"/></column>
+            <column name="created_by" type="VARCHAR(255)"/>
+            <column name="updated_date" type="TIMESTAMP"/>
+            <column name="updated_by" type="VARCHAR(255)"/>
+        </createTable>
+        <addForeignKeyConstraint constraintName="fk_document_versions_document"
+            baseTableName="document_versions" baseColumnNames="document_id"
+            referencedTableName="signable_documents" referencedColumnNames="id" onDelete="CASCADE"/>
+        <addForeignKeyConstraint constraintName="fk_document_versions_signature"
+            baseTableName="document_versions" baseColumnNames="signature_id"
+            referencedTableName="document_signatures" referencedColumnNames="id" onDelete="SET NULL"/>
+        <!-- Two signers at once: the second insert of the same sequence fails and is rejected with 409. -->
+        <addUniqueConstraint constraintName="uq_document_versions_sequence"
+            tableName="document_versions" columnNames="document_id, sequence"/>
+    </changeSet>
+    <changeSet id="442-document-signatures-placement" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="document_signatures" columnName="placement_page"/></not>
+        </preConditions>
+        <addColumn tableName="document_signatures">
+            <column name="placement_page" type="INT"/>
+            <column name="placement_x" type="NUMERIC(8,6)"/>
+            <column name="placement_y" type="NUMERIC(8,6)"/>
+            <column name="placement_width" type="NUMERIC(8,6)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="442-signable-documents-uploaded-original" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="signable_documents" columnName="uploaded_original"/></not>
+        </preConditions>
+        <addColumn tableName="signable_documents">
+            <column name="uploaded_original" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

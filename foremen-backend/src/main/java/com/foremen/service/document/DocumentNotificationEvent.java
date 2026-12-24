@@ -61,6 +61,8 @@ public record DocumentNotificationEvent(
         /** A signer declined ⇒ notify the document owner (R11.2). */
         DOCUMENT_SIGNING_DECLINED,
         /** The manager voided a {@code PENDING_SIGNATURES} document ⇒ notify all still-pending signers (R11.2). */
-        DOCUMENT_VOIDED
+        DOCUMENT_VOIDED,
+        /** Round 11 item 6: an uploaded signed file differs from the previous version; goes to the owner. */
+        DOCUMENT_CONTENT_MISMATCH
     }
 }

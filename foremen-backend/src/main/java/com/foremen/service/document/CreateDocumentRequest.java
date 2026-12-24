@@ -20,5 +20,13 @@ public record CreateDocumentRequest(
         Long documentTypeId,
         String templateLocale,
         String title,
-        String sourceRef) {
+        String sourceRef,
+        Long dataClientUserId,
+        Long dataRepresentativeUserId) {
+
+    /** Without an explicit data source: the first client and the first representative are used. */
+    public CreateDocumentRequest(Long projectId, Long documentTypeId, String templateLocale,
+                                 String title, String sourceRef) {
+        this(projectId, documentTypeId, templateLocale, title, sourceRef, null, null);
+    }
 }

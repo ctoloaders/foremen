@@ -147,6 +147,15 @@ public interface ImageStorage {
     String signedDownloadUrl(String objectKey, long ttlSeconds);
 
     /**
+     * A signed GET URL that makes the browser save the object ({@code Content-Disposition: attachment}); a
+     * cross-origin signed URL ignores the HTML {@code download} attribute. Storages that cannot force it return
+     * the plain signed URL.
+     */
+    default String signedAttachmentUrl(String objectKey, long ttlSeconds, String fileName) {
+        return signedDownloadUrl(objectKey, ttlSeconds);
+    }
+
+    /**
      * An object present in the bucket: its key and creation time (when known).
      *
      * @param key       the bucket-relative object key

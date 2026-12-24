@@ -33,6 +33,16 @@ public class ExternalOrderServiceModel {
     private BigDecimal deliveryCostNet;
     private Long deliveryVatRateId;
     private LocalDate expectedShipDate;
+    /** FOR-11-03 R6 #7: the seller's payment due date (the last installment date when a plan exists). */
+    private LocalDate paymentDueDate;
+    /** FOR-11-03 R6 #8: the deferral in days when it was entered as a number; null when a date was picked. */
+    private Integer paymentDeferralDays;
+    /** FOR-11-03 R6 #7: the order awaits payment and its due date (or an unpaid installment's) has passed. */
+    private boolean paymentOverdue;
+    /** FOR-11-03 R6 #8: number of installments (0 without a plan). */
+    private int installmentCount;
+    /** FOR-11-03 R6 #9: the order has a cash-ledger payment (EXTERNAL_ORDER_CASH); unmark voids it. Detail only. */
+    private boolean cashPaid;
     private LocalDate expectedDeliveryDate;
     private Long assignedBuyerId;
     private String assignedBuyerName;

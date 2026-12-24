@@ -80,14 +80,20 @@ public class PositionApprovalClientController {
             @PathVariable Long projectId,
             @RequestParam(name = "status", required = false) List<ClientStatus> status,
             @RequestParam(name = "onlyPending", required = false, defaultValue = "false") boolean onlyPending,
-            @RequestParam(name = "blockNo", required = false) Integer blockNo) {
+            @RequestParam(name = "blockNo", required = false) Integer blockNo,
+            @RequestParam(name = "stage", required = false) String stage) {
         assertProjectAccess(projectId);
         if (status != null && status.size() > 1) {
             throw new ForemenApiException(HttpStatus.BAD_REQUEST, "error.invalid.field.name", "status");
         }
         ClientStatus single = status == null || status.isEmpty() ? null : status.get(0);
         // The client endpoint never uses the staff-only filters (overdue, sourcingPath).
-        ApprovalFilter filter = new ApprovalFilter(single, onlyPending, blockNo, false, (SourcingPath) null);
+        // FOR-11-02 Round 8 #6: the filter-only stage BOUGHT (ordered, not yet fully received) of the "Bought" tab.
+        if (stage != null && !stage.isBlank() && !"BOUGHT".equalsIgnoreCase(stage.trim())) {
+            throw new ForemenApiException(HttpStatus.BAD_REQUEST, "error.invalid.field.name", "stage");
+        }
+        boolean bought = stage != null && !stage.isBlank();
+        ApprovalFilter filter = new ApprovalFilter(single, onlyPending, blockNo, false, (SourcingPath) null, bought);
         ClientApprovalData data = queryService.loadClientData(projectId, filter);
         return ResponseEntity.ok(assembler.assemble(data, locale(), ApprovalDeadlinePolicy.today(clock)));
     }

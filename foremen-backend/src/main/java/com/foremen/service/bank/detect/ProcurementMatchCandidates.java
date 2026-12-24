@@ -44,7 +44,8 @@ public class ProcurementMatchCandidates {
     static final String CLIENT_ROLE = "CLIENT";
     static final Set<ProformaStatus> OPEN_PROFORMA = EnumSet.of(ProformaStatus.ISSUED, ProformaStatus.PARTIALLY_PAID);
     static final Set<ExternalOrderStatus> PAYABLE_ORDER =
-            EnumSet.of(ExternalOrderStatus.SENT_FOR_PAYMENT, ExternalOrderStatus.PAID);
+            EnumSet.of(ExternalOrderStatus.SENT_FOR_PAYMENT, ExternalOrderStatus.PAYMENT_SCHEDULED,
+                    ExternalOrderStatus.PAID);
 
     private final ClientProformaDao proformaDao;
     private final ExternalOrderDao orderDao;
@@ -135,7 +136,7 @@ public class ProcurementMatchCandidates {
     }
 
     private static boolean payable(ExternalOrderEntity o) {
-        return o.getStatus() == ExternalOrderStatus.SENT_FOR_PAYMENT
+        return o.getStatus().isAwaitingPayment()
                 || (o.getStatus() == ExternalOrderStatus.PAID && o.getPaidSource() == PaidSource.FINANCIER);
     }
 

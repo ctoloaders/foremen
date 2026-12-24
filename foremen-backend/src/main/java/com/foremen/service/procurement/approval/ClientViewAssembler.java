@@ -80,19 +80,17 @@ public class ClientViewAssembler {
                 ClientStatusMapper.map(p.status(), p.sourcingPath(), open != null),
                 p.sourcingPath(), money, deadline, overdue,
                 open == null ? null : round(open, p, optionsByRound, pl),
-                suggestions, history, actions, p.awaitingParty(), p.awaitingNote());
+                suggestions, history, actions, p.awaitingParty(), p.awaitingNote(),
+                p.parentPositionId(), pl ? p.parentLabelPl() : p.parentLabelRu());
     }
 
     private ClientRoundDto round(ClientRoundSource r, ClientPositionSource p,
                                  Map<Long, List<ClientOptionSource>> optionsByRound, boolean pl) {
         List<ClientOptionDto> options = new ArrayList<>();
         for (ClientOptionSource o : optionsByRound.getOrDefault(r.roundId(), List.of())) {
+            // FOR-11-02 Round 8 #1: an option is priced like the position: the stored net plus the sale VAT of the
+            // position (the project VAT unless the manager chose another one), never a literal rate.
             BigDecimal vat = p.saleVatRatePercent();
-            // The price the client sees for an analog is the shop gross restated at 8% VAT,
-            // whatever sale VAT the position had before.
-            if (r.kind() == ApprovalRoundKind.ANALOG) {
-                vat = new BigDecimal("8");
-            }
             ClientMoneyDto money = r.kind() == ApprovalRoundKind.PACKAGE_CHOICE
                     ? null : money(o.unitSalePrice(), vat, p.quantity());
             options.add(new ClientOptionDto(o.optionId(),

@@ -23,12 +23,12 @@ Screen URL: https://dev.foremen.eu/projects/5/materialsMatrix
 
 Screen URL: https://dev.foremen.eu/projects/32/materialsMatrix
 
-- [ ] 12. Temporarily hide the "Materiały" tab
+- [~] 12. Temporarily hide the "Materiały" tab
   - Triage: observed, `workspace-tab-materialsMatrix` is shown to every user with `PURCHASES` READ on an `ACTIVE` or `COMPLETED` project. Expected, the tab is not shown for now and can be switched back on without code changes to the panel. Layer: frontend. Suspect: `features/project-workspace/workspaceTabs.ts` (entry `materialsMatrix`), `config/feature-flags.ts`.
   - Fix plan: reuse the existing build-time flag mechanism of `marginMatrix` (`featureFlag` on the tab entry). Add `projectMaterialsMatrix` (on only when `VITE_FEATURE_PROJECT_MATERIALS_MATRIX === "true"`) and set it on the tab. The panel, the backend read model and the dashboard widgets stay untouched. A direct URL `/projects/{id}/materialsMatrix` then falls back like any unavailable tab. Tests: the workspace tab tests that list the execution tabs get the flag off by default.
   - _Requirements: FOR-06-05 R6 (tab surface)_
   - _Depends on: none_
-- [ ] V2. Validate Round 2 in the browser
+- [~] V2. Validate Round 2 in the browser
   - On `/projects/32`: the "Materiały" tab is gone from the tab bar; the other execution tabs are unchanged; opening `/projects/32/materialsMatrix` does not render the matrix.
   - _Depends on: 12_
 
@@ -36,4 +36,8 @@ Screen URL: https://dev.foremen.eu/projects/32/materialsMatrix
 
 - **Wave 1:** 12.
 - **Wave 2:** V2.
+
+## Round 2 - validation results (2026-12-24)
+
+- 12: implemented with the flag `projectMaterialsMatrix` (`VITE_FEATURE_PROJECT_MATERIALS_MATRIX`, off unless set to "true"). Tab resolver tests: with the flag off the tab is absent and `purchases` stays; with it on the tab is back (1224 frontend tests pass with the flag on in vitest). Deployed to dev (Cloud Build SUCCESS for frontend and backend, containers healthy). Not looked at in a browser on dev (no dev login), so the item stays `[~]`: open `/projects/32` and confirm the "Materiały" tab is gone.
 

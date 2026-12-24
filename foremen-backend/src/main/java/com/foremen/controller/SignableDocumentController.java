@@ -83,6 +83,14 @@ public class SignableDocumentController {
     private final SignatureService signatureService;
     private final DocumentMediaService mediaService;
 
+    /** Content checks of uploaded signed files (Round 11 item 6); optional so hand-built tests need no change. */
+    private com.foremen.service.document.check.DocumentContentCheckService contentCheckService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setContentCheckService(com.foremen.service.document.check.DocumentContentCheckService service) {
+        this.contentCheckService = service;
+    }
+
     // --- reads (R13.1, R13.2 → READ) ---
 
     /**
@@ -181,7 +189,49 @@ public class SignableDocumentController {
     @GetMapping("/{id}/media")
     @RequiresPermission(resource = RESOURCE, operation = READ)
     public ResponseEntity<List<DocumentMediaSummaryDto>> listMedia(@PathVariable Long id) {
+        // A CLIENT must not reach the media of a draft or voided document (Round 11 item 2).
+        documentService.assertReadable(id);
         return ResponseEntity.ok(mediaService.list(id));
+    }
+
+    /**
+     * The file to download and sign on: only the previous version (Round 11 item 5). The original for
+     * the first signer, the last uploaded signed copy for each next one. {@code SIGNABLE_DOCUMENTS}
+     * READ. The body is {@code null} while the document is a draft.
+     */
+    @GetMapping("/{id}/sign-copy")
+    @RequiresPermission(resource = RESOURCE, operation = READ)
+    public ResponseEntity<com.foremen.service.document.DocumentVersionService.SignCopy> signCopy(
+            @PathVariable Long id) {
+        return ResponseEntity.ok(documentService.signCopy(id));
+    }
+
+    /** The version chain of a document, oldest first: kind, checksum, file name. READ. */
+    @GetMapping("/{id}/versions")
+    @RequiresPermission(resource = RESOURCE, operation = READ)
+    public ResponseEntity<List<com.foremen.service.document.DocumentVersionService.VersionDto>> versions(
+            @PathVariable Long id) {
+        return ResponseEntity.ok(documentService.versions(id));
+    }
+
+    /**
+     * Suggested place of the caller's tablet initials on the document, as fractions of the page.
+     * READ. {@code client=true} suggests the client field, otherwise the executor field.
+     */
+    @GetMapping("/{id}/sign-placement")
+    @RequiresPermission(resource = RESOURCE, operation = READ)
+    public ResponseEntity<com.foremen.service.document.pdf.PdfSignatureStamper.Placement> signPlacement(
+            @PathVariable Long id, @RequestParam(name = "client", defaultValue = "false") boolean client) {
+        return ResponseEntity.ok(documentService.suggestPlacement(id, client));
+    }
+
+    /** The stored content checks of the uploaded signed files, newest first. READ. */
+    @GetMapping("/{id}/content-checks")
+    @RequiresPermission(resource = RESOURCE, operation = READ)
+    public ResponseEntity<List<com.foremen.service.document.check.DocumentContentCheckService.CheckDto>>
+            contentChecks(@PathVariable Long id) {
+        documentService.assertReadable(id);
+        return ResponseEntity.ok(contentCheckService == null ? List.of() : contentCheckService.list(id));
     }
 
     // --- create (R1.1, R13.1 → CREATE) ---
@@ -249,6 +299,41 @@ public class SignableDocumentController {
     @RequiresPermission(resource = RESOURCE, operation = UPDATE)
     public ResponseEntity<SignableDocumentDto> reopen(@PathVariable Long id) {
         return ResponseEntity.ok(documentService.reopenForEdit(id));
+    }
+
+    /**
+     * Voids a document that was sent for signing and creates a new draft copy with the same signer
+     * set ready to send (Round 11 item 4). The pending signers are notified of the void.
+     * {@code SIGNABLE_DOCUMENTS} UPDATE; the executor only (guard action REQUEST_SIGNATURES).
+     */
+    @PostMapping("/{id}/void-and-recreate")
+    @RequiresPermission(resource = RESOURCE, operation = UPDATE)
+    public ResponseEntity<com.foremen.service.document.RecreatedDocumentDto> voidAndRecreate(
+            @PathVariable Long id) {
+        return ResponseEntity.ok(documentService.voidAndRecreate(id));
+    }
+
+    /**
+     * Stores which client and which executor representative the document data comes from
+     * (Round 11 item 3). DRAFT only. {@code SIGNABLE_DOCUMENTS} UPDATE.
+     */
+    @PutMapping("/{id}/data-sources")
+    @RequiresPermission(resource = RESOURCE, operation = UPDATE)
+    public ResponseEntity<SignableDocumentDto> dataSources(
+            @PathVariable Long id, @RequestBody com.foremen.service.document.DataSourcesInput input) {
+        return ResponseEntity.ok(documentService.saveDataSources(id, input));
+    }
+
+    /**
+     * Creates a DRAFT whose document is an uploaded PDF (Round 11 item 5): the file is the original,
+     * with its own checksum, and is never rewritten. {@code SIGNABLE_DOCUMENTS} CREATE.
+     */
+    @PostMapping(value = "/upload", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    @RequiresPermission(resource = RESOURCE, operation = CREATE)
+    public ResponseEntity<SignableDocumentDto> upload(
+            @RequestParam Long projectId, @RequestParam Long documentTypeId,
+            @RequestParam(required = false) String title, @RequestPart("file") MultipartFile file) {
+        return ResponseEntity.ok(documentService.createFromUpload(projectId, documentTypeId, title, file));
     }
 
     /**
@@ -366,8 +451,16 @@ public class SignableDocumentController {
     public ResponseEntity<SignableDocumentDto> signTablet(
             @PathVariable Long id,
             @RequestPart("file") MultipartFile file,
-            @RequestParam(name = "signatureId", required = false) Long signatureId) {
-        return ResponseEntity.ok(signatureService.completeViaTablet(id, file, signatureId));
+            @RequestParam(name = "signatureId", required = false) Long signatureId,
+            @RequestParam(name = "page", required = false) Integer page,
+            @RequestParam(name = "x", required = false) Double x,
+            @RequestParam(name = "y", required = false) Double y,
+            @RequestParam(name = "width", required = false) Double width) {
+        // Round 11 item 5: the signer may place the initials; all four values or none.
+        com.foremen.service.document.pdf.PdfSignatureStamper.Placement placement =
+                page == null || x == null || y == null || width == null ? null
+                        : new com.foremen.service.document.pdf.PdfSignatureStamper.Placement(page, x, y, width);
+        return ResponseEntity.ok(signatureService.completeViaTablet(id, file, signatureId, placement));
     }
 
     /**

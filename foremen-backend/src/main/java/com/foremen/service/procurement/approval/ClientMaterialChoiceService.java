@@ -36,6 +36,8 @@ import com.foremen.dao.model.VatRateEntity;
 import com.foremen.exception.ForemenApiException;
 import com.foremen.service.EstimateService;
 import com.foremen.service.estimate.EstimateAssignmentService;
+import com.foremen.service.procurement.ProjectVatDefaults;
+import com.foremen.service.procurement.ShopPriceMath;
 import com.foremen.service.procurement.access.ProcurementProjectAccess;
 import com.foremen.service.procurement.position.PositionLifecycleService;
 import com.foremen.service.procurement.position.PositionTransitionPolicy;
@@ -190,7 +192,8 @@ public class ClientMaterialChoiceService {
         p.setSalePrice(clientSalePrice(material));
         p.setPlannedPurchasePrice(material.getPurchasePrice());
         p.setPurchaseVatRate(vatRate(new BigDecimal("23")));
-        p.setSaleVatRate(vatRate(new BigDecimal("8")));
+        // FOR-11-02 Round 8 #1: the sale VAT of a client addition is the project VAT, not a literal 8 %.
+        p.setSaleVatRate(ProjectVatDefaults.saleVatRate(project, vatRateDao.findAll()));
         PurchasePositionEntity saved = positionDao.save(p);
         events.publishEvent(new ClientMaterialAddedEvent(project.getId(), saved.getId(), label(material)));
         return new ApplyResult(Mode.ADD, "POSITION", saved.getId());
@@ -234,9 +237,11 @@ public class ClientMaterialChoiceService {
     }
 
     /**
-     * Client sale price of a chosen material: the catalog retail price, or, for a material the client imported with
-     * the AI search (no retail price, e2e N12), the shop price the client saw. Without it the position could not go
-     * into a proforma ({@code error.proforma.position.noSalePrice}).
+     * Client sale price of a chosen material, always NET (FOR-11-00 R7.4, Round 8 #1): the catalog retail net, or, for
+     * a material the client imported with the AI search (no retail net, e2e N12), the purchase net (the shop gross
+     * without the 23 % shop VAT, stored at import), or the net of a stored shop gross. The client view adds the sale
+     * VAT of the position on top. Without a price the position could not go into a proforma
+     * ({@code error.proforma.position.noSalePrice}).
      */
     static BigDecimal clientSalePrice(FinishingMaterialEntity material) {
         BigDecimal retail = material.getRetailNet();
@@ -244,7 +249,11 @@ public class ClientMaterialChoiceService {
             return retail;
         }
         BigDecimal shop = material.getPurchasePrice();
-        return shop != null && shop.signum() > 0 ? shop : retail;
+        if (shop != null && shop.signum() > 0) {
+            return shop;
+        }
+        BigDecimal gross = material.getRetailGross();
+        return gross != null && gross.signum() > 0 ? ShopPriceMath.netFromShopGross(gross) : retail;
     }
 
     /**

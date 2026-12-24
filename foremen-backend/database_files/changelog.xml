@@ -1168,4 +1168,13 @@
     <include file="database_files/changesets/438-create-client-proforma-line-purchases.xml"/>
     <include file="database_files/changesets/439-client-proforma-lines-kind-nullable-position.xml"/>
     <include file="database_files/changesets/440-purchase-positions-awaiting-party.xml"/>
+    <include file="database_files/changesets/441-signable-documents-data-source-users.xml"/>
+    <include file="database_files/changesets/442-document-versions.xml"/>
+    <include file="database_files/changesets/443-document-content-checks.xml"/>
+    <include file="database_files/changesets/448-purchase-positions-analog-search-staff.xml"/>
+    <include file="database_files/changesets/455-external-order-payment-due-date-status.xml"/>
+    <include file="database_files/changesets/456-create-external-order-installments.xml"/>
+    <include file="database_files/changesets/457-bank-transactions-system-source-external-order-cash.xml"/>
+    <include file="database_files/changesets/452-grant-buyer-position-approvals-update.xml"/>
+    <include file="database_files/changesets/453-purchase-positions-parent-position.xml"/>
 </databaseChangeLog>
