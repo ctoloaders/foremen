@@ -229,7 +229,8 @@ public class ClientPaymentService {
             return List.of();
         }
         return linkDao.findProformaPaymentsByClientProformaId(p.getProforma().getId()).stream()
-                .map(l -> new ClientPaymentDto.PaymentSummary(l.getId(), l.getTransaction().getBookingDate(),
+                .map(l -> new ClientPaymentDto.PaymentSummary(l.getId(), l.getTransaction().getId(),
+                        l.getTransaction().getBookingDate(),
                         l.getAmount(), l.getTransaction().getTitle()))
                 .toList();
     }

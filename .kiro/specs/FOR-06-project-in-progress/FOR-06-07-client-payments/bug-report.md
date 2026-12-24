@@ -65,3 +65,40 @@ Screen: client payments schedule form (`/projects/3/clientPayments`, generator a
 ## Round 3 - validation results (2026-12-24)
 - 1: PASS. Without an end date the contract strategy shows the project-dates error. With start 26.10.2026 and end 26.02.2027 the "Według umowy (10/40/45/5)" strategy is preselected and creates 4 tranches 6 994,45 / 27 977,80 / 31 475,03 / 3 497,23 PLN dated 17.10.2026, 31.10.2026, 29.12.2026, 01.03.2027. The first date comes from the request start date, because the project has no signed contract.
 - 2: PASS. "Udziały ręcznie" shows 4 tranches for that period, blocks submit at 99.5% ("Procenty muszą sumować się do 100") and creates the schedule at 100%.
+
+## Round 4 (2026-12-24)
+Screen: client payments tab (`/projects/36/clientPayments`). Reported from the DevTools browser on dev.
+- [x] 7. The "Transakcje" block starts collapsed, shows the number of transactions, and expands on click
+  - Triage: observed, `TransactionsList` (`[data-testid="payments-transactions"]`) always renders the record-manual form and the full list under the `h3`. Expected, a collapsed header "Transakcje (N)" by default; a click expands the form and the list. Layer: frontend. Suspect: `features/client-payments/schedule/components/TransactionsList.tsx`, `payments.transactions.title` keys in `pl.json` / `ru.json`. The count comes from `useScheduleTransactions` (`transactions.length`), so the list query must run while collapsed.
+  - _Requirements: FOR-06-07 R5.7, R8.4_
+  - _Depends on: none_
+- [x] 8. A draft proforma row gets "Delete" and "Issue proforma" buttons
+  - Triage: observed, the actions cell of `ClientPaymentsTable` (9th column, `div.flex.justify-end`) shows PDF, Mark payment and Open only. A draft has no way to be deleted or issued from this table; delete and issue exist only in the Proformas tab (`ProformaRowActions`) and through `useProformaFlow`. Expected, on a row with `kind = MATERIALS` and `storedStatus = DRAFT`: a Delete button (confirm dialog) and an Issue button (issue dialog), shown by the same role rules as `canIssueProforma` and the delete rule of `DocumentActions`. Layer: frontend, plus a readable error. Suspect: `ClientPaymentsTable.tsx`, `ClientPaymentsTab.tsx` (mount `useProformaFlow` dialogs), `lib/proformasTab.ts`.
+  - Recorded call: `POST /api/client-payments/24/issue` returned 409 `error.proforma.companyProfile.incomplete` ("Uzupełnij dane firmy (w tym rachunek bankowy)"). That is a missing company profile (bank account) on dev, not a defect of the endpoint. The issue action must show this message as a clear error with a link to the company settings, not as a generic toast. Check that the key is mapped in `resolvePaymentsError` / `IssueProformaDialog`.
+  - _Requirements: FOR-06-07 (proforma list), FOR-11-07b R7.2, R16_
+  - _Depends on: none_
+- [x] 9. The payment note links to the matching bank transactions
+  - Triage: observed, the drawer shows the note as plain text (`[data-testid="client-payment-note"]`, for example "ZAL2026/05/12 | ZAL2026/05/8 KRG2026/05/1 do zero") and the ledger payments table lists date, amount and title with no navigation. Expected, from the note and from each ledger payment row the user can jump to the bank ledger entry that produced it. Layer: both. The `ClientPaymentLedgerPayment` DTO has `linkId`, `bookingDate`, `amount`, `title` and no bank transaction id, so the backend must add the transaction id (and for a cash payment the cash entry id). Frontend: a link to `/company/bank-transactions` with the transaction highlighted (query parameter, same pattern as the `?payment=` deep link). Suspect: `ClientPaymentDto.PaymentSummary`, its mapper, `ClientPaymentDrawer.tsx`, `BankTransactionsPage` deep-link support. The meaning of the note text (which proforma numbers it lists) needs confirming with the user before the note itself becomes a link.
+  - _Requirements: FOR-06-07 (payment drawer), FOR-07-04 (ledger)_
+  - _Depends on: none_
+- [x] 10. Add a "Download proforma" button on an issued proforma, for staff and for the client
+  - Triage: observed, the drawer opens the PDF in a new tab through `ClientPaymentPdfButton` (inline, no file name, bottom of the drawer). The report points at the top right of the drawer (`#radix-«rbu»`, 44x27), where there is no download control. Expected, a clearly placed "Download" button on an issued proforma that saves the file with the proforma number as the name, for admin staff in the drawer and for the client on the client payments view. Layer: both. The staff endpoint `GET /api/client-payments/{id}/pdf` returns `Content-Disposition: inline`; a download needs the blob saved from the frontend (or an `attachment` variant). Check that the client projection exposes the PDF (`ClientPaymentClientDto`) and whether the client may call the endpoint under `CLIENT_PAYMENTS` READ; if not, add a client-scoped endpoint. Suspect: `ClientPaymentDrawer.tsx`, `ClientPaymentPdfButton.tsx`, `ClientPaymentCards.tsx`, `ClientPaymentController.pdf`, the client payment controller.
+  - Confirm with the user whether "download" means saving the file, or the existing open-in-tab button moved to the header.
+  - _Requirements: FOR-06-07 (proforma PDF), FOR-11-06 R2.3_
+  - _Depends on: none_
+- [~] V4. Validate Round 4 in the browser
+  - On `/projects/36/clientPayments`: the Transakcje block is collapsed with a count and opens on click; a draft row has Delete and Issue; an issue with an incomplete company profile shows the readable message; the note and ledger rows open the bank ledger; an issued proforma downloads as a file for staff and for the client.
+  - _Depends on: 7, 8, 9, 10_
+## Parallel execution plan (waves) - Round 4
+- **Wave 1:** 7, 9, 10 - different files (7: `TransactionsList`; 9 and 10: drawer plus backend DTOs and controller). 9 and 10 both edit `ClientPaymentDrawer.tsx`, so run them one after the other.
+- **Wave 2:** 8 - edits `ClientPaymentsTable.tsx` and `ClientPaymentsTab.tsx`, independent of 7, 9, 10, but kept after them to avoid locale-file conflicts.
+- **Wave 3:** V4.
+
+## Round 4 - validation results (2026-12-24)
+
+Checked in the browser on the local stack, project 2.
+- 7: PASS. "Transakcje (0)" is collapsed; a click shows the record form (and the list when there are transactions).
+- 8: PASS for the buttons. The draft proforma row 1395 shows "Wystaw proformę" and a delete button; delete opens the confirm dialog; the issued row 1394 shows neither. Issue succeeded locally because the local company profile is complete (draft 1395 is now issued in the local DB). The incomplete-profile message is now kept inside the issue dialog (`issue-proforma-error`); that path was not triggered locally and has no test, so it stays to check on dev.
+- 9: PASS. The ledger payments table of proforma 1377 links each bank payment to `/company/bank-transactions?transactionId=956` (one link per payment, `PaymentSummary.transactionId` added). The note stays plain text, as agreed. Opening the ledger page from the link was not exercised.
+- 10: PASS. The existing PDF button moved to the drawer header (`client-payment-header-pdf`). The client view already has its own PDF button (`ClientPaymentCards`), unchanged.
+- V4 stays `[~]`: dev check of the incomplete-company-profile error and the client view are open.

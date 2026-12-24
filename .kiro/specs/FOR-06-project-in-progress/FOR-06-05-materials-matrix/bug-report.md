@@ -18,3 +18,22 @@ Screen URL: https://dev.foremen.eu/projects/5/materialsMatrix
 
 - **Wave 1:** 1 — extra rows in the read model and the matrix. Starts after the FOR-06-04 link is saved.
 - **Wave 2:** V1 — browser validation, depends on 1.
+
+## Round 2 (2026-12-24)
+
+Screen URL: https://dev.foremen.eu/projects/32/materialsMatrix
+
+- [ ] 12. Temporarily hide the "Materiały" tab
+  - Triage: observed, `workspace-tab-materialsMatrix` is shown to every user with `PURCHASES` READ on an `ACTIVE` or `COMPLETED` project. Expected, the tab is not shown for now and can be switched back on without code changes to the panel. Layer: frontend. Suspect: `features/project-workspace/workspaceTabs.ts` (entry `materialsMatrix`), `config/feature-flags.ts`.
+  - Fix plan: reuse the existing build-time flag mechanism of `marginMatrix` (`featureFlag` on the tab entry). Add `projectMaterialsMatrix` (on only when `VITE_FEATURE_PROJECT_MATERIALS_MATRIX === "true"`) and set it on the tab. The panel, the backend read model and the dashboard widgets stay untouched. A direct URL `/projects/{id}/materialsMatrix` then falls back like any unavailable tab. Tests: the workspace tab tests that list the execution tabs get the flag off by default.
+  - _Requirements: FOR-06-05 R6 (tab surface)_
+  - _Depends on: none_
+- [ ] V2. Validate Round 2 in the browser
+  - On `/projects/32`: the "Materiały" tab is gone from the tab bar; the other execution tabs are unchanged; opening `/projects/32/materialsMatrix` does not render the matrix.
+  - _Depends on: 12_
+
+## Parallel execution plan (waves) — Round 2
+
+- **Wave 1:** 12.
+- **Wave 2:** V2.
+

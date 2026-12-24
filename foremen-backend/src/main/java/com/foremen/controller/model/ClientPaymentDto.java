@@ -112,9 +112,11 @@ public record ClientPaymentDto(
     }
 
     /**
-     * FOR-11-03 (R23.3, R24.5): one bank-ledger payment applied to the proforma, STAFF detail only. Carries no
+     * FOR-11-03 (R23.3, R24.5): one bank-ledger payment applied to the proforma, STAFF detail only. {@code transactionId} lets the UI open
+     * the ledger entry (one proforma can be paid by several entries). Carries no
      * counterparty name, account or IBAN. Filled on the by-id read; empty on list reads.
      */
-    public record PaymentSummary(Long linkId, LocalDate bookingDate, BigDecimal amount, String title) {
+    public record PaymentSummary(Long linkId, Long transactionId, LocalDate bookingDate, BigDecimal amount,
+            String title) {
     }
 }

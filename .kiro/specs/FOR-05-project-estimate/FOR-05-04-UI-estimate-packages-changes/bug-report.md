@@ -49,3 +49,23 @@ Screen URL: https://dev.foremen.eu/assortment
 - **Wave 1:** 5 — package works tab, seed and estimate effect (to be split into its own spec).
 - **Wave 2:** V2 — browser validation.
 
+## Round 3 (2026-12-24)
+
+Screen URL: https://dev.foremen.eu/projects/4/estimate
+
+- [~] 11. After the user explicitly changes the package, the applied-package badge and the package price do not update
+  - Triage: observed, `[data-testid="estimate-package-applied-badge"]` still shows "Pakiet zastosowany: Lux (PRESTIGE)" after the user picks and applies another package, and the package price in the summary block keeps the old value. Expected, badge name and package price follow the newly applied package at once (after Apply, and after Save if the apply is staged). Layer: frontend first, backend if the summary is stale after save. Suspect: `EstimateHeader.tsx` (`PackageSummaryBlock` reads `matrix.packageSummary.packageCode`, which the staged `APPLY_PACKAGE` preview overlay may not rewrite), `EstimateTab.tsx` (`selectedPackageCode` vs `matrix.appliedPackageCode`), the estimate query invalidation after save, `EstimateAssignmentService.syncProjectPackageFlag` and the package price from FOR-05-16 (`EstimatePackagePricing`). Needs reproduction on project 4 to see whether the server returns the old `packageSummary` after Apply or the client keeps a cached one.
+  - _Requirements: FOR-05-04-UI package apply, FOR-05-16 R4.3_
+  - _Depends on: none_
+- [~] V3. Validate Round 3 in the browser
+  - On `/projects/4/estimate`: apply a different package; the badge shows the new package name and the price block shows the new package price, before and after a reload.
+  - _Depends on: 11_
+
+## Parallel execution plan (waves) — Round 3
+
+- **Wave 1:** 11.
+- **Wave 2:** V3.
+
+## Round 3 - validation results (2026-12-24)
+
+- 11: root cause found in the backend. The staged-set preview (`EstimateAssignmentService.doAssemblePreview`) replays the edits but never moved the estimate's `appliedPackageCode` and the project's package flag, so `packageSummary` (badge name and package price) kept the saved package until Save. The preview now applies the same package sync as Save inside its rollback-only transaction. Evidence: new integration test `previewShowsStagedPackageWithoutPersisting` (preview shows the new package, nothing persisted); `EstimateAssignmentServiceIntegrationTest` 59/59. Not yet checked in the browser (no local project with two packages at hand), so the item stays `[~]`. Check on dev: apply another package on `/projects/4/estimate`, the badge and price change before Save and after reload.

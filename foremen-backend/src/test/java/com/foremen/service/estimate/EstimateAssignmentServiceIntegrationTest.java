@@ -2455,6 +2455,24 @@ class EstimateAssignmentServiceIntegrationTest {
         });
     }
     @Test
+    @DisplayName("Bug round 3 #11: the staged preview already shows the package being applied (badge and "
+            + "price block) and persists nothing")
+    void previewShowsStagedPackageWithoutPersisting() {
+        MergeFixture f = createMergeFixture();
+        EstimateMatrixDto preview = assignmentService.previewStagedEdits(f.projectId, List.of(
+                EstimateAssignmentService.StagedEdit.assign(f.workItemId, f.smallRoomId, f.packageCode),
+                EstimateAssignmentService.StagedEdit.mergePackageMaterials(f.packageCode)), true);
+        assertThat(preview.appliedPackageCode()).isEqualTo(f.packageCode);
+        assertThat(preview.packageSummary().applied()).isTrue();
+        assertThat(preview.packageSummary().packageCode()).isEqualTo(f.packageCode);
+        tx().executeWithoutResult(status -> {
+            com.foremen.dao.model.ProjectEntity project = projectDao.findById(f.projectId).orElseThrow();
+            assertThat(project.isPackageApplied()).as("preview persists nothing").isFalse();
+            assertThat(estimateDao.findByProjectId(f.projectId).orElseThrow().getAppliedPackageCode()).isNull();
+        });
+    }
+
+    @Test
     @DisplayName("A1 merge: applying a package water-fills the package finishing total across the "
             + "consuming rooms — a fully-covered room gets ONE package line (= its need, no extra), a "
             + "partially-covered room gets a package line (= alloc) + an extra line (= need - alloc)")

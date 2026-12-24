@@ -803,6 +803,13 @@ public class EstimateAssignmentService
             // Batch-load every referenced work's consumptions ONCE for the whole replay so the
             // per-cell doAssign -> seedMaterialLines does not re-query per (work, room) (perf N+1).
             replayStagedEdits(estimate, projectId, stagedEdits);
+            // The preview must show the package the staged set applies (badge, package price), exactly as the
+            // batched Save will leave it. Rolled back below, so nothing is persisted.
+            String stagedPackageCode = latestAppliedPackageCode(stagedEdits);
+            if (stagedPackageCode != null) {
+                estimate.setAppliedPackageCode(stagedPackageCode.isEmpty() ? null : stagedPackageCode);
+                syncProjectPackageFlag(estimate, stagedPackageCode);
+            }
         }
         entityManager.flush(); // materialize ids/collections for a faithful assembly
         EstimateMatrixDto preview = estimateMatrixAssembler.assemble(estimate, projectId, editable);

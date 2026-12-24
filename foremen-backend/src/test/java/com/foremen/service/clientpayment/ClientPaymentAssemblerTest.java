@@ -159,7 +159,7 @@ class ClientPaymentAssemblerTest {
     @Test
     void staffProformaBlockCarriesLedgerPaymentsAndClientDtoDoesNot() {
         List<ClientPaymentDto.PaymentSummary> payments = List.of(new ClientPaymentDto.PaymentSummary(
-                42L, java.time.LocalDate.of(2026, 2, 3), new java.math.BigDecimal("40.00"), "Proforma PF/1"));
+                42L, 77L, java.time.LocalDate.of(2026, 2, 3), new java.math.BigDecimal("40.00"), "Proforma PF/1"));
         ClientPaymentDto dto = (ClientPaymentDto) ClientPaymentAssembler.build(materials(ProformaStatus.ISSUED),
                 ClientPaymentVisibility.ALL, TODAY, List.of(line()), COMPANY_IBAN, payments);
         assertThat(dto.proforma().payments()).containsExactlyElementsOf(payments);
