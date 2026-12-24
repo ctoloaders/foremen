@@ -39,6 +39,9 @@ public class PositionApprovalNotificationEmitter {
     static final String TYPE_SUGGESTION_RECEIVED = "notification.position.suggestionReceived";
     static final String TYPE_DECIDED_ON_BEHALF = "notification.position.decidedOnBehalf";
 
+    static final String TYPE_CLIENT_CONFIRMED = "notification.position.clientConfirmed";
+    static final String TYPE_CLIENT_DECLINED = "notification.position.clientDeclined";
+    static final String TYPE_CLIENT_RESENT = "notification.position.clientResent";
     static final String CLIENT_ROLE = "CLIENT";
     static final String MANAGER_ROLE = "MANAGER";
     static final String BUYER_ROLE = "BUYER";
@@ -94,6 +97,10 @@ public class PositionApprovalNotificationEmitter {
                     () -> members(event.projectId(), MANAGER_ROLE), event.actorUserId());
             case REJECTED -> emit(event.projectId(), TYPE_REJECTED, link,
                     () -> members(event.projectId(), MANAGER_ROLE), event.actorUserId());
+            case CONFIRMED -> emit(event.projectId(), TYPE_CLIENT_CONFIRMED, link,
+                    () -> members(event.projectId(), CLIENT_ROLE), event.actorUserId());
+            case DECLINED -> emit(event.projectId(), TYPE_CLIENT_DECLINED, link,
+                    () -> members(event.projectId(), CLIENT_ROLE), event.actorUserId());
             case CLIENT_OWN -> emit(event.projectId(), TYPE_CLIENT_OWN, link, () -> {
                 Set<Long> ids = members(event.projectId(), MANAGER_ROLE);
                 ids.addAll(buyers(event.positionId()));
@@ -102,6 +109,14 @@ public class PositionApprovalNotificationEmitter {
         }
     }
 
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onClientAdditionResent(ClientAdditionResentEvent event) {
+        if (event == null || event.projectId() == null) {
+            return;
+        }
+        emit(event.projectId(), TYPE_CLIENT_RESENT, positionLink(event.projectId(), event.positionId()),
+                () -> members(event.projectId(), MANAGER_ROLE), event.actorUserId());
+    }
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onSuggestion(PositionSuggestionEvent event) {
         if (event == null || event.projectId() == null) {

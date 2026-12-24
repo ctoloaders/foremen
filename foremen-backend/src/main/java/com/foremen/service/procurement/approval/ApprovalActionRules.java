@@ -3,6 +3,7 @@ package com.foremen.service.procurement.approval;
 import java.util.EnumSet;
 import java.util.Set;
 
+import com.foremen.dao.model.AwaitingParty;
 import com.foremen.dao.model.PositionStatus;
 import com.foremen.dao.model.SourcingPath;
 import com.foremen.service.procurement.position.PositionPriceVisibility.Audience;
@@ -59,6 +60,18 @@ public final class ApprovalActionRules {
         return result;
     }
 
+    /** FOR-11-02 Round 7: the base actions plus confirm / decline while the manager is the awaited party. */
+    public static Set<StaffAction> staffActions(Audience audience, String roleCode, SourcingPath path,
+                                                PositionStatus status, ApprovalRoundKind openRoundKind,
+                                                int openSuggestions, AwaitingParty awaitingParty) {
+        Set<StaffAction> result = staffActions(audience, roleCode, path, status, openRoundKind, openSuggestions);
+        if (awaitingParty == AwaitingParty.MANAGER && audience == Audience.STAFF_FULL
+                && roleCode != null && STAFF_WRITE_ROLES.contains(roleCode)) {
+            result.add(StaffAction.CONFIRM_ADDITION);
+            result.add(StaffAction.DECLINE_ADDITION);
+        }
+        return result;
+    }
     public static Set<StaffAction> staffActions(Audience audience, String roleCode, SourcingPath path,
                                                 PositionStatus status, ApprovalRoundKind openRoundKind,
                                                 int openSuggestions) {

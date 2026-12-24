@@ -252,6 +252,22 @@ public class SignableDocumentController {
     }
 
     /**
+     * A signer switches the method of their own pending signature (scan, tablet or Zaufany Profil).
+     * {@code SIGNABLE_DOCUMENTS} UPDATE; authorized as a SIGN on the caller's own record.
+     */
+    @PutMapping("/{id}/signatures/{signatureId}/method")
+    @RequiresPermission(resource = RESOURCE, operation = UPDATE)
+    public ResponseEntity<SignableDocumentDto> changeMethod(
+            @PathVariable Long id, @PathVariable Long signatureId,
+            @RequestBody ChangeMethodRequest request) {
+        return ResponseEntity.ok(signatureService.changeOwnMethod(
+                id, signatureId, request == null ? null : request.method()));
+    }
+
+    /** Body of {@code PUT /{id}/signatures/{signatureId}/method}. */
+    public record ChangeMethodRequest(com.foremen.dao.model.SignatureMethod method) { }
+
+    /**
      * Completes a Podpis Zaufany signature: the signer signs the document on gov.pl and uploads the
      * signed file (PDF) as evidence. {@code SIGNABLE_DOCUMENTS} UPDATE.
      */

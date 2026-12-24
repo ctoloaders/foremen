@@ -132,6 +132,15 @@ public class PurchasePositionEntity extends BaseEntity implements com.foremen.se
     @Column(name = "origin", nullable = false, length = 16)
     private PositionOrigin origin = PositionOrigin.ESTIMATE;
 
+    /** FOR-11-02 Round 7: who has to confirm this position; null when nothing is awaited. */
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    @Column(name = "awaiting_party", length = 16)
+    private AwaitingParty awaitingParty;
+
+    /** The manager's reason when a client addition was declined; shown to the client until sent again. */
+    @Column(name = "awaiting_note", length = 1000)
+    private String awaitingNote;
+
     @Column(name = "client_unpaid", nullable = false)
     private boolean clientUnpaid;
 

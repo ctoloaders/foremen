@@ -64,6 +64,11 @@ public class PositionLifecycleService {
 
         String before = positionService.serializeEntity(position);
         position.setStatus(target);
+        if (target != PositionStatus.PROPOSED) {
+            // FOR-11-02 Round 7: nobody is awaited once the position leaves the negotiation.
+            position.setAwaitingParty(null);
+            position.setAwaitingNote(null);
+        }
         PurchasePositionEntity saved = positionService.getDao().save(position);
         positionService.getEntityManager().flush();
         positionService.saveAuditWithSnapshot(before, saved, "UPDATE");

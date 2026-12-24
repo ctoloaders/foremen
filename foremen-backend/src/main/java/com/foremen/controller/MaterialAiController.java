@@ -10,6 +10,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.foremen.config.security.RequiresPermission;
 import com.foremen.dao.model.AnalogSearchSnapshot;
+import com.foremen.exception.ForemenApiException;
+import com.foremen.service.procurement.access.ProcurementProjectAccess;
 import com.foremen.service.procurement.approval.PositionApprovalService;
 import com.foremen.service.procurement.ProjectMaterialAiService;
 import com.foremen.service.procurement.ProjectMaterialAiService.Imported;
@@ -25,12 +27,15 @@ public class MaterialAiController {
     private final ProjectMaterialAiService service;
     private final PositionApprovalService approvalService;
     private final com.foremen.service.procurement.AnalogSearchJobs jobs;
+    private final ProcurementProjectAccess projectAccess;
 
     public MaterialAiController(ProjectMaterialAiService service, PositionApprovalService approvalService,
-                                com.foremen.service.procurement.AnalogSearchJobs jobs) {
+                                com.foremen.service.procurement.AnalogSearchJobs jobs,
+                                ProcurementProjectAccess projectAccess) {
         this.service = service;
         this.approvalService = approvalService;
         this.jobs = jobs;
+        this.projectAccess = projectAccess;
     }
 
     /**
@@ -80,6 +85,7 @@ public class MaterialAiController {
     @PostMapping("/import-client")
     @RequiresPermission(resource = "POSITION_APPROVALS", operation = "APPROVE")
     public ResponseEntity<Imported> importForClient(@RequestBody ImportRequest request) {
+        assertProjectAccess(request.projectId());
         return ResponseEntity.ok(service.importUrl(request.projectId(), request.url()));
     }
 
@@ -103,6 +109,54 @@ public class MaterialAiController {
         return ResponseEntity.ok(service.importPage(request.projectId(), request.url(), request.html()));
     }
 
+    /**
+     * FOR-11-02 R7 #1: the client's counterparts of {@code /import-file}, {@code /import-page} and the typed-fields
+     * import. The client holds {@code APPROVE}, not {@code UPDATE}, so these check the project membership.
+     */
+    @PostMapping(value = "/import-file-client", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    @RequiresPermission(resource = "POSITION_APPROVALS", operation = "APPROVE")
+    public ResponseEntity<Imported> importFileForClient(@RequestParam Long projectId,
+            @RequestParam("file") org.springframework.web.multipart.MultipartFile file,
+            @RequestParam(required = false) String url) throws java.io.IOException {
+        assertProjectAccess(projectId);
+        return ResponseEntity.ok(service.importFile(projectId, file.getOriginalFilename(), file.getContentType(),
+                file.getBytes(), url));
+    }
+    @PostMapping("/import-page-client")
+    @RequiresPermission(resource = "POSITION_APPROVALS", operation = "APPROVE")
+    public ResponseEntity<Imported> importPageForClient(@RequestBody PageRequest request) {
+        assertProjectAccess(request.projectId());
+        return ResponseEntity.ok(service.importPage(request.projectId(), request.url(), request.html()));
+    }
+    /** A material from typed fields, nothing is fetched (price by hand). */
+    @PostMapping("/import-manual")
+    @RequiresPermission(resource = "POSITION_APPROVALS", operation = "APPROVE")
+    public ResponseEntity<Imported> importManual(@RequestBody ManualRequest request) {
+        assertProjectAccess(request.projectId());
+        return ResponseEntity.ok(service.importManual(request.projectId(), request.url(), request.model(),
+                request.sellerName(), request.price()));
+    }
+    private void assertProjectAccess(Long projectId) {
+        org.springframework.security.core.Authentication auth =
+                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || projectId == null) {
+            throw new ForemenApiException(org.springframework.http.HttpStatus.NOT_FOUND, "error.entity.not.found",
+                    projectId);
+        }
+        for (org.springframework.security.core.GrantedAuthority ga : auth.getAuthorities()) {
+            if ("ROLE_ADMIN".equals(ga.getAuthority())) {
+                return;
+            }
+        }
+        if (!(auth.getPrincipal() instanceof Long userId)
+                || !projectAccess.allowedProjectIds(userId).contains(projectId)) {
+            throw new ForemenApiException(org.springframework.http.HttpStatus.NOT_FOUND, "error.entity.not.found",
+                    projectId);
+        }
+    }
+    public record ManualRequest(Long projectId, String url, String model, String sellerName,
+                                java.math.BigDecimal price) {
+    }
     public record PageRequest(Long projectId, String url, String html) {
     }
 

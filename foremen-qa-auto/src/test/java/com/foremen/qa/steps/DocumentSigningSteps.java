@@ -506,4 +506,144 @@ public class DocumentSigningSteps {
         assertThat(reloaded).as("the filled field persists").isNotNull();
         assertThat(reloaded.value()).as("the saved gap value persists").isEqualTo(value);
     }
+
+    // --- Round 10 leaf 4: the client signs with every method (API + UI) ---------------------------
+
+    private static FilePayload pdfPayload() {
+        byte[] pdf = ("%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n"
+                + "2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n"
+                + "3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 10 10]>>endobj\n"
+                + "trailer<</Root 1 0 R>>\n%%EOF\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        return new FilePayload("signed-pz.pdf", "application/pdf", pdf);
+    }
+
+    private DocumentSigningApiHelper.Sig clientPendingSignature() {
+        signApi().loginClientViaOtp(clientUser.email());
+        DocumentSigningApiHelper.Sig sig = signApi().getDocument(lastDocumentId).firstPending();
+        assertThat(sig).as("the client has a PENDING signature on document %s", lastDocumentId).isNotNull();
+        return sig;
+    }
+
+    @Then("the client's pending signature is assigned by role only")
+    public void theClientsPendingSignatureIsAssignedByRoleOnly() {
+        signApi().loginAdmin();
+        DocumentSigningApiHelper.Sig sig = signApi().getDocument(lastDocumentId).firstPending();
+        assertThat(sig).as("a PENDING signature exists").isNotNull();
+        assertThat(sig.signerUserId()).as("signer_user_id is null for a role-only assignment").isNull();
+        assertThat(sig.signerRole()).as("signer_role").isEqualTo("CLIENT");
+    }
+
+    @Then("the client's pending signature has method {string}")
+    public void theClientsPendingSignatureHasMethod(String method) {
+        signApi().loginAdmin();
+        DocumentSigningApiHelper.Sig sig = signApi().getDocument(lastDocumentId).firstPending();
+        assertThat(sig).as("a PENDING signature exists").isNotNull();
+        assertThat(sig.method()).as("signature method").isEqualTo(method);
+    }
+
+    @When("the client changes own signature method to {string}")
+    public void theClientChangesOwnSignatureMethodTo(String method) {
+        DocumentSigningApiHelper.Sig sig = clientPendingSignature();
+        lastStatus = signApi().changeOwnMethod(lastDocumentId, sig.id(), method);
+    }
+
+    @When("the client signs via Podpis Zaufany upload")
+    public void theClientSignsViaPodpisZaufanyUpload() {
+        signApi().loginClientViaOtp(clientUser.email());
+        lastStatus = signApi().signViaPz(lastDocumentId, pdfPayload());
+    }
+
+    @When("the client attempts to edit the signer set")
+    public void theClientAttemptsToEditTheSignerSet() {
+        DocumentSigningApiHelper.Sig sig = clientPendingSignature();
+        lastStatus = signApi().editSignersRemove(lastDocumentId, sig.id());
+    }
+
+    @Then("the document is SIGNED with every signature signed")
+    public void theDocumentIsSignedWithEverySignatureSigned() {
+        signApi().loginAdmin();
+        Doc doc = signApi().getDocument(lastDocumentId);
+        assertThat(doc.status()).as("document %s status", lastDocumentId).isEqualTo("SIGNED");
+        assertThat(doc.allSigned()).as("allSigned").isTrue();
+        assertThat(doc.signatures()).as("signatures").isNotEmpty()
+                .allMatch(sg -> "SIGNED".equals(sg.status()));
+    }
+
+    @Given("the signing client is signed in to the browser via OTP")
+    public void theSigningClientIsSignedInToTheBrowserViaOtp() {
+        Page pg = page();
+        pg.navigate(com.foremen.qa.support.TestConfig.frontendUrl() + "/login");
+        pg.evaluate("() => { try { localStorage.removeItem('foremen-access-token');"
+                + " localStorage.removeItem('foremen-refresh-token');"
+                + " localStorage.setItem('foremen-locale', 'ru'); } catch (e) {} }");
+        com.foremen.qa.pages.OtpLoginPage otp = new com.foremen.qa.pages.OtpLoginPage(pg);
+        otp.open();
+        com.foremen.qa.fixtures.OtpFixture fx = new com.foremen.qa.fixtures.OtpFixture();
+        String before = fx.latestCode(clientUser.email());
+        otp.requestCodeFor(clientUser.email());
+        String code = null;
+        for (int i = 0; i < 40; i++) {
+            code = fx.latestCode(clientUser.email());
+            if (code != null && !code.equals(before)) {
+                break;
+            }
+            pg.waitForTimeout(250);
+        }
+        assertThat(code).as("OTP code for %s", clientUser.email()).isNotNull();
+        otp.enterCode(code);
+        pg.waitForURL(u -> !u.contains(com.foremen.qa.pages.OtpLoginPage.ROUTE));
+        new com.foremen.qa.pages.AppShell(pg).waitUntilRendered();
+    }
+
+    @When("the client opens the seeded document in the browser")
+    public void theClientOpensTheSeededDocumentInTheBrowser() {
+        tab().open(requireProjectId()).waitUntilRendered();
+        tab().openDocument(lastDocumentId);
+        detail().waitUntilRendered();
+    }
+
+    @Then("the browser shows the {string} signing action")
+    public void theBrowserShowsTheSigningAction(String action) {
+        detail().waitForAction(action);
+        assertThat(detail().isActionVisible(action)).as("action-%s is visible", action).isTrue();
+    }
+
+    @Then("the Podpis Zaufany link opens gov.pl in a new tab safely")
+    public void thePodpisZaufanyLinkOpensGovPlSafely() {
+        assertThat(detail().actionAttr("action-pz-open-gov", "target")).isEqualTo("_blank");
+        assertThat(detail().actionAttr("action-pz-open-gov", "rel")).contains("noopener").contains("noreferrer");
+        assertThat(detail().actionAttr("action-pz-open-gov", "href")).contains("gov.pl");
+    }
+
+    @When("the client picks the method option {int} in the method selector")
+    public void theClientPicksTheMethodOption(int index) {
+        com.microsoft.playwright.Response r = page().waitForResponse(
+                resp -> resp.url().contains("/signatures/") && resp.url().endsWith("/method")
+                        && "PUT".equalsIgnoreCase(resp.request().method()),
+                () -> detail().pickMethodByIndex(index));
+        lastStatus = r.status();
+    }
+
+    @When("the client signs through the scan dialog in the browser")
+    public void theClientSignsThroughTheScanDialog() {
+        FilePayload png = pngPayload();
+        lastStatus = detail().signViaScanDialog(png.name, png.mimeType, png.buffer);
+    }
+
+    @When("the client signs through the Podpis Zaufany dialog in the browser")
+    public void theClientSignsThroughThePzDialog() {
+        FilePayload pdf = pdfPayload();
+        lastStatus = detail().signViaPzDialog(pdf.name, pdf.buffer);
+    }
+
+    @When("the client signs through the tablet dialog in the browser")
+    public void theClientSignsThroughTheTabletDialog() {
+        lastStatus = detail().signViaTabletDialog();
+    }
+
+    @Then("the browser shows the {string} action no longer")
+    public void theBrowserShowsTheActionNoLonger(String action) {
+        detail().waitActionGone(action);
+        assertThat(detail().isActionVisible(action)).as("action-%s is gone after signing", action).isFalse();
+    }
 }

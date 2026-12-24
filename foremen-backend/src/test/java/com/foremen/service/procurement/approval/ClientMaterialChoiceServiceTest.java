@@ -104,7 +104,7 @@ class ClientMaterialChoiceServiceTest {
     }
 
     @Test
-    @DisplayName("ADD creates an AGREED / ACCEPTED / CLIENT_AI position and publishes the event")
+    @DisplayName("ADD creates an AGREED / PROPOSED / CLIENT_AI position awaiting the manager and publishes the event")
     void addCreatesClientAiPosition() {
         ClientMaterialChoiceService.ApplyResult result =
                 service.apply(MATERIAL_ID, new ApplyCommand(Mode.ADD, null, new BigDecimal("4")));
@@ -113,7 +113,8 @@ class ClientMaterialChoiceServiceTest {
         verify(positionDao).save(captor.capture());
         PurchasePositionEntity p = captor.getValue();
         assertThat(p.getOrigin()).isEqualTo(PositionOrigin.CLIENT_AI);
-        assertThat(p.getStatus()).isEqualTo(PositionStatus.ACCEPTED);
+        assertThat(p.getStatus()).isEqualTo(PositionStatus.PROPOSED);
+        assertThat(p.getAwaitingParty()).isEqualTo(com.foremen.dao.model.AwaitingParty.MANAGER);
         assertThat(p.getSourcingPath()).isEqualTo(SourcingPath.AGREED);
         assertThat(p.getEstimateSourceKey()).as("the estimate sync never touches it").isNull();
         assertThat(p.getQuantity()).isEqualByComparingTo("4");
@@ -150,7 +151,9 @@ class ClientMaterialChoiceServiceTest {
         verify(variantService).replace(anyLong(), cmd.capture(), any());
         assertThat(cmd.getValue().materialId()).isEqualTo(MATERIAL_ID);
         assertThat(cmd.getValue().reason()).isEqualTo(VariantReason.CLIENT_CHOICE);
-        assertThat(position.getStatus()).isEqualTo(PositionStatus.ACCEPTED);
+        // Round 7 #3: the choice waits for the manager's confirmation instead of being accepted.
+        verify(lifecycle).transition(40L, PositionStatus.PROPOSED, PositionTransitionPolicy.Actor.SYSTEM);
+        assertThat(position.getAwaitingParty()).isEqualTo(com.foremen.dao.model.AwaitingParty.MANAGER);
         verify(events).publishEvent(any(ClientMaterialReplacedEvent.class));
     }
 
@@ -256,7 +259,7 @@ class ClientMaterialChoiceServiceTest {
     }
 
     @Test
-    @DisplayName("N3 + N4: a PACKAGE position takes the choice with no 409 and moves PLANNED -> ACCEPTED as the system")
+    @DisplayName("N3 + N4: a PACKAGE position takes the choice with no 409 and awaits the manager (stays PLANNED)")
     void packagePositionIsAcceptedByTheSystemEdge() {
         project.setStatus(ProjectStatus.ACTIVE);
         PurchasePositionEntity pkg = position(2L, "T:5:PKG", SourcingPath.PACKAGE, PositionStatus.PLANNED);
@@ -269,7 +272,9 @@ class ClientMaterialChoiceServiceTest {
         ArgumentCaptor<ReplaceCommand> cmd = ArgumentCaptor.forClass(ReplaceCommand.class);
         verify(variantService).replace(org.mockito.ArgumentMatchers.eq(2L), cmd.capture(), any());
         assertThat(cmd.getValue().salePrice()).as("a package position stays price-less").isEqualByComparingTo("0");
-        verify(lifecycle).transition(2L, PositionStatus.ACCEPTED, PositionTransitionPolicy.Actor.SYSTEM);
+        verify(lifecycle, never()).transition(anyLong(), any(), any());
+        assertThat(pkg.getStatus()).isEqualTo(PositionStatus.PLANNED);
+        assertThat(pkg.getAwaitingParty()).isEqualTo(com.foremen.dao.model.AwaitingParty.MANAGER);
     }
 
     @Test
@@ -282,8 +287,8 @@ class ClientMaterialChoiceServiceTest {
 
         verify(variantService).replace(org.mockito.ArgumentMatchers.eq(3L), any(),
                 org.mockito.ArgumentMatchers.eq(PositionTransitionPolicy.Actor.SYSTEM));
-        assertThat(accepted.getStatus()).isEqualTo(PositionStatus.ACCEPTED);
-        verify(lifecycle, never()).transition(anyLong(), any(), any());
+        verify(lifecycle).transition(3L, PositionStatus.PROPOSED, PositionTransitionPolicy.Actor.SYSTEM);
+        assertThat(accepted.getAwaitingParty()).isEqualTo(com.foremen.dao.model.AwaitingParty.MANAGER);
     }
 
     private EstimateLineRoomMaterialEntity row(long id, MaterialTypeEntity type) {

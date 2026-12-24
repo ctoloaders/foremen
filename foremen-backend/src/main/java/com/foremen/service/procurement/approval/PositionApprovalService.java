@@ -25,6 +25,7 @@ import com.foremen.dao.PositionApprovalRoundDao;
 import com.foremen.dao.ProjectMemberDao;
 import com.foremen.dao.PurchasePositionDao;
 import com.foremen.dao.model.AssignmentStatus;
+import com.foremen.dao.model.AwaitingParty;
 import com.foremen.dao.model.FinishingMaterialEntity;
 import com.foremen.dao.model.ProjectMemberEntity;
 import com.foremen.dao.model.SourcingPath;
@@ -79,6 +80,8 @@ public class PositionApprovalService implements ProjectScopedService<PositionApp
     public static final String ERROR_LINK_INVALID = "error.positionApproval.suggestion.linkInvalid";
     public static final String ERROR_CLIENT_OWN_NOT_ALLOWED = "error.positionApproval.clientOwn.notAllowed";
     public static final String ERROR_SAME_AS_CURRENT = "error.positionApproval.option.sameAsCurrent";
+    public static final String ERROR_NOT_AWAITING_MANAGER = "error.positionApproval.awaiting.notManager";
+    public static final String ERROR_NOT_AWAITING_CLIENT = "error.positionApproval.awaiting.notClient";
     public static final String CLIENT_ROLE_CODE = "CLIENT";
     static final int MAX_TEXT = 1000;
     static final String ENTITY_NOT_FOUND = "error.entity.not.found";
@@ -651,6 +654,7 @@ public class PositionApprovalService implements ProjectScopedService<PositionApp
         if (position.getStatus() == PositionStatus.ACCEPTED || position.getStatus() == PositionStatus.PLANNED) {
             lifecycleService.transition(position.getId(), PositionStatus.PROPOSED, Actor.SYSTEM);
         }
+        markAwaiting(position.getId(), AwaitingParty.CLIENT);
         setDeadline(position, cmd.decisionDeadline());
         if (notify) {
             events.publishEvent(new PositionAnalogProposedEvent(position.getProject().getId(), position.getId()));
@@ -672,6 +676,82 @@ public class PositionApprovalService implements ProjectScopedService<PositionApp
         saveRoundChange(round);
     }
 
+    // --- Round 7: confirmation of the other side ---
+    /**
+     * FOR-11-02 Round 7 #3: the manager takes a client's own addition / replacement into work. Legal only while the
+     * manager is awaited: {@code PROPOSED} (or a {@code PACKAGE} position in {@code PLANNED}) becomes
+     * {@code ACCEPTED}, nobody is awaited any more.
+     */
+    @Transactional
+    public void confirmClientAddition(Long positionId) {
+        PurchasePositionEntity position = loadAwaitingManager(positionId);
+        Long projectId = position.getProject().getId();
+        // The manager's own open round, if the client chose over it, is closed by the confirmation.
+        roundDao.findOpenByPositionId(position.getId(), ApprovalRoundStatus.OPEN).ifPresent(open -> {
+            open.setStatus(ApprovalRoundStatus.SUPERSEDED);
+            saveRoundChange(open);
+        });
+        clearDeadline(position);
+        lifecycleService.transition(position.getId(), PositionStatus.ACCEPTED, Actor.SYSTEM);
+        events.publishEvent(new PositionDecisionEvent(projectId, position.getId(),
+                PositionDecisionEvent.Outcome.CONFIRMED, false, currentUserIdOrNull()));
+    }
+    /**
+     * The manager returns a client addition. The position stays where it is, the client is awaited and sees the
+     * mandatory reason; the client may send it again until the position is deleted.
+     */
+    @Transactional
+    public void declineClientAddition(Long positionId, String comment) {
+        String text = requiredComment(comment);
+        PurchasePositionEntity position = loadAwaitingManager(positionId);
+        String before = positionService.serializeEntity(position);
+        position.setAwaitingParty(AwaitingParty.CLIENT);
+        position.setAwaitingNote(text);
+        PurchasePositionEntity saved = positionDao.save(position);
+        positionService.saveAuditWithSnapshot(before, saved, "UPDATE");
+        events.publishEvent(new PositionDecisionEvent(position.getProject().getId(), position.getId(),
+                PositionDecisionEvent.Outcome.DECLINED, false, currentUserIdOrNull()));
+    }
+    /** The client sends a declined position to the manager again (any number of times). */
+    @Transactional
+    public void resendToManager(Long positionId, Decider decider) {
+        PurchasePositionEntity position = loadScoped(List.of(positionId)).get(0);
+        assertDecider(position, decider);
+        if (position.getAwaitingParty() != AwaitingParty.CLIENT || hasOpenRound(position.getId())) {
+            throw new ForemenApiException(HttpStatus.CONFLICT, ERROR_NOT_AWAITING_CLIENT);
+        }
+        String before = positionService.serializeEntity(position);
+        position.setAwaitingParty(AwaitingParty.MANAGER);
+        position.setAwaitingNote(null);
+        PurchasePositionEntity saved = positionDao.save(position);
+        positionService.saveAuditWithSnapshot(before, saved, "UPDATE");
+        events.publishEvent(new ClientAdditionResentEvent(position.getProject().getId(), position.getId(),
+                decider.userId()));
+    }
+    private PurchasePositionEntity loadAwaitingManager(Long positionId) {
+        PurchasePositionEntity position = loadScoped(List.of(positionId)).get(0);
+        if (position.getAwaitingParty() != AwaitingParty.MANAGER) {
+            throw new ForemenApiException(HttpStatus.CONFLICT, ERROR_NOT_AWAITING_MANAGER);
+        }
+        return position;
+    }
+    /** Sets who is awaited on a position (audited); no-op when it already is that party. */
+    private void markAwaiting(Long positionId, AwaitingParty party) {
+        PurchasePositionEntity position = positionDao.findById(positionId).orElse(null);
+        if (position == null || position.getAwaitingParty() == party) {
+            return;
+        }
+        String before = positionService.serializeEntity(position);
+        position.setAwaitingParty(party);
+        position.setAwaitingNote(null);
+        PurchasePositionEntity saved = positionDao.save(position);
+        positionService.saveAuditWithSnapshot(before, saved, "UPDATE");
+    }
+    private static Long currentUserIdOrNull() {
+        org.springframework.security.core.Authentication auth =
+                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getPrincipal() instanceof Long id ? id : null;
+    }
     // --- Withdraw (R13.1) ---
 
     /** Staff withdraws an open PROPOSAL / ANALOG / PACKAGE_CHOICE round and restores the previous stage. */
@@ -956,6 +1036,7 @@ public class PositionApprovalService implements ProjectScopedService<PositionApp
             positionService.saveAuditWithSnapshot(before, saved, "UPDATE");
         }
         lifecycleService.transition(p.getId(), PositionStatus.PROPOSED, Actor.SYSTEM);
+        markAwaiting(p.getId(), AwaitingParty.CLIENT);
     }
 
     /** The client side may no longer act on an accepted position; staff on behalf still may. */

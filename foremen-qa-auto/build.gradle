@@ -289,6 +289,22 @@ tasks.register('featureTestForQaAuto0507b', Test) {
     }
 }
 
+// Alias for the FOR-05-08 Round 10 "sign with every method" slice (@signing-methods inside FOR-QA-AUTO-08).
+tasks.register('featureTestForQaAuto08Methods', Test) {
+    group = 'verification'
+    description = 'Runs the @detailed @FOR-QA-AUTO-08 @signing-methods slice.'
+    useJUnitPlatform()
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    def tags = System.getProperty('QA_TAGS', System.getenv('QA_TAGS') ?: '@detailed and @FOR-QA-AUTO-08 and @signing-methods')
+    systemProperty 'cucumber.filter.tags', tags
+    systemProperty 'cucumber.execution.enabled', 'true'
+    systemProperties System.getProperties().findAll { k, v -> k.toString().startsWith('QA_') || k.toString().startsWith('FOREMEN_') }
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+        showStandardStreams = true
+    }
+}
 // Sub-sliced alias for the FOR-QA-AUTO-11 project-readiness UI slice (FOR-05-11). Pins the
 // '@detailed and @FOR-QA-AUTO-11' tag so the slice runs alone; -DQA_TAGS is only an override.
 tasks.register('featureTestForQaAuto11', Test) {

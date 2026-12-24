@@ -45,7 +45,7 @@ public class ClientMaterialNotificationEmitter {
             return;
         }
         emit(event.projectId(), TYPE_ADDED, Map.of("material", nz(event.material())),
-                "/projects/" + event.projectId() + "/procurement?position=" + event.positionId());
+                "/projects/" + event.projectId() + "/positionApprovals?position=" + event.positionId());
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
@@ -55,7 +55,7 @@ public class ClientMaterialNotificationEmitter {
         }
         String link = "LINE".equals(event.targetKind())
                 ? "/projects/" + event.projectId() + "/estimate?line=" + event.targetId()
-                : "/projects/" + event.projectId() + "/procurement?position=" + event.targetId();
+                : "/projects/" + event.projectId() + "/positionApprovals?position=" + event.targetId();
         emit(event.projectId(), TYPE_REPLACED,
                 Map.of("oldMaterial", nz(event.oldMaterial()), "newMaterial", nz(event.newMaterial())), link);
     }

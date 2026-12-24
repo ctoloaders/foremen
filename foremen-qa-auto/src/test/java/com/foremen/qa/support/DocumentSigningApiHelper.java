@@ -143,6 +143,25 @@ public final class DocumentSigningApiHelper implements AutoCloseable {
     public int signViaScan(long documentId, FilePayload file) {
         return multipart("/api/signable-documents/" + documentId + "/sign", file);
     }
+    public int signViaPz(long documentId, FilePayload file) {
+        return multipart("/api/signable-documents/" + documentId + "/sign-pz", file);
+    }
+
+    /** PUT /api/signable-documents/{id}/signatures/{signatureId}/method as the current bearer. */
+    public int changeOwnMethod(long documentId, long signatureId, String method) {
+        return request.put("/api/signable-documents/" + documentId + "/signatures/" + signatureId + "/method",
+                auth().setData(Map.of("method", method))).status();
+    }
+
+    /** PUT /api/signable-documents/{id}/signers: remove one pending signature (a signer-set edit). */
+    public int editSignersRemove(long documentId, long signatureId) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("add", List.of());
+        body.put("removeSignatureIds", List.of(signatureId));
+        body.put("changes", List.of());
+        return request.put("/api/signable-documents/" + documentId + "/signers", auth().setData(body)).status();
+    }
+
     public int signViaTablet(long documentId, FilePayload file) {
         return multipart("/api/signable-documents/" + documentId + "/sign-tablet", file);
     }

@@ -43,3 +43,19 @@ Screen: `http://localhost:3000/projects/9617/marginMatrix`
 On `/projects/9617/marginMatrix`, work "Zabezpieczenie na czas prac…" shows plan cost 240.00 and fact cost 396.00 while every approved report has a null seniority snapshot.
 
 Setting `seniority_pct_at_approval = 0.10` on report 310 only raised that report's derived cost from 132 to 144 (10% of the 120 base) and the work fact cost from 396 to 408. Plan cost stayed 240. The snapshot was set back to null, and the matrix returned to 396. Reports approved earlier stay without the bonus.
+
+## Round 3 (2026-12-23)
+Screen URL: https://app.foremen.eu/projects/3 (project page tab strip; execution tab `/projects/3/marginMatrix`). Reported from the client call.
+- [x] 1. Temporarily disable the "Marża" tab on the project page
+  - Triage: observed, `WORKSPACE_TABS` declares `marginMatrix` (execution) and `margins` (design) unconditionally, and `resolveDesignSelectorTabs` filters by permission only and ignores `visibleFor`, so hiding only one entry still leaks the tab into the execution-stage design selector. Expected, no margin tab anywhere on the project page, a direct URL falls back to the default visible tab, and one switch turns it back on. Layer: frontend. Suspect: `features/project-workspace/workspaceTabs.ts`, `state/resolveWorkspaceTabs.ts`, `state/resolveDesignSelectorTabs.ts`, `types.ts`, new `config/feature-flags.ts`, `vite-env.d.ts`.
+  - Fix plan: `FEATURE_FLAGS.projectMargin` read from `VITE_FEATURE_PROJECT_MARGIN` (default `false`). Add `featureFlag` to the tab contract, set it on `margins` and `marginMatrix`, and apply one shared `isTabEnabled(tab, project)` (flag plus `visibleFor`) in both resolvers. `resolveActiveTab` then resolves a hidden tab URL to the default tab. Keep `MarginsTab`, `MarginMatrixPanel`, the `MARGIN_MATRIX` resource, the backend margin endpoints and margin calculation untouched. Check that no seeded dashboard widget links to a hidden tab (`dashboard-widgets/lib/builder.ts`) and skip disabled tabs in link generation. The same flag hides the design `margins` tab owned by FOR-05-06 (see its Round 1); this leaf adds the flag and the shared predicate.
+  - _Requirements: FOR-06-06 (margin matrix tab visibility)_
+  - _Depends on: none_
+- [x] V3. Validate Round 3 in the browser
+  - On a project in each stage: no margin tab in the strip or the design selector; `/projects/<id>/marginMatrix` and `/margins` open the default tab; every other tab still shows. With `VITE_FEATURE_PROJECT_MARGIN=true` the tabs return.
+  - _Depends on: 1_
+## Parallel execution plan (waves) - Round 3
+- **Wave 1:** 1.
+- **Wave 2:** V3.
+## Round 3 - validation results (2026-12-24)
+- 1: PASS. ACTIVE project 2 as ADMIN: no "Marża" tab in the strip or in the "Projektowanie" selector; `/projects/2/marginMatrix` and `/projects/2/margins` open the default tab. The flag-on case is covered by `isTabEnabled.test.ts` (vitest sets `VITE_FEATURE_PROJECT_MARGIN=true` for the existing resolver tests).

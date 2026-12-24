@@ -7,5 +7,5 @@ package com.foremen.service.procurement.approval;
 public record PositionDecisionEvent(Long projectId, Long positionId, Outcome outcome, boolean onBehalf,
                                     Long actorUserId) {
 
-    public enum Outcome { ACCEPTED, REJECTED, CLIENT_OWN }
+    public enum Outcome { ACCEPTED, REJECTED, CLIENT_OWN, CONFIRMED, DECLINED }
 }

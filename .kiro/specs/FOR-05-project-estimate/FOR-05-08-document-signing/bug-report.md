@@ -398,3 +398,41 @@ User decisions: keep three methods (scan, tablet, Podpis Zaufany) and explain ho
 - 2 (wrong file): root cause found. The preview showed the template merged on the fly, but the frozen PDF was built from the stored body, which nobody ever generated, so the PDF held only the title. `requestSignatures` now merges the template into the body before freezing, and a DRAFT can be downloaded as a PDF (`GET /{id}/draft-pdf`, 200 application/pdf, not stored). Freezing could not be run locally (object storage credentials), so the PDF after "send to signing" is not verified.
 - 3 and 4 (manager sign button, methods): done in code. The method pickers offer scan, tablet and Podpis Zaufany. PZ is now a three-step dialog: download the PDF, open gov.pl to sign it, upload the signed PDF (`POST /{id}/sign-pz`); a legacy ONLINE row is signed the same way. Not clicked through in the browser.
 - V9 stays open.
+
+## Round 10 (2026-12-23)
+Screen URL: https://app.foremen.eu/projects/3/documentSigning (document detail `/projects/3/documentSigning/<id>`). Reported from the client call.
+Decisions from the user: "PF" is the Polish Zaufany Profil, the same method as ZP (`PODPIS_GOV_PL`; a legacy `ONLINE` row is handled the same way). There is no separate PF method. The self-service methods stay scan (`PRINT`), tablet (`TABLET_INITIALS`) and Zaufany Profil.
+- [x] 1. The signer can change the signing method to any available one
+  - Triage: observed, the method is set only by the executor through `PUT /{id}/signers` (`EditSignersDialog`), which `SigningAuthorizationGuard` denies to a CLIENT (`DocumentAction.EDIT_SIGNERS`). Expected, a signer with an own pending signature switches it to scan, tablet or Zaufany Profil and the action bar re-renders for the new method. Layer: both. Suspect: `SignatureService`, `SignableDocumentController`, `SigningAuthorizationGuard`, `DocumentActionBar.tsx`.
+  - Fix plan: new `SignatureService.changeOwnMethod` and `PUT /api/signable-documents/{id}/signatures/{signatureId}/method` (`SIGNABLE_DOCUMENTS` UPDATE, authorized as `DocumentAction.SIGN` with `targetsOwn`). Only the caller's own `PENDING` row (`ownPendingSignatures`, by user or by role) is accepted; allowed targets `PRINT`, `PODPIS_GOV_PL`, `TABLET_INITIALS`; `ONLINE` returns 422 `error.document.method.notSelectable`. The `providerRef` is cleared; no re-freeze, `contentHash` and status unchanged; audit entry written. Frontend: new `ChangeMethodControl` (select) in the action bar, API function and mutation hook, PL/RU keys. `EDIT_SIGNERS` stays executor-only.
+  - _Requirements: FOR-05-08 (signing, signature methods)_
+  - _Depends on: none_
+- [x] 2. For Zaufany Profil, give a link to the matching gov.pl section, opened in a new tab
+  - Triage: observed, the gov.pl link exists only inside `PzSignDialog`, reached after pressing the sign button. Expected, a visible link next to the sign button, `target="_blank" rel="noopener noreferrer"`. Layer: frontend. Suspect: `DocumentActionBar.tsx`, `PzSignDialog.tsx`.
+  - Fix plan: render `<a data-testid="action-pz-open-gov" href={PZ_SIGN_URL} target="_blank" rel="noopener noreferrer">` in the bar for an own pending `PODPIS_GOV_PL` / `ONLINE` signature. The three-step dialog stays.
+  - _Requirements: FOR-05-08 (signing, Podpis Zaufany)_
+  - _Depends on: 1 (same component and locale files)_
+- [x] 3. For Zaufany Profil and scan, the signer can upload the signed document and mark it signed
+  - Triage: observed, `DocumentActionBar.ownPendingSignature` requires `signerUserId === currentUser.id`, while the backend (`ownPendingSignatures`) also accepts a signature with no user whose `signerRole` equals the caller's project role. A client signer chosen by role sees no scan or upload button. Expected, the signer sees the scan upload (`POST /{id}/sign`) and the signed-file upload (`POST /{id}/sign-pz`) and the document becomes `SIGNED` for that party. Layer: frontend, plus a backend fix if the client grant is missing. Suspect: `DocumentActionBar.tsx`, `ScanUpload`, `PzSignDialog`, `SIGNABLE_DOCUMENTS` grants for CLIENT.
+  - Fix plan: replace the user-id test with a helper that mirrors `ownPendingSignatures` (user match, or no user and role match; project role from the `members` already passed, fall back to `user.roleCode` for CLIENT). Label the `sign-pz` upload "signed file". Reproduce with a client account first; if the client lacks `SIGNABLE_DOCUMENTS` UPDATE, add the grant in a seed changeset (registered last, idempotent).
+  - _Requirements: FOR-05-08 (signing, scan, Podpis Zaufany)_
+  - _Depends on: none_
+- [x] 4. Validate that the client can sign a document with every available method
+  - Triage: observed, `foremen-qa-auto` has `signViaScan` only (`DocumentSigningSteps`). `sign-pz`, `sign-tablet`, the method change and a role-resolved signer have no E2E check, so it is unknown whether the client completes each method. Expected, one scenario per method (scan, Zaufany Profil, tablet) plus the method change, API and UI, each ending in `SIGNED`. Any failure these expose is in scope. Layer: tests, with fixes where they fail. Suspect: `foremen-qa-auto` `DocumentSigningSteps`, a new slice (use the automate-spec skill).
+  - _Requirements: FOR-05-08 (signing, all methods)_
+  - _Depends on: 1, 2, 3_
+- [x] V10. Validate Round 10 in the browser
+  - As a client on `/projects/<id>/documentSigning/<id>`: change the method between scan, tablet and Zaufany Profil; the gov.pl link opens a new tab; upload a signed PDF for Zaufany Profil and for scan and reach `SIGNED`; repeat with a signer chosen by role only. As a manager the executor flow and `EditSignersDialog` still work, and a client still gets 403 on `PUT /{id}/signers`.
+  - _Depends on: 1, 2, 3, 4_
+## Parallel execution plan (waves) - Round 10
+- **Wave 1 (parallel):** 1 (backend endpoint, new control), 3 (own-signature helper) - 1 adds a file and a hook, 3 edits the bar's own-signature logic.
+- **Wave 2:** 2 - edits `DocumentActionBar.tsx` and the locale files after 1 and 3 have landed.
+- **Wave 3:** 4 - the per-method tests need all fixes.
+- **Wave 4:** V10.
+## Round 10 - validation results (2026-12-24)
+Local Docker stack, project 2, test client `qa.bf.client@example.com` (OTP login), test manager `qa.bf.manager@example.com`.
+- 1: PASS after a fix found in the browser. The first `PUT .../signatures/{id}/method` returned 500 (`OutOfMemoryError`): the audit call serialized the whole `SignableDocumentEntity` graph. `changeOwnMethod` now writes a flat audit row for the signature (`{documentId, method}` before and after). Switching PRINT to Podpis Zaufany returns 200, the select shows the new method and the bar re-renders to "Podpisz Profilem Zaufanym".
+- 2: PASS. `action-pz-open-gov` links to gov.pl with `target="_blank" rel="noopener noreferrer"`.
+- 3: PASS. Podpis Zaufany upload (`sign-pz` 200), scan upload (`sign` 200) and a role-only signer (`signer_user_id` null, `signer_role` CLIENT) all reach `SIGNED`. Tablet initials (`sign-tablet` 200) also reach `SIGNED`. A client still gets 403 on `PUT /{id}/signers` and 404 on another signer's method.
+- 4: PASS. `foremen-qa-auto` slice `@FOR-QA-AUTO-08 @signing-methods` (`./gradlew featureTestForQaAuto08Methods`): 9 passed / 0 failed, twice in a row without cleanup (5 API, 4 UI).
+- Note: the local `invalid_rapt` GCS errors on upload came from a stale `.secrets/adc.json`; `scripts/refresh-adc.sh` fixed it. Not a code issue.

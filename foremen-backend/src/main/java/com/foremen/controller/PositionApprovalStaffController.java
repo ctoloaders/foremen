@@ -104,12 +104,14 @@ public class PositionApprovalStaffController {
             @RequestParam(name = "status", required = false) List<PositionStatus> status,
             @RequestParam(name = "overdue", required = false, defaultValue = "false") boolean overdue,
             @RequestParam(name = "blockNo", required = false) Integer blockNo,
-            @RequestParam(name = "sourcingPath", required = false) SourcingPath sourcingPath) {
+            @RequestParam(name = "sourcingPath", required = false) SourcingPath sourcingPath,
+            @RequestParam(name = "awaitingConfirmation", required = false, defaultValue = "false")
+            boolean awaitingConfirmation) {
         Audience audience = requireStaffAudience();
         assertProjectAccess(projectId);
         StaffApprovalFilter filter = new StaffApprovalFilter(
                 status == null || status.isEmpty() ? null : new LinkedHashSet<>(status), overdue, blockNo,
-                sourcingPath);
+                sourcingPath, awaitingConfirmation);
         StaffApprovalData data = queryService.loadStaffData(projectId, filter);
         return ResponseEntity.ok(assembler.assemble(data, audience, currentRoleCode(),
                 ApprovalDeadlinePolicy.today(clock), isPolish(), categoryStarts(projectId, data)));
@@ -245,6 +247,25 @@ public class PositionApprovalStaffController {
         return ResponseEntity.ok(BulkResultDto.of(bulkExecutor.withdraw(roundIds)));
     }
 
+    /** FOR-11-02 Round 7 #3: the manager takes the client's addition / choice into work. */
+    @PostMapping("/positions/{positionId}/confirm-client-addition")
+    @RequiresPermission(resource = RESOURCE, operation = UPDATE)
+    @Operation(summary = "Confirm a position the client added or chose")
+    public ResponseEntity<Void> confirmClientAddition(@PathVariable Long positionId) {
+        requireManagerRole();
+        approvalService.confirmClientAddition(positionId);
+        return ResponseEntity.noContent().build();
+    }
+    /** FOR-11-02 Round 7 #3: the manager returns the client's addition with a mandatory reason. */
+    @PostMapping("/positions/{positionId}/decline-client-addition")
+    @RequiresPermission(resource = RESOURCE, operation = UPDATE)
+    @Operation(summary = "Decline a position the client added or chose")
+    public ResponseEntity<Void> declineClientAddition(@PathVariable Long positionId,
+                                                      @Valid @RequestBody DeclineRequest request) {
+        requireManagerRole();
+        approvalService.declineClientAddition(positionId, request.note());
+        return ResponseEntity.noContent().build();
+    }
     @PostMapping("/positions/{positionId}/client-own-on-behalf")
     @RequiresPermission(resource = RESOURCE, operation = APPROVE)
     @Operation(summary = "Record 'client buys it themselves' on the client's behalf")
@@ -330,6 +351,11 @@ public class PositionApprovalStaffController {
         return audience;
     }
 
+    private void requireManagerRole() {
+        if (!ON_BEHALF_ROLES.contains(currentRoleCode())) {
+            throw new ForemenApiException(HttpStatus.FORBIDDEN, ERROR_ON_BEHALF_FORBIDDEN);
+        }
+    }
     private Decider onBehalfDecider() {
         if (!ON_BEHALF_ROLES.contains(currentRoleCode())) {
             throw new ForemenApiException(HttpStatus.FORBIDDEN, ERROR_ON_BEHALF_FORBIDDEN);

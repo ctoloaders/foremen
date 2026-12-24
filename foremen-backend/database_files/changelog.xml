@@ -1167,4 +1167,5 @@
     <include file="database_files/changesets/437-create-client-proforma-purchase-days.xml"/>
     <include file="database_files/changesets/438-create-client-proforma-line-purchases.xml"/>
     <include file="database_files/changesets/439-client-proforma-lines-kind-nullable-position.xml"/>
+    <include file="database_files/changesets/440-purchase-positions-awaiting-party.xml"/>
 </databaseChangeLog>

@@ -101,6 +101,8 @@ public class PaymentScheduleService
     /** 422 when publish is attempted with {@code Σ amountGross != basisGross} or zero tranches (R3.5, R4.2). */
     static final String SUM_MISMATCH_MESSAGE = "error.payment.schedule.sumMismatch";
 
+    /** 422 when the CONTRACT strategy is used on a project without start or end date (R3 #1). */
+    static final String PROJECT_DATES_REQUIRED_MESSAGE = "error.payment.generator.projectDatesRequired";
     /** 409 when un-publishing a schedule that already has a CONFIRMED allocated transaction (R4.4). */
     static final String CANNOT_UNPUBLISH_MESSAGE = "error.payment.schedule.cannotUnpublish";
 
@@ -362,6 +364,7 @@ public class PaymentScheduleService
             throw new ForemenApiException(HttpStatus.UNPROCESSABLE_ENTITY, NOTHING_TO_GENERATE_MESSAGE);
         }
 
+        in = expandContract(schedule, in);
         List<BigDecimal> parts = resolveParts(in);
         List<GeneratedTranche> generated = trancheGenerator.generate(
                 remainder,
@@ -574,6 +577,7 @@ public class PaymentScheduleService
     /** Regenerate the open set from the unpaid remainder via the pure generator (R6.1). */
     private void regenerateOpen(PaymentScheduleEntity schedule, List<PaymentTrancheEntity> open,
                                 BigDecimal remainder, GenerateRequest spec) {
+        spec = expandContract(schedule, spec);
         List<GeneratedTranche> generated = trancheGenerator.generate(
                 remainder, spec.strategy(), resolveParts(spec),
                 spec.startDate(), spec.periodicity(), spec.customDates());
@@ -725,6 +729,47 @@ public class PaymentScheduleService
         CurrencyEntity currency = estimate == null ? null : estimate.getCurrency();
         String code = currency == null ? null : currency.getCode();
         return code == null || code.isBlank() ? DEFAULT_CURRENCY : code;
+    }
+
+    /**
+     * FOR-06-07 bug-report R3 #1: turn a {@link GeneratorStrategy#CONTRACT} request into the
+     * {@code PERCENT} + {@code CUSTOM_DATES} request the pure generator understands, dated from the project
+     * dates and the signing date (signed contract document, else the request start date, else today).
+     * Other strategies pass through unchanged.
+     */
+    private GenerateRequest expandContract(PaymentScheduleEntity schedule, GenerateRequest in) {
+        if (in == null || in.strategy() != GeneratorStrategy.CONTRACT) {
+            return in;
+        }
+        ProjectEntity project = schedule.getProject();
+        if (project == null || project.getStartDate() == null || project.getEndDate() == null
+                || project.getEndDate().isBefore(project.getStartDate())) {
+            throw new ForemenApiException(HttpStatus.UNPROCESSABLE_ENTITY, PROJECT_DATES_REQUIRED_MESSAGE);
+        }
+        java.time.LocalDate signed = findContractSignedDate(project.getId());
+        if (signed == null) {
+            signed = in.startDate() != null ? in.startDate() : java.time.LocalDate.now();
+        }
+        return new GenerateRequest(GeneratorStrategy.PERCENT, null, ContractScheduleTemplate.SHARES,
+                project.getStartDate(), Periodicity.CUSTOM_DATES,
+                ContractScheduleTemplate.dates(signed, project.getStartDate(), project.getEndDate()));
+    }
+
+    /** The latest completed signature date of a signed contract document of the project, or null. */
+    private java.time.LocalDate findContractSignedDate(Long projectId) {
+        if (projectId == null) {
+            return null;
+        }
+        java.time.LocalDateTime at = entityManager.createQuery(
+                        "select max(s.signedAt) from DocumentSignatureEntity s "
+                                + "where s.document.project.id = :pid "
+                                + "and s.document.status = com.foremen.dao.model.DocumentStatus.SIGNED "
+                                + "and s.document.documentType.code like 'CONTRACT%' "
+                                + "and s.status = com.foremen.dao.model.SignatureStatus.SIGNED",
+                        java.time.LocalDateTime.class)
+                .setParameter("pid", projectId)
+                .getSingleResult();
+        return at == null ? null : at.toLocalDate();
     }
 
     /**

@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!-- FOR-11-02 Round 7 #2: who must confirm a position (MANAGER / CLIENT); null when nothing is awaited. No backfill. -->
+    <changeSet id="440-add-purchase-positions-awaiting-party" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="purchase_positions" columnName="awaiting_party"/></not>
+        </preConditions>
+        <addColumn tableName="purchase_positions">
+            <column name="awaiting_party" type="VARCHAR(16)"/>
+            <column name="awaiting_note" type="VARCHAR(1000)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="440-seed-message-template-notification.position.clientConfirmed" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM message_templates WHERE key = 'notification.position.clientConfirmed'</sqlCheck>
+        </preConditions>
+        <sql splitStatements="false">
+            INSERT INTO message_templates (key, text_ru, text_pl, allowed_params, whatsapp_sync, created_date, created_by)
+            SELECT 'notification.position.clientConfirmed', 'Менеджер подтвердил вашу позицию и взял её в работу', 'Menedżer potwierdził Twoją pozycję i przyjął ją do realizacji', '[]'::jsonb, TRUE, now(), 'liquibase'
+            WHERE NOT EXISTS (SELECT 1 FROM message_templates WHERE key = 'notification.position.clientConfirmed')
+        </sql>
+    </changeSet>
+    <changeSet id="440-seed-message-template-notification.position.clientDeclined" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM message_templates WHERE key = 'notification.position.clientDeclined'</sqlCheck>
+        </preConditions>
+        <sql splitStatements="false">
+            INSERT INTO message_templates (key, text_ru, text_pl, allowed_params, whatsapp_sync, created_date, created_by)
+            SELECT 'notification.position.clientDeclined', 'Менеджер вернул вашу позицию. Отправьте её снова или удалите', 'Menedżer zwrócił Twoją pozycję. Wyślij ją ponownie lub usuń', '[]'::jsonb, TRUE, now(), 'liquibase'
+            WHERE NOT EXISTS (SELECT 1 FROM message_templates WHERE key = 'notification.position.clientDeclined')
+        </sql>
+    </changeSet>
+    <changeSet id="440-seed-message-template-notification.position.clientResent" author="foremen">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM message_templates WHERE key = 'notification.position.clientResent'</sqlCheck>
+        </preConditions>
+        <sql splitStatements="false">
+            INSERT INTO message_templates (key, text_ru, text_pl, allowed_params, whatsapp_sync, created_date, created_by)
+            SELECT 'notification.position.clientResent', 'Клиент снова отправил позицию на подтверждение', 'Klient ponownie wysłał pozycję do potwierdzenia', '[]'::jsonb, TRUE, now(), 'liquibase'
+            WHERE NOT EXISTS (SELECT 1 FROM message_templates WHERE key = 'notification.position.clientResent')
+        </sql>
+    </changeSet>
+    <!-- The client's addition now waits for the manager: refresh the two seeded texts, only where nobody edited them. -->
+    <changeSet id="440-update-client-added-template" author="foremen">
+        <sql splitStatements="false">
+            UPDATE message_templates SET text_ru = 'Клиент отправил материал на подтверждение: {{material}}', text_pl = 'Klient wysłał materiał do potwierdzenia: {{material}}'
+            WHERE key = 'notification.position.clientAdded' AND text_ru = 'Клиент добавил согласованный материал: {{material}}'
+        </sql>
+    </changeSet>
+    <changeSet id="440-update-client-replaced-template" author="foremen">
+        <sql splitStatements="false">
+            UPDATE message_templates SET text_ru = 'Клиент выбрал замену {{oldMaterial}} на {{newMaterial}}, ждёт подтверждения', text_pl = 'Klient wybrał zamianę {{oldMaterial}} na {{newMaterial}}, czeka na potwierdzenie'
+            WHERE key = 'notification.position.clientReplaced' AND text_ru = 'Клиент заменил {{oldMaterial}} на {{newMaterial}}'
+        </sql>
+    </changeSet>
+</databaseChangeLog>

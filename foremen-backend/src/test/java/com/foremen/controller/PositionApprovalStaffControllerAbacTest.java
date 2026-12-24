@@ -108,7 +108,8 @@ class PositionApprovalStaffControllerAbacTest {
                 Map.entry("send", "CREATE"), Map.entry("sendChoice", "CREATE"),
                 Map.entry("proposeAnalog", "CREATE"),
                 Map.entry("withdraw", "UPDATE"), Map.entry("changeDeadline", "UPDATE"),
-                Map.entry("declineSuggestion", "UPDATE"),
+                Map.entry("declineSuggestion", "UPDATE"), Map.entry("acceptSuggestion", "APPROVE"),
+                Map.entry("confirmClientAddition", "UPDATE"), Map.entry("declineClientAddition", "UPDATE"),
                 Map.entry("decideOnBehalf", "APPROVE"), Map.entry("decideOnBehalfBulk", "APPROVE"),
                 Map.entry("withdrawBulk", "UPDATE"), Map.entry("clientOwnOnBehalf", "APPROVE"));
         int handlers = 0;

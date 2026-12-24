@@ -41,6 +41,7 @@ public class ApprovalQueryService {
      */
     private static final String VISIBLE = "(" + HAS_ROUND
             + " OR p.origin = com.foremen.dao.model.PositionOrigin.CLIENT_AI"
+            + " OR p.awaitingParty IS NOT NULL"
             + " OR (p.estimateSourceKey IS NOT NULL AND p.addedByBuyer = false AND p.status NOT IN ("
             + "com.foremen.dao.model.PositionStatus.PLANNED, com.foremen.dao.model.PositionStatus.PROPOSED, "
             + "com.foremen.dao.model.PositionStatus.CANCELLED)))";
@@ -142,7 +143,7 @@ public class ApprovalQueryService {
                 + item("id") + ", " + item("model") + ", " + item("sku") + ", "
                 + "CASE WHEN am.id IS NOT NULL THEN amp.nameRU ELSE pmp.nameRU END, "
                 + "CASE WHEN am.id IS NOT NULL THEN amp.namePL ELSE pmp.namePL END, "
-                + item("link") + ", " + item("photo") + ", eft.id, eft.nameRU, eft.namePL) "
+                + item("link") + ", " + item("photo") + ", eft.id, eft.nameRU, eft.namePL, p.awaitingParty, p.awaitingNote) "
                 + "FROM PurchasePositionEntity p JOIN p.unit u LEFT JOIN p.plannedMaterial pm "
                 + "LEFT JOIN p.estimateReference er LEFT JOIN er.finishingType eft "
                 + "LEFT JOIN pm.producer pmp LEFT JOIN p.actualMaterial am LEFT JOIN am.producer amp "

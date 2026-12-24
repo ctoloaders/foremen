@@ -5,6 +5,8 @@ import com.foremen.controller.model.client.ClientItemDto;
 import com.foremen.controller.model.client.ClientMoneyDto;
 import com.foremen.controller.model.client.ClientOptionDto;
 import com.foremen.controller.model.client.ClientRoundDto;
+import com.foremen.dao.model.AwaitingParty;
+import com.foremen.dao.model.PositionStatus;
 import com.foremen.service.image.ImageStorage;
 import com.foremen.service.procurement.position.PositionMoney;
 import com.foremen.service.procurement.position.PositionPriceVisibility;
@@ -67,6 +69,9 @@ public class ClientViewAssembler {
                 && ApprovalDeadlinePolicy.isOverdue(open.status(), open.decisionDeadline(), today);
         Set<ClientAction> actions = ApprovalActionRules.clientActions(Audience.CLIENT, p.sourcingPath(),
                 p.status(), openKind);
+        if (p.awaitingParty() == AwaitingParty.CLIENT && open == null && p.status() != PositionStatus.ACCEPTED) {
+            actions.add(ClientAction.SEND_AGAIN);
+        }
         return new ClientApprovalPositionDto(p.positionId(), p.blockNo(),
                 new ClientItemDto(p.materialId(), p.model(), p.sku(), pl ? p.producerNamePl() : p.producerNameRu(),
                         p.link(), imageStorage.readableUrl(p.photo()), p.typeId(),
@@ -75,7 +80,7 @@ public class ClientViewAssembler {
                 ClientStatusMapper.map(p.status(), p.sourcingPath(), open != null),
                 p.sourcingPath(), money, deadline, overdue,
                 open == null ? null : round(open, p, optionsByRound, pl),
-                suggestions, history, actions);
+                suggestions, history, actions, p.awaitingParty(), p.awaitingNote());
     }
 
     private ClientRoundDto round(ClientRoundSource r, ClientPositionSource p,

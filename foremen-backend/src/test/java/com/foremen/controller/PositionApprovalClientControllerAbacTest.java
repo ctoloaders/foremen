@@ -112,7 +112,7 @@ class PositionApprovalClientControllerAbacTest {
             boolean read = Set.of("list", "summary", "position").contains(m.getName());
             assertThat(rp.operation()).as(m.getName()).isEqualTo(read ? "READ" : "APPROVE");
         }
-        assertThat(handlers).isEqualTo(9); // FOR-11-07b R26: + catalog, suggest-material
+        assertThat(handlers).isEqualTo(10); // FOR-11-07b R26: + catalog, suggest-material; Round 7: + send-again
     }
 
     @Test

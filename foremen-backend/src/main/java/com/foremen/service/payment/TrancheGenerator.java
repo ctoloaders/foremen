@@ -72,6 +72,8 @@ public class TrancheGenerator {
             case EQUAL -> equalAmounts(basisGross, partCount(parts));
             case PERCENT -> percentAmounts(basisGross, parts);
             case CUSTOM -> customAmounts(basisGross, parts);
+            // CONTRACT is expanded to PERCENT + CUSTOM_DATES by PaymentScheduleService before this call.
+            case CONTRACT -> throw invalid();
         };
 
         int n = amounts.size();

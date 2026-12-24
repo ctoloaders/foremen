@@ -41,7 +41,7 @@ class ClientMaterialNotificationEmitterTest {
 
         verify(notifications).create(eq(11L), eq("notification.position.clientAdded"),
                 eq(Map.<String, Object>of("material", "Tile X")), isNull(),
-                eq("/projects/5/procurement?position=77"));
+                eq("/projects/5/positionApprovals?position=77"));
         verify(notifications, never()).create(eq(12L), any(), any(), any(), any());
         verify(notifications, never()).create(eq(13L), any(), any(), any(), any());
     }

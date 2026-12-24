@@ -86,7 +86,7 @@ public class StaffViewAssembler {
                 money.plannedPurchasePrice(), p.quantity(), money.deliveryCostShare());
 
         Set<StaffAction> actions = ApprovalActionRules.staffActions(audience, roleCode, p.sourcingPath(),
-                p.status(), open == null ? null : open.kind(), suggestions.size());
+                p.status(), open == null ? null : open.kind(), suggestions.size(), p.awaitingParty());
         LocalDate deadline = open != null ? open.decisionDeadline() : p.decisionDeadline();
         boolean overdue = open != null
                 && ApprovalDeadlinePolicy.isOverdue(open.status(), open.decisionDeadline(), today);
@@ -107,7 +107,8 @@ public class StaffViewAssembler {
                 suggestions.stream().map(r -> round(r, p, data, pl)).toList(), history, actions,
                 imageStorage.readableUrl(p.photo()), name(p.typeNameRu(), p.typeNamePl(), pl),
                 p.fromEstimate(), p.estimateChanged(), p.estimateRemoved(), p.clientUnpaid(),
-                categoryStartByPosition.get(p.positionId()), p.typeId());
+                categoryStartByPosition.get(p.positionId()), p.typeId(), p.origin(), p.awaitingParty(),
+                p.awaitingNote());
     }
 
     private StaffRoundDto round(StaffRoundSource r, StaffPositionSource p, StaffApprovalData data, boolean pl) {

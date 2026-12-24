@@ -19,6 +19,7 @@ import com.foremen.dao.EstimateLineRoomMaterialDao;
 import com.foremen.dao.FinishingMaterialDao;
 import com.foremen.dao.PurchasePositionDao;
 import com.foremen.dao.VatRateDao;
+import com.foremen.dao.model.AwaitingParty;
 import com.foremen.dao.model.ConsumptionBranch;
 import com.foremen.dao.model.EstimateEntity;
 import com.foremen.dao.model.EstimateLineRoomMaterialEntity;
@@ -179,7 +180,9 @@ public class ClientMaterialChoiceService {
         p.setProject(project);
         p.setKind(PositionKind.FINISHING);
         p.setSourcingPath(SourcingPath.AGREED);
-        p.setStatus(PositionStatus.ACCEPTED);
+        // FOR-11-02 Round 7 #2: the client's addition waits for the manager's confirmation.
+        p.setStatus(PositionStatus.PROPOSED);
+        p.setAwaitingParty(AwaitingParty.MANAGER);
         p.setOrigin(PositionOrigin.CLIENT_AI);
         p.setPlannedMaterial(material);
         p.setQuantity(quantity);
@@ -262,16 +265,18 @@ public class ClientMaterialChoiceService {
                     pkg ? BigDecimal.ZERO : clientSalePrice(material), material.getPurchasePrice(),
                     VariantReason.CLIENT_CHOICE, null), PositionTransitionPolicy.Actor.SYSTEM);
         }
+        // FOR-11-02 Round 7 #3: the client's choice needs the manager's final confirmation. An AGREED position goes
+        // to PROPOSED, a PACKAGE position (no PROPOSED stage) back to PLANNED; the manager is the awaited party.
         PurchasePositionEntity fresh = positionDao.findById(position.getId()).orElse(position);
-        if (fresh.getStatus() == PositionStatus.ACCEPTED) {
-            return;
+        if (pkg && fresh.getStatus() == PositionStatus.ACCEPTED) {
+            lifecycleService.transition(fresh.getId(), PositionStatus.PLANNED, PositionTransitionPolicy.Actor.SYSTEM);
+        } else if (!pkg && fresh.getStatus() != PositionStatus.PROPOSED) {
+            lifecycleService.transition(fresh.getId(), PositionStatus.PROPOSED, PositionTransitionPolicy.Actor.SYSTEM);
         }
-        if (pkg) {
-            lifecycleService.transition(fresh.getId(), PositionStatus.ACCEPTED, PositionTransitionPolicy.Actor.SYSTEM);
-        } else {
-            fresh.setStatus(PositionStatus.ACCEPTED);
-            positionDao.save(fresh);
-        }
+        fresh = positionDao.findById(position.getId()).orElse(fresh);
+        fresh.setAwaitingParty(AwaitingParty.MANAGER);
+        fresh.setAwaitingNote(null);
+        positionDao.save(fresh);
     }
 
     /**

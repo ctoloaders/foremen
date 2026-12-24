@@ -166,4 +166,82 @@ public final class DocumentDetail {
                 () -> submit.first().click());
         return response.status();
     }
+
+    // ---- Round 10: sign with every method as the client ----
+
+    private Locator byTestId(String id) {
+        return page.locator("[data-testid=" + id + "]");
+    }
+
+    public void waitForAction(String action) {
+        byTestId("action-" + action).first()
+                .waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE));
+    }
+
+    public void waitActionGone(String action) {
+        byTestId("action-" + action).first()
+                .waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.HIDDEN));
+    }
+
+    public String actionAttr(String testId, String attr) {
+        return byTestId(testId).first().getAttribute(attr);
+    }
+
+    /** Opens the method selector and picks the option at {@code index} (PRINT=0, TABLET=1, PZ=2). */
+    public void pickMethodByIndex(int index) {
+        Locator select = byTestId("change-method-select");
+        select.first().waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE));
+        select.first().click();
+        Locator option = page.locator("[role=option]").nth(index);
+        option.waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE));
+        option.click();
+    }
+
+    public String methodSelectText() {
+        String t = byTestId("change-method-select").first().innerText();
+        return t == null ? "" : t.trim();
+    }
+
+    private int postAndWait(String suffix, Runnable click) {
+        Response response = page.waitForResponse(
+                r -> r.url().contains("/api/signable-documents/") && r.url().endsWith(suffix)
+                        && "POST".equalsIgnoreCase(r.request().method()),
+                click);
+        return response.status();
+    }
+
+    /** Scan dialog: pick the evidence file, press the submit button; returns the POST /sign status. */
+    public int signViaScanDialog(String name, String mime, byte[] bytes) {
+        byTestId("action-scan").first().click();
+        byTestId("scan-upload-input").first()
+                .setInputFiles(new com.microsoft.playwright.options.FilePayload(name, mime, bytes));
+        return postAndWait("/sign", () -> byTestId("scan-upload-submit").first().click());
+    }
+
+    /** PZ dialog: upload the signed PDF, press submit; returns the POST /sign-pz status. */
+    public int signViaPzDialog(String name, byte[] bytes) {
+        byTestId("action-pz").first().click();
+        byTestId("pz-sign-dialog").first()
+                .waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE));
+        page.locator("[data-testid=pz-sign-dialog] input[type=file]").first()
+                .setInputFiles(new com.microsoft.playwright.options.FilePayload(name, "application/pdf", bytes));
+        return postAndWait("/sign-pz", () -> byTestId("pz-submit").first().click());
+    }
+
+    /** Tablet dialog: draw a stroke on the canvas, save; returns the POST /sign-tablet status. */
+    public int signViaTabletDialog() {
+        byTestId("action-tablet").first().click();
+        Locator canvas = byTestId("tablet-parafka-canvas");
+        canvas.first().waitFor(new Locator.WaitForOptions().setState(WaitForSelectorState.VISIBLE));
+        com.microsoft.playwright.options.BoundingBox box = canvas.first().boundingBox();
+        double x = box.x + box.width * 0.2;
+        double y = box.y + box.height * 0.5;
+        page.mouse().move(x, y);
+        page.mouse().down();
+        for (int i = 1; i <= 12; i++) {
+            page.mouse().move(x + i * box.width * 0.05, y + ((i % 2 == 0) ? 15 : -15));
+        }
+        page.mouse().up();
+        return postAndWait("/sign-tablet", () -> byTestId("tablet-parafka-submit").first().click());
+    }
 }

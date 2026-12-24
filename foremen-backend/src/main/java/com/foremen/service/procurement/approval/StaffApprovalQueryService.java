@@ -29,7 +29,8 @@ public class StaffApprovalQueryService {
     private static final String HAS_ROUND = "EXISTS (SELECT 1 FROM PositionApprovalRoundEntity x "
             + "WHERE x.position = p)";
     /** R19.1: a position with a round, or a never-sent AGREED / PACKAGE position (state "not sent"). */
-    private static final String LISTED = "(" + HAS_ROUND + " OR p.sourcingPath IN ("
+    private static final String LISTED = "(" + HAS_ROUND + " OR p.origin = com.foremen.dao.model.PositionOrigin.CLIENT_AI"
+            + " OR p.awaitingParty IS NOT NULL OR p.sourcingPath IN ("
             + "com.foremen.dao.model.SourcingPath.AGREED, com.foremen.dao.model.SourcingPath.PACKAGE))";
     private static final String HAS_OPEN = "EXISTS (SELECT 1 FROM PositionApprovalRoundEntity o "
             + "WHERE o.position = p AND o.status = " + OPEN_STATUS + " AND o.kind <> " + SUGGESTION_KIND + ")";
@@ -86,6 +87,9 @@ public class StaffApprovalQueryService {
             where.add("p.status IN :statuses");
             params.put("statuses", f.statuses());
         }
+        if (f.awaitingConfirmation()) {
+            where.add("p.awaitingParty = com.foremen.dao.model.AwaitingParty.MANAGER");
+        }
         if (f.overdue()) {
             where.add(HAS_OVERDUE);
             params.put("today", today);
@@ -109,7 +113,8 @@ public class StaffApprovalQueryService {
                 + "ELSE eft.namePL END, "
                 + "CASE WHEN p.estimateSourceKey IS NOT NULL THEN true ELSE false END, "
                 + "p.estimateChanged, p.estimateRemoved, p.clientUnpaid, "
-                + "CASE WHEN am.id IS NOT NULL THEN amt.id WHEN pm.id IS NOT NULL THEN pmt.id ELSE eft.id END) "
+                + "CASE WHEN am.id IS NOT NULL THEN amt.id WHEN pm.id IS NOT NULL THEN pmt.id ELSE eft.id END, "
+                + "p.origin, p.awaitingParty, p.awaitingNote) "
                 + "FROM PurchasePositionEntity p JOIN p.unit u LEFT JOIN p.plannedMaterial pm "
                 + "LEFT JOIN pm.producer pmp LEFT JOIN pm.seller pms LEFT JOIN pm.type pmt "
                 + "LEFT JOIN p.estimateReference er LEFT JOIN er.finishingType eft "

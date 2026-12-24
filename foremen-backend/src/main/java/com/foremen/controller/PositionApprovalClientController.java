@@ -158,6 +158,14 @@ public class PositionApprovalClientController {
         return ResponseEntity.noContent().build();
     }
 
+    /** FOR-11-02 Round 7 #3: send a position the manager returned to the manager again. */
+    @PostMapping("/positions/{positionId}/send-again")
+    @RequiresPermission(resource = RESOURCE, operation = APPROVE)
+    @Operation(summary = "Send a returned position to the manager again")
+    public ResponseEntity<Void> sendAgain(@PathVariable Long positionId) {
+        approvalService.resendToManager(positionId, decider());
+        return ResponseEntity.noContent().build();
+    }
     /** FOR-11-07b R26.4: catalog materials of the slot type with the indicative client price. */
     @GetMapping("/positions/{positionId}/catalog")
     @RequiresPermission(resource = RESOURCE, operation = APPROVE)

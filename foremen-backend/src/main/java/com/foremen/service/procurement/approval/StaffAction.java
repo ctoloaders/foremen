@@ -8,5 +8,9 @@ public enum StaffAction {
     WITHDRAW,
     CHANGE_DEADLINE,
     DECIDE_ON_BEHALF,
-    RESOLVE_SUGGESTION
+    RESOLVE_SUGGESTION,
+    /** FOR-11-02 Round 7: take a client addition into work. */
+    CONFIRM_ADDITION,
+    /** FOR-11-02 Round 7: return a client addition with a reason. */
+    DECLINE_ADDITION
 }

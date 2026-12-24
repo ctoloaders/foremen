@@ -200,6 +200,56 @@ public class SignatureService {
         return finishSignature(doc);
     }
 
+    // --- own method change (FOR-05-08 Round 10) ---
+
+    /** 422 when the requested target method cannot be self-selected (legacy ONLINE or null). */
+    static final String METHOD_NOT_SELECTABLE_MESSAGE = "error.document.method.notSelectable";
+
+    /**
+     * Lets a signer switch the method of their own PENDING signature to scan (PRINT), tablet
+     * (TABLET_INITIALS) or Zaufany Profil (PODPIS_GOV_PL). The provider reference is cleared; the
+     * document is not re-frozen and its status and contentHash stay unchanged.
+     */
+    @Transactional
+    public SignableDocumentDto changeOwnMethod(Long documentId, Long signatureId, SignatureMethod method) {
+        if (method == null || method == SignatureMethod.ONLINE) {
+            throw new ForemenApiException(HttpStatus.UNPROCESSABLE_ENTITY, METHOD_NOT_SELECTABLE_MESSAGE);
+        }
+        SignableDocumentEntity doc = requireDocument(documentId);
+        assertPending(doc);
+        Long callerId = requireCurrentUserId();
+        String callerRole = actingProjectRole(projectIdOf(doc), callerId);
+        String typeCode = doc.getDocumentType() != null ? doc.getDocumentType().getCode() : null;
+        DocumentSignatureEntity target = null;
+        for (DocumentSignatureEntity s : ownPendingSignatures(doc, callerId, callerRole)) {
+            if (signatureId != null && signatureId.equals(s.getId())) {
+                target = s;
+                break;
+            }
+        }
+        if (target == null) {
+            throw new ForemenApiException(HttpStatus.NOT_FOUND, NOT_FOUND_MESSAGE, "signature");
+        }
+        authorizationGuard.assertAllowed(
+                callerRole, SigningAuthorizationGuard.DocumentAction.SIGN, typeCode, true);
+        SignatureMethod previous = target.getMethod();
+        target.setMethod(method);
+        target.setProviderRef(null);
+        signatureDao.save(target);
+        // Flat snapshot of the signature only: serializing the document entity walks its whole
+        // graph (signatures back-reference the document) and exhausts the heap.
+        com.foremen.service.audit.AuditLogEntity audit = new com.foremen.service.audit.AuditLogEntity();
+        audit.setEntityClass(DocumentSignatureEntity.class.getSimpleName());
+        audit.setEntityId(target.getId());
+        audit.setOperation("UPDATE");
+        audit.setPerformedBy(String.valueOf(callerId));
+        audit.setPerformedAt(LocalDateTime.now());
+        audit.setSnapshotBefore("{\"documentId\":" + documentId + ",\"method\":\"" + previous + "\"}");
+        audit.setSnapshotAfter("{\"documentId\":" + documentId + ",\"method\":\"" + method + "\"}");
+        documentService.getAuditLogDao().save(audit);
+        return toDto(doc);
+    }
+
     // --- TABLET_INITIALS completion (R6.3) ---
 
     /**

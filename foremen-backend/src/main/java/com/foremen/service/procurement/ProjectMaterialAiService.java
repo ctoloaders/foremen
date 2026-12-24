@@ -563,6 +563,24 @@ public class ProjectMaterialAiService {
         return importHtml(project, link, html.length() > 2_000_000 ? html.substring(0, 2_000_000) : html);
     }
 
+    /**
+     * FOR-11-02 R7 #1: a material from the fields the user typed (price by hand), without fetching a page. The link,
+     * when given and public, is kept; the seller falls back to the link host. {@code price} is the shop gross.
+     */
+    @Transactional
+    public Imported importManual(Long projectId, String url, String model, String sellerName, BigDecimal price) {
+        ProjectEntity project = project(projectId);
+        String link = url != null && publicHttp(url.strip()) ? url.strip() : null;
+        if (blank(model) && link == null) {
+            throw new ForemenApiException(HttpStatus.UNPROCESSABLE_ENTITY, "error.materialAi.import.empty");
+        }
+        if (price != null && price.signum() < 0) {
+            throw new ForemenApiException(HttpStatus.BAD_REQUEST, "error.invalid.field.name", "price");
+        }
+        String seller = blank(sellerName) ? null : sellerName.strip();
+        Extracted fields = new Extracted(blank(model) ? null : model.strip(), null, seller, null, price, link, null);
+        return createMaterial(project, link, fields, null);
+    }
     /** Mime types the model reads as they are (pictures and PDF). */
     private static final java.util.Set<String> INLINE_TYPES = java.util.Set.of("image/png", "image/jpeg", "image/webp", "image/gif",
             "image/heic", "image/heif", "application/pdf");

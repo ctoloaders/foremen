@@ -41,3 +41,27 @@ Screen: client payments (`/projects/{id}/clientPayments`). Source: the client ca
 
 - **Wave 1:** 1 — only after the tranche patterns are provided.
 - **Wave 2:** V2 — browser validation.
+
+## Round 3 (2026-12-23)
+Screen: client payments schedule form (`/projects/3/clientPayments`, generator and manual schedule). Reported from the client call. This supplies the contract patterns that Round 2 #1 was waiting for (10/40/45/5 from the contract templates).
+- [x] 1. The schedule generator uses the standard contract percentages and the project duration
+  - Triage: observed, `GeneratorForm` defaults to `EQUAL`, 3 tranches, `MONTHLY`, an empty start date, and `PaymentScheduleService.generate` never reads `ProjectEntity.startDate` / `endDate`. Expected, a contract strategy with the template split 10% within 3 days of signing, 40% within 5 days of work start, 45% within 3 days after works worth 50% of the contract, 5% within 3 days after acceptance and the final invoice (`160-seed-document-templates.xml`), dated from the project dates. Layer: both. Suspect: `GeneratorStrategy`, `GenerateRequest`, `PaymentScheduleService.generate` / `regenerateOpen`, `TrancheGenerator`, `GeneratorForm.tsx`.
+  - Fix plan: `GeneratorStrategy.CONTRACT` and a pure `ContractScheduleTemplate` with shares `[10, 40, 45, 5]` and `dates(signedDate, startDate, endDate)`: signing + 3 days, start + 5 days, midpoint of start and end + 3 days, end + 3 days, forced non-decreasing. Signing date is the signed contract document's `signedAt`, else the request's `startDate`, else today. `generate` runs the existing `TrancheGenerator` with `PERCENT` and `CUSTOM_DATES`; paid tranches keep their amount and date. Missing project dates return 422 `error.payment.generator.projectDatesRequired` (PL and RU messages). Frontend: pass the project dates into `GeneratorForm`, offer `CONTRACT` first and preselect it when both dates exist. Existing `EQUAL`, `PERCENT`, `CUSTOM` unchanged.
+  - Overlaps Round 2 #1 (schedule created at contract signing); this leaf delivers the strategy and defaults on the existing generate action only. Automatic creation at signing stays open there.
+  - _Requirements: FOR-06-07 (schedule generation)_
+  - _Depends on: none_
+- [x] 2. The user can enter the whole schedule by hand as shares, and the system picks the number of tranches from the project start to its planned end
+  - Triage: observed, only per-tranche manual entry exists (`ManualSchedulerPanel`) and the user types the tranche count. Expected, a form where the count follows from the project start and planned end and the periodicity, each tranche is a share of the total, the running total must equal 100%. Layer: both. Suspect: new `ShareScheduleForm.tsx`, new `lib/trancheCount.ts`, `GeneratorForm.tsx`, `types.ts`.
+  - Fix plan: `trancheCount(start, end, periodicity)` (monthly: whole months from start to end, rounded up, minimum 1; weekly and biweekly likewise). The form prefills equal shares and dates, lets the user edit each share and date, shows a running total, previews amounts as `TrancheGenerator.percentAmounts` does, and disables submit unless the total is 100. It posts `strategy = PERCENT` with `periodicity = CUSTOM_DATES`; the server already rejects a sum other than 100 with `error.payment.generator.percentSum` and gives the remainder to the last tranche. No new endpoint. PL and RU keys.
+  - _Requirements: FOR-06-07 (schedule generation, manual entry)_
+  - _Depends on: 1 (same form and locale files)_
+- [x] V3. Validate Round 3 in the browser
+  - On a project with start and end dates: the form opens on the contract strategy and creates 4 tranches 10/40/45/5 with dates tied to signing, start, midpoint and end; a project without dates shows the error. The share form shows the count (for example 3 for a three-month project), accepts edited shares, blocks submit at 99.5 and creates the schedule at 100. Paid tranches survive regeneration; the old strategies still work.
+  - _Depends on: 1, 2_
+## Parallel execution plan (waves) - Round 3
+- **Wave 1:** 1 - backend strategy and form defaults.
+- **Wave 2:** 2 - edits the same form and locale files as 1.
+- **Wave 3:** V3.
+## Round 3 - validation results (2026-12-24)
+- 1: PASS. Without an end date the contract strategy shows the project-dates error. With start 26.10.2026 and end 26.02.2027 the "Według umowy (10/40/45/5)" strategy is preselected and creates 4 tranches 6 994,45 / 27 977,80 / 31 475,03 / 3 497,23 PLN dated 17.10.2026, 31.10.2026, 29.12.2026, 01.03.2027. The first date comes from the request start date, because the project has no signed contract.
+- 2: PASS. "Udziały ręcznie" shows 4 tranches for that period, blocks submit at 99.5% ("Procenty muszą sumować się do 100") and creates the schedule at 100%.
